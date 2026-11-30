@@ -16,6 +16,41 @@ import { auditService } from '../../services/auditService';
 import { PortalAuditLog } from '../../types/portal';
 import { PortalPagination } from '../../components/portal/PortalPagination';
 
+const AUDIT_ACTION_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: 'CONFIRM_ORDER', label: 'CONFIRM_ORDER (Xác nhận đơn hàng)' },
+  { value: 'PREPARE_ORDER', label: 'PREPARE_ORDER (Chuẩn bị hàng)' },
+  { value: 'SHIP_ORDER', label: 'SHIP_ORDER (Bàn giao vận chuyển)' },
+  { value: 'COMPLETE_ORDER', label: 'COMPLETE_ORDER (Hoàn tất đơn hàng)' },
+  { value: 'CANCEL_ORDER', label: 'CANCEL_ORDER (Hủy đơn hàng)' },
+  { value: 'INVENTORY_ADJUSTMENT', label: 'INVENTORY_ADJUSTMENT (Kiểm kê / Điều chỉnh tồn kho)' },
+  { value: 'CREATE_RETURN_REQUEST', label: 'CREATE_RETURN_REQUEST (Tạo yêu cầu đổi trả)' },
+  { value: 'RETURN_INSPECTING', label: 'RETURN_INSPECTING (Thẩm định đổi trả)' },
+  { value: 'RETURN_APPROVED', label: 'RETURN_APPROVED (Duyệt đổi trả)' },
+  { value: 'RETURN_RESTOCK', label: 'RETURN_RESTOCK (Nhập hoàn kho MB04)' },
+  { value: 'PAYMENT_REFUND', label: 'PAYMENT_REFUND (Hoàn tiền thanh toán)' },
+  { value: 'CREATE_PROMOTION', label: 'CREATE_PROMOTION (Tạo chiến dịch khuyến mãi)' },
+  { value: 'UPDATE_PROMOTION_STATUS', label: 'UPDATE_PROMOTION_STATUS (Đổi trạng thái khuyến mãi)' },
+  { value: 'CREATE_VOUCHER', label: 'CREATE_VOUCHER (Tạo mã voucher)' },
+  { value: 'TOGGLE_VOUCHER', label: 'TOGGLE_VOUCHER (Bật / Tắt voucher)' },
+  { value: 'LOCK_USER', label: 'LOCK_USER (Khóa tài khoản)' },
+  { value: 'UNLOCK_USER', label: 'UNLOCK_USER (Mở khóa tài khoản)' },
+];
+
+const formatAuditDateTime = (raw?: string): string => {
+  if (!raw) return '—';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw;
+  return d.toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+};
+
 export const PortalAuditLogView: React.FC = () => {
   const [logs, setLogs] = useState<PortalAuditLog[]>(sharedStore.getAuditLogs());
   const [searchQuery, setSearchQuery] = useState('');
@@ -23,20 +58,13 @@ export const PortalAuditLogView: React.FC = () => {
 
   useEffect(() => {
     auditService.getAdminAuditLogs({
+      page: 1,
+      size: 100,
       action: actionFilter !== 'ALL' ? actionFilter : undefined,
     }).then(res => {
-      if (res?.items && res.items.length > 0) {
-        setLogs(res.items);
-      }
+      setLogs(res?.items || []);
     }).catch(() => {});
   }, [actionFilter]);
-
-  useEffect(() => {
-    const unsubscribe = sharedStore.subscribe(() => {
-      setLogs([...sharedStore.getAuditLogs()]);
-    });
-    return () => unsubscribe();
-  }, []);
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -135,13 +163,9 @@ export const PortalAuditLogView: React.FC = () => {
             className="text-xs border border-slate-200 rounded-md px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none"
           >
             <option value="ALL">Tất cả hành vi</option>
-            <option value="CREATE_ORDER">CREATE_ORDER (Tạo đơn hàng & Giữ chỗ)</option>
-            <option value="CANCEL_ORDER">CANCEL_ORDER (Hủy đơn & Hoàn giữ chỗ)</option>
-            <option value="TRANSITION_ORDER">TRANSITION_ORDER (Xuất kho giao hàng)</option>
-            <option value="RESTOCK">RESTOCK_ORDER (Nhập hoàn kho)</option>
-            <option value="STOCK_ADJUSTMENT">STOCK_ADJUSTMENT (Phiếu kiểm kê)</option>
-            <option value="UPDATE_PRICE_POLICY">UPDATE_PRICE_POLICY (Đổi giá / Khuyến mãi)</option>
-            <option value="LOCK_USER">LOCK_USER (Khóa người dùng)</option>
+            {AUDIT_ACTION_OPTIONS.map(opt => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
           </select>
         </div>
       </div>
@@ -171,7 +195,7 @@ export const PortalAuditLogView: React.FC = () => {
                 paginatedLogs.map(log => (
                   <tr key={log.logId} className="hover:bg-slate-50 transition-colors">
                     <td className="py-3 px-4 text-slate-400 font-mono text-[11px] whitespace-nowrap">
-                      {log.createdAt}
+                      {formatAuditDateTime(log.createdAt)}
                     </td>
 
                     <td className="py-3 px-4">

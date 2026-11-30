@@ -77,6 +77,7 @@ export interface RevenueAnalyticsResponse {
   totalRevenue: number;
   totalOrders: number;
   averageOrderValue: number;
+  monthOverMonthGrowthPercent?: number | null;
   timeline: RevenueTimelinePoint[];
   byCategory: RevenueCategoryBreakdown[];
   byBrand: RevenueBrandBreakdown[];
@@ -254,6 +255,7 @@ export const reportService = {
     scope?: 'VARIANT' | 'PRODUCT';
     limit?: number;
     timeRange?: 'ALL' | 'MONTH' | '7DAYS';
+    categoryId?: number;
   }): Promise<TopSellingItemResponse[]> {
     const res = await apiClient.get('/admin/reports/top-selling', { params });
     const body = res.data;
@@ -269,6 +271,7 @@ export const reportService = {
     keyword?: string;
     severity?: string;
     sortBy?: 'CAPITAL' | 'STOCK' | 'AGE';
+    categoryId?: number;
   }): Promise<SlowMovingReportResponse> {
     const res = await apiClient.get('/admin/reports/slow-moving', { params });
     const body = res.data;

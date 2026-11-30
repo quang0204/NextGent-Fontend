@@ -4,6 +4,22 @@ import { faqService, ticketService } from '../services/feedbackService';
 import { PortalFaqItem } from '../types/portal';
 import { HelpCircle, ChevronDown, ChevronUp, Send, CheckCircle, ShieldCheck, PhoneCall, Mail } from 'lucide-react';
 
+const FAQ_TOPIC_LABELS: Record<string, string> = {
+  RETURN_POLICY: 'Chính sách đổi trả',
+  PAYMENT: 'Thanh toán & Hoàn tiền',
+  SHIPPING: 'Giao hàng & Vận chuyển',
+  WARRANTY: 'Bảo hành & Sửa chữa',
+  ORDER: 'Đơn hàng & Giữ chỗ',
+  ACCOUNT: 'Tài khoản & Bảo mật',
+  PROMOTION: 'Khuyến mãi & Voucher',
+};
+
+const formatFaqTopic = (topic?: string): string => {
+  if (!topic) return 'Chung';
+  const trimmed = topic.trim();
+  return FAQ_TOPIC_LABELS[trimmed.toUpperCase()] || trimmed;
+};
+
 export const FaqSupportPage: React.FC = () => {
   const [faqs, setFaqs] = useState<PortalFaqItem[]>(sharedStore.getFaqs().filter(f => f.isVisible));
   const [openIndex, setOpenIndex] = useState<number | null>(0);
@@ -12,35 +28,50 @@ export const FaqSupportPage: React.FC = () => {
     faqService.getFaqs().then(groups => {
       if (groups && groups.length > 0) {
         const flatItems = groups.flatMap(g => g.items).filter(f => f.isVisible !== false);
-        if (flatItems.length > 0) {
-          setFaqs(flatItems);
-        }
+        setFaqs(flatItems);
       }
     }).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    const unsub = sharedStore.subscribe(() => {
-      setFaqs(sharedStore.getFaqs().filter(f => f.isVisible));
-    });
-    return () => unsub();
   }, []);
 
   // Form support
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [category, setCategory] = useState('Bảo hành & Đổi trả');
   const [content, setContent] = useState('');
+  const [formError, setFormError] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !phone.trim() || !content.trim()) return;
+    setFormError('');
+
+    const cleanName = name.trim();
+    const cleanPhone = phone.trim().replace(/\s+/g, '');
+    const cleanEmail = email.trim();
+    const cleanContent = content.trim();
+
+    if (cleanName.length < 2 || cleanName.length > 80 || !/^[\p{L}\s.'-]+$/u.test(cleanName)) {
+      setFormError('Họ và tên phải từ 2–80 ký tự và chỉ chứa chữ cái hợp lệ.');
+      return;
+    }
+    if (!/^0\d{9}$/.test(cleanPhone)) {
+      setFormError('Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setFormError('Vui lòng nhập địa chỉ Email hợp lệ.');
+      return;
+    }
+    if (cleanContent.length < 10) {
+      setFormError('Nội dung chi tiết cần tối thiểu 10 ký tự để nhân viên có thể hỗ trợ.');
+      return;
+    }
 
     try {
       await ticketService.createTicket({
-        subject: `${category} - ${name.trim()} (${phone.trim()})`,
-        description: content.trim(),
+        subject: `${category} - ${cleanName} (${cleanPhone})`,
+        description: `Email liên hệ: ${cleanEmail}\n${cleanContent}`,
         priority: category.includes('Bảo hành') ? 'HIGH' : 'MEDIUM',
       });
     } catch (err) {
@@ -50,6 +81,7 @@ export const FaqSupportPage: React.FC = () => {
     setSubmitted(true);
     setName('');
     setPhone('');
+    setEmail('');
     setContent('');
     setTimeout(() => setSubmitted(false), 5000);
   };
@@ -92,7 +124,7 @@ export const FaqSupportPage: React.FC = () => {
                   {isOpen && (
                     <div className="px-4 pb-4 text-xs text-charcoal leading-relaxed border-t border-hairline-soft pt-3 bg-surface-soft/40">
                       <span className="inline-block text-[10px] font-bold text-primary bg-surface-soft px-2.5 py-0.5 rounded-full border border-primary/20 mb-1.5">
-                        Chủ đề: {faq.topic}
+                        Chủ đề: {formatFaqTopic(faq.topic)}
                       </span>
                       <p>{faq.answer}</p>
                     </div>
@@ -129,12 +161,20 @@ export const FaqSupportPage: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          {formError && (
+            <div className="p-3.5 bg-critical/10 border border-critical/30 text-critical text-xs rounded-xl">
+              {formError}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} noValidate className="space-y-4 text-xs">
             <div>
               <label className="block font-medium text-charcoal mb-1.5">Họ và tên của bạn:</label>
               <input
                 type="text"
                 required
+                minLength={2}
+                maxLength={80}
                 placeholder="Nguyễn Văn A"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -147,10 +187,23 @@ export const FaqSupportPage: React.FC = () => {
               <input
                 type="tel"
                 required
+                maxLength={10}
                 placeholder="0987654321"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
                 className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-xs text-ink font-mono focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
+              />
+            </div>
+
+            <div>
+              <label className="block font-medium text-charcoal mb-1.5">Email liên hệ:</label>
+              <input
+                type="email"
+                required
+                placeholder="example@email.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-xs text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
               />
             </div>
 

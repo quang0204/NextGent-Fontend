@@ -7,6 +7,7 @@ import { orderService } from '../services/orderService';
 import { sharedStore } from '../services/sharedStore';
 import { promotionService } from '../services/promotionService';
 import { paymentService } from '../services/paymentService';
+import { productService } from '../services/productService';
 import { userService } from '../services/userService';
 import { formatVND } from '../components/common/PriceDisplay';
 import { isCartItemPurchasable } from '../types/cart';
@@ -39,7 +40,9 @@ export const CheckoutPage: React.FC = () => {
     items, 
     clearCart, 
     removeItems,
+    fetchCart,
     buyNowItem, 
+    setBuyNowItem,
     clearBuyNowItem, 
     getSelectedItems 
   } = useCartStore();
@@ -109,12 +112,9 @@ export const CheckoutPage: React.FC = () => {
   const shippingFee = shippingMethod === 'express'? 30000: 0;
   const totalAmount = Math.max(0, subtotal - voucherDiscount + shippingFee);
 
-  // API 6.5: GET /api/v1/vouchers/valid
-  useEffect(() => {
-    if (isAuthenticated && user) {
-      fetchAddresses().catch(() => {});
-    }
-    promotionService.getValidVouchers().then(res => {
+  const refreshValidVouchers = async () => {
+    try {
+      const res = await promotionService.getValidVouchers();
       const nowMs = Date.now();
       const validList = (res || [])
         .filter((v) => {
@@ -138,9 +138,110 @@ export const CheckoutPage: React.FC = () => {
           isActive: true,
         }));
       setVouchers(validList);
-    }).catch(() => {
+    } catch {
       setVouchers([]);
-    });
+    }
+  };
+
+  // Đồng bộ giá mới nhất (Flash Sale) & kiểm tra lại Voucher trực tiếp với Backend mà không cần F5
+  const refreshLatestPricing = async (): Promise<{
+    priceChanged: boolean;
+    voucherChanged: boolean;
+    voucherNotice: string;
+    latestItems: typeof checkoutItems;
+    latestTotal: number;
+    latestVoucher: string;
+  }> => {
+    const prevPriceMap = new Map(checkoutItems.map(i => [i.id, i.price]));
+    const prevSubtotal = subtotal;
+    const prevVoucher = appliedVoucher;
+    const prevDiscount = voucherDiscount;
+
+    let latestItems = checkoutItems;
+
+    if (isBuyNow && buyNowItem) {
+      await refreshValidVouchers();
+      try {
+        const prod = await productService.getProductById(buyNowItem.productId);
+        const matchedVariant = prod?.variants?.find(v => Number(v.variantId) === Number(buyNowItem.variantId));
+        if (matchedVariant) {
+          const livePrice = Number(matchedVariant.salePrice ?? matchedVariant.price ?? matchedVariant.listPrice);
+          const liveOriginalPrice = Number(matchedVariant.listPrice ?? matchedVariant.compareAtPrice ?? livePrice);
+          const liveAvail = matchedVariant.availableQty ?? buyNowItem.availableQty;
+          const liveIsFlashSale = liveOriginalPrice > livePrice;
+          if (
+            livePrice !== buyNowItem.price ||
+            liveOriginalPrice !== buyNowItem.originalPrice ||
+            liveAvail !== buyNowItem.availableQty
+          ) {
+            const updatedItem = {
+              ...buyNowItem,
+              price: livePrice,
+              originalPrice: liveOriginalPrice,
+              isFlashSale: liveIsFlashSale,
+              availableQty: liveAvail,
+              availableStock: liveAvail,
+              inStock: liveAvail > 0,
+            };
+            setBuyNowItem(updatedItem);
+            latestItems = [updatedItem];
+          }
+        }
+      } catch {
+        // Giữ nguyên buyNowItem nếu không lấy được chi tiết sản phẩm
+      }
+    } else {
+      await Promise.all([fetchCart(), refreshValidVouchers()]);
+      const freshState = useCartStore.getState();
+      const freshPurchasable = freshState.items.filter(isCartItemPurchasable);
+      const freshSelected = freshState.getSelectedItems().filter(isCartItemPurchasable);
+      latestItems = freshSelected.length > 0 ? freshSelected : freshPurchasable;
+    }
+
+    const latestSubtotal = latestItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const priceChanged =
+      latestSubtotal !== prevSubtotal ||
+      latestItems.length !== checkoutItems.length ||
+      latestItems.some(i => prevPriceMap.get(i.id) !== i.price);
+
+    let voucherChanged = false;
+    let voucherNotice = '';
+    let latestDiscount = prevDiscount;
+    let latestVoucher = prevVoucher;
+
+    if (prevVoucher) {
+      const vRes = await promotionService.applyVoucher(prevVoucher, latestSubtotal);
+      if (!vRes.success) {
+        setAppliedVoucher('');
+        setVoucherCode('');
+        setVoucherDiscount(0);
+        latestVoucher = '';
+        latestDiscount = 0;
+        voucherChanged = true;
+        voucherNotice = vRes.message || `Mã voucher ${prevVoucher} đã hết hạn hoặc tạm dừng.`;
+      } else {
+        const nextDiscount = vRes.data?.discountAmount || 0;
+        if (nextDiscount !== prevDiscount) {
+          setVoucherDiscount(nextDiscount);
+          latestDiscount = nextDiscount;
+          voucherChanged = true;
+        }
+      }
+    }
+
+    const latestTotal = Math.max(0, latestSubtotal - latestDiscount + shippingFee);
+    return { priceChanged, voucherChanged, voucherNotice, latestItems, latestTotal, latestVoucher };
+  };
+
+  // API 6.5: GET /api/v1/vouchers/valid + đồng bộ giá mới nhất khi vào trang thanh toán
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      fetchAddresses().catch(() => {});
+    }
+    refreshValidVouchers();
+    if (!isBuyNow) {
+      fetchCart().catch(() => {});
+    }
   }, []);
 
   // Sync address selection when addresses or selection changes
@@ -315,6 +416,23 @@ export const CheckoutPage: React.FC = () => {
 
     setIsSubmitting(true);
     try {
+      // Kiểm tra lại giá Flash Sale & hiệu lực Voucher mới nhất từ Backend trước khi gửi đơn
+      const sync = await refreshLatestPricing();
+      if (sync.latestItems.length === 0) {
+        const msg = 'Sản phẩm trong đơn hiện đã hết hàng hoặc ngừng kinh doanh.';
+        setErrorMsg(msg);
+        showToast(msg, 'error');
+        return;
+      }
+      if (sync.priceChanged || sync.voucherChanged) {
+        const msg = sync.voucherNotice
+          ? `${sync.voucherNotice} Tổng tiền thanh toán đã được cập nhật tự động, vui lòng kiểm tra lại rồi bấm Đặt hàng!`
+          : 'Giá sản phẩm hoặc ưu đãi Flash Sale/Voucher vừa thay đổi (hết hạn hoặc tạm dừng). Tổng tiền đã được cập nhật tự động, vui lòng kiểm tra lại rồi bấm Đặt hàng!';
+        setErrorMsg(msg);
+        showToast(msg, 'warning');
+        return;
+      }
+
       const fullShippingAddress = formatFullAddress(addressLine, ward, district, province);
       const res = await orderService.createOrder(
         {
@@ -324,10 +442,10 @@ export const CheckoutPage: React.FC = () => {
           paymentMethod: paymentMethod,
           shippingMethod: shippingMethod,
           shippingFee: shippingFee,
-          expectedTotalAmount: totalAmount,
+          expectedTotalAmount: sync.latestTotal,
           note: note.trim(),
-          voucherCode: appliedVoucher || undefined,
-          items: checkoutItems.map(i => ({ variantId: i.variantId, quantity: i.quantity }))
+          voucherCode: sync.latestVoucher || undefined,
+          items: sync.latestItems.map(i => ({ variantId: i.variantId, quantity: i.quantity }))
         },
         user?.role || 'CUSTOMER',
         fullName.trim()
@@ -358,6 +476,8 @@ export const CheckoutPage: React.FC = () => {
       // Điều hướng đến trang thông báo thành công / tra cứu đơn
       navigate(`/orders?code=${res.orderCode}&created=true`);
     } catch (err: any) {
+      // Nếu BE từ chối do giá/voucher vừa hết hạn ở giây cuối, tự động làm mới UI không cần F5
+      refreshLatestPricing().catch(() => {});
       setErrorMsg(err.message || 'Có lỗi xảy ra khi tạo đơn hàng. Vui lòng thử lại!');
     } finally {
       setIsSubmitting(false);

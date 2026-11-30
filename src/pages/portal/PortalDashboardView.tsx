@@ -37,6 +37,7 @@ import { paymentService, PaymentSummaryResponse } from '../../services/paymentSe
 import { orderService } from '../../services/orderService';
 import { inventoryService } from '../../services/inventoryService';
 import { productService } from '../../services/productService';
+import { categoryService, CategoryItem } from '../../services/categoryService';
 import { 
   reportService, 
   TopSellingItemResponse, 
@@ -44,7 +45,7 @@ import {
   RevenueAnalyticsResponse 
 } from '../../services/reportService';
 import { Product } from '../../types/product';
-import { OrderDetail } from '../../types/order';
+import { OrderDetail, OrderPipelineSummary } from '../../types/order';
 import { PortalInventoryItem } from '../../types/portal';
 import { useToastStore } from '../../stores/toastStore';
 
@@ -54,6 +55,9 @@ export const PortalDashboardView: React.FC = () => {
   const [products, setProducts] = useState<Product[]>(sharedStore.getProducts());
   const [showAccountingRuleHelp, setShowAccountingRuleHelp] = useState(false);
   const [paymentSummary, setPaymentSummary] = useState<PaymentSummaryResponse | null>(null);
+  const [pipelineSummary, setPipelineSummary] = useState<OrderPipelineSummary | null>(null);
+  const [totalBackendOrders, setTotalBackendOrders] = useState<number | null>(null);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
 
   // Tab báo cáo thống kê chuyên sâu
   const [reportTab, setReportTab] = useState<'TOP10' | 'SLOW_MOVING'>('TOP10');
@@ -62,11 +66,13 @@ export const PortalDashboardView: React.FC = () => {
   const [top10Metric, setTop10Metric] = useState<'REVENUE' | 'UNITS'>('REVENUE');
   const [top10Scope, setTop10Scope] = useState<'VARIANT' | 'PRODUCT'>('VARIANT');
   const [top10TimeRange, setTop10TimeRange] = useState<'ALL' | 'MONTH' | '7DAYS'>('ALL');
+  const [top10CategoryId, setTop10CategoryId] = useState<string>('ALL');
 
   // Bộ lọc Sản phẩm bán chậm / Tồn lâu ngày
   const [slowSearchTerm, setSlowSearchTerm] = useState('');
   const [slowSeverityFilter, setSlowSeverityFilter] = useState<'ALL' | 'CRITICAL' | 'ZERO_SALE' | 'AGING_60'>('ALL');
   const [slowSortBy, setSlowSortBy] = useState<'CAPITAL' | 'STOCK' | 'AGE'>('CAPITAL');
+  const [slowCategoryId, setSlowCategoryId] = useState<string>('ALL');
 
   // Dữ liệu báo cáo thống kê từ Backend API
   const [backendTop10, setBackendTop10] = useState<TopSellingItemResponse[] | null>(null);
@@ -78,30 +84,32 @@ export const PortalDashboardView: React.FC = () => {
       metric: top10Metric,
       scope: top10Scope,
       timeRange: top10TimeRange,
+      categoryId: top10CategoryId !== 'ALL' ? Number(top10CategoryId) : undefined,
       limit: 10
     }).then(res => {
-      if (Array.isArray(res) && res.length > 0) {
+      if (Array.isArray(res)) {
         setBackendTop10(res);
       }
     }).catch(() => {
       // Tự động tính toán fallback phía client nếu backend offline
     });
-  }, [top10Metric, top10Scope, top10TimeRange]);
+  }, [top10Metric, top10Scope, top10TimeRange, top10CategoryId]);
 
   // Đồng bộ Báo cáo hàng bán chậm & tồn kho lâu ngày từ Backend
   useEffect(() => {
     reportService.getSlowMoving({
       keyword: slowSearchTerm || undefined,
       sortBy: slowSortBy,
-      severity: slowSeverityFilter === 'ALL' ? undefined : (slowSeverityFilter === 'CRITICAL' ? 'CRITICAL' : undefined)
+      severity: slowSeverityFilter === 'ALL' ? undefined : (slowSeverityFilter === 'CRITICAL' ? 'CRITICAL' : undefined),
+      categoryId: slowCategoryId !== 'ALL' ? Number(slowCategoryId) : undefined,
     }).then(res => {
-      if (res?.items && res.items.length > 0) {
+      if (res && Array.isArray(res.items)) {
         setBackendSlowMoving(res);
       }
     }).catch(() => {
       // Tự động tính toán fallback phía client nếu backend offline
     });
-  }, [slowSearchTerm, slowSortBy, slowSeverityFilter]);
+  }, [slowSearchTerm, slowSortBy, slowSeverityFilter, slowCategoryId]);
 
   // Dashboard Biểu đồ doanh thu theo Ngày, Tuần, Tháng, Danh mục & Thương hiệu
   const [revenuePeriod, setRevenuePeriod] = useState<'DAY' | 'WEEK' | 'MONTH'>('DAY');
@@ -152,8 +160,23 @@ export const PortalDashboardView: React.FC = () => {
 
     orderService.getAdminOrders({ page: 1, size: 100, status: 'ALL' })
       .then(res => {
-        if (res?.content && res.content.length > 0) {
+        if (res?.content) {
+          setOrders(res.content);
           sharedStore.syncExternalOrders(res.content);
+        }
+        if (res?.pipelineSummary) {
+          setPipelineSummary(res.pipelineSummary);
+        }
+        if (typeof res?.totalElements === 'number') {
+          setTotalBackendOrders(res.totalElements);
+        }
+      })
+      .catch(() => {});
+
+    categoryService.getCategories(false)
+      .then(res => {
+        if (Array.isArray(res?.data)) {
+          setCategories(res.data);
         }
       })
       .catch(() => {});
@@ -195,12 +218,28 @@ export const PortalDashboardView: React.FC = () => {
   const lowStockItems = inventories.filter(i => i.availableQty <= i.minThreshold);
   const outOfStockItems = inventories.filter(i => i.availableQty <= 0);
 
-  // Thống kê phân loại đơn hàng
-  const totalOrdersCount = orders.length;
-  const completedCount = completedOrders.length;
-  const shippingCount = orders.filter(o => o.status === 'SHIPPING').length;
-  const processingCount = orders.filter(o => o.status === 'CONFIRMED' || o.status === 'PREPARING' || o.status === 'WAITING_CONFIRMATION').length;
-  const cancelledCount = orders.filter(o => o.status === 'CANCELLED').length;
+  // Thống kê phân loại đơn hàng (ưu tiên số liệu tổng hợp toàn CSDL từ pipelineSummary)
+  const completedCount = pipelineSummary
+    ? Number(pipelineSummary.completed || 0)
+    : (revenueAnalytics?.totalOrders ?? completedOrders.length);
+  const shippingCount = pipelineSummary
+    ? Number(pipelineSummary.shipping || 0)
+    : orders.filter(o => o.status === 'SHIPPING').length;
+  const processingCount = pipelineSummary
+    ? Number(pipelineSummary.pendingPayment || 0) +
+      Number(pipelineSummary.waitingConfirmation || 0) +
+      Number(pipelineSummary.confirmed || 0) +
+      Number(pipelineSummary.preparing || 0)
+    : orders.filter(o => o.status === 'PENDING_PAYMENT' || o.status === 'CONFIRMED' || o.status === 'PREPARING' || o.status === 'WAITING_CONFIRMATION').length;
+  const cancelledCount = pipelineSummary
+    ? Number(pipelineSummary.cancelled || 0)
+    : orders.filter(o => o.status === 'CANCELLED').length;
+  const totalOrdersCount =
+    totalBackendOrders !== null
+      ? totalBackendOrders
+      : (pipelineSummary
+          ? completedCount + shippingCount + processingCount + cancelledCount
+          : orders.length);
 
   const completedRate = totalOrdersCount > 0 ? Math.round((completedCount / totalOrdersCount) * 100) : 0;
   const shippingRate = totalOrdersCount > 0 ? Math.round((shippingCount / totalOrdersCount) * 100) : 0;
@@ -211,8 +250,8 @@ export const PortalDashboardView: React.FC = () => {
   // CHỨC NĂNG 1A: TÍNH TOÁN DANH SÁCH TOP 10 SẢN PHẨM / BIẾN THỂ BÁN CHẠY NHẤT & DOANH THU CAO NHẤT
   // =========================================================================
   const top10Stats = useMemo(() => {
-    // Ưu tiên dữ liệu tính toán từ Backend API nếu có
-    if (backendTop10 && backendTop10.length > 0) {
+    // Ưu tiên dữ liệu tính toán từ Backend API nếu có (kể cả khi mảng rỗng theo bộ lọc)
+    if (backendTop10 !== null) {
       const totalRev = backendTop10.reduce((sum, item) => sum + (Number(item.totalRevenue) || 0), 0) || 1;
       return {
         items: backendTop10.map((item, idx) => ({
@@ -395,8 +434,8 @@ export const PortalDashboardView: React.FC = () => {
   // CHỨC NĂNG 1B: TÍNH TOÁN DANH SÁCH SẢN PHẨM BÁN CHẬM, TỒN KHO LÂU NGÀY ĐỂ XẢ HÀNG
   // =========================================================================
   const slowMovingStats = useMemo(() => {
-    // Ưu tiên dữ liệu tính toán từ Backend API nếu có
-    if (backendSlowMoving && backendSlowMoving.items && backendSlowMoving.items.length > 0) {
+    // Ưu tiên dữ liệu tính toán từ Backend API nếu có (kể cả khi mảng rỗng theo bộ lọc)
+    if (backendSlowMoving && Array.isArray(backendSlowMoving.items)) {
       let filtered = backendSlowMoving.items;
       if (slowSeverityFilter === 'CRITICAL') {
         filtered = filtered.filter(i => i.severity === 'CRITICAL');
@@ -734,11 +773,30 @@ export const PortalDashboardView: React.FC = () => {
           <div className="text-2xl font-black text-slate-900 tracking-tight relative tabular-nums">
             {formatVND(netRevenue)}
           </div>
-          <div className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-2 relative">
-            <span className="inline-flex items-center gap-0.5 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded text-[10px]">
-              <ArrowUpRight size={11} /> +12.5%
-            </span>
-            <span className="text-slate-400 font-normal">so với tháng trước</span>
+          <div className="text-[11px] font-semibold flex items-center gap-1 mt-2 relative">
+            {revenueAnalytics?.monthOverMonthGrowthPercent != null ? (
+              <>
+                <span
+                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] border ${
+                    revenueAnalytics.monthOverMonthGrowthPercent >= 0
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'
+                  }`}
+                >
+                  <ArrowUpRight
+                    size={11}
+                    className={revenueAnalytics.monthOverMonthGrowthPercent < 0 ? 'rotate-90' : ''}
+                  />
+                  {revenueAnalytics.monthOverMonthGrowthPercent >= 0 ? '+' : ''}
+                  {revenueAnalytics.monthOverMonthGrowthPercent}%
+                </span>
+                <span className="text-slate-400 font-normal">so với tháng trước</span>
+              </>
+            ) : (
+              <span className="text-slate-400 font-normal">
+                Doanh thu thực nhận sau giảm trừ đổi trả
+              </span>
+            )}
           </div>
         </div>
 
@@ -1436,6 +1494,23 @@ export const PortalDashboardView: React.FC = () => {
                     <option value="7DAYS">7 ngày gần đây</option>
                   </select>
                 </div>
+
+                {/* Category Filter */}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-500 font-medium">Danh mục:</span>
+                  <select
+                    value={top10CategoryId}
+                    onChange={(e) => setTop10CategoryId(e.target.value)}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                  >
+                    <option value="ALL">Tất cả danh mục</option>
+                    {categories.map((cat) => (
+                      <option key={cat.categoryId} value={String(cat.categoryId)}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               {/* Action: Export CSV */}
@@ -1670,6 +1745,23 @@ export const PortalDashboardView: React.FC = () => {
                       ✕
                     </button>
                   )}
+                </div>
+
+                {/* Category Filter */}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-500 font-medium">Danh mục:</span>
+                  <select
+                    value={slowCategoryId}
+                    onChange={(e) => setSlowCategoryId(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold focus:outline-hidden focus:ring-1 focus:ring-rose-500"
+                  >
+                    <option value="ALL">Tất cả danh mục</option>
+                    {categories.map((cat) => (
+                      <option key={cat.categoryId} value={String(cat.categoryId)}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 {/* Severity Filter */}
