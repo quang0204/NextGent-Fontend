@@ -1595,7 +1595,7 @@ export const OrderTrackingPage: React.FC = () => {
                             type="button"
                             onClick={() => handleOpenReturnModal(item)}
                             className="btn-secondary py-1 px-3 text-[11px] font-bold rounded-full flex items-center gap-1 shadow-xs text-rose-600 border-rose-200 hover:bg-rose-50 hover:border-rose-400 whitespace-nowrap cursor-pointer transition-all"
-                            title={`Yêu cầu đổi trả trong 30 ngày (Còn ${getOrderReturnTimeEligibility(order).daysRemaining} ngày)`}
+                            title={`Yêu cầu đổi trả trong 7 ngày (Còn ${getOrderReturnTimeEligibility(order).daysRemaining} ngày)`}
                           >
                             <RotateCcw size={12} />
                             <span>Yêu cầu đổi trả</span>
@@ -1874,7 +1874,7 @@ export const OrderTrackingPage: React.FC = () => {
                                       handleOpenReturnModal(it, ord);
                                     }}
                                     className="btn-secondary py-1 px-2.5 text-[11px] font-bold rounded-full flex items-center gap-1 shadow-xs text-rose-600 border-rose-200 hover:bg-rose-50 hover:border-rose-400 whitespace-nowrap cursor-pointer transition-all"
-                                    title={`Đổi trả trong vòng 30 ngày (Còn ${getOrderReturnTimeEligibility(ord).daysRemaining} ngày)`}
+                                    title={`Đổi trả trong vòng 7 ngày (Còn ${getOrderReturnTimeEligibility(ord).daysRemaining} ngày)`}
                                   >
                                     <RotateCcw size={11} />
                                     <span>Đổi trả</span>
@@ -2085,7 +2085,7 @@ export const OrderTrackingPage: React.FC = () => {
             
             <div className="text-steel leading-relaxed space-y-1.5">
               <p>
-                Theo chính sách bảo hành NextGen Smart Tech, bạn được quyền đổi trả máy trong vòng <strong>30 ngày</strong> kể từ khi nhận hàng. Thiết bị gửi về kho sẽ được nhân viên thẩm định tình trạng seal và ngoại quan trước khi hoàn tiền vào tài khoản.
+                Theo chính sách bảo hành NextGen Smart Tech, bạn được quyền đổi trả máy trong vòng <strong>7 ngày</strong> kể từ khi nhận hàng. Thiết bị gửi về kho sẽ được nhân viên thẩm định tình trạng seal và ngoại quan trước khi hoàn tiền vào tài khoản.
               </p>
               {order && (() => {
                 const timeInfo = getOrderReturnTimeEligibility(order);

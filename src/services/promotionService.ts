@@ -417,7 +417,7 @@ export const promotionService = {
       });
 
       if (res.data?.data) {
-        return res.data.data;
+        return res.data.data.filter((v) => isVoucherValidNow(v));
       }
       return [];
     } catch (error) {
@@ -644,6 +644,91 @@ export const promotionService = {
   async deletePromotion(id: number): Promise<void> {
     await apiClient.delete(`/admin/promotions/${id}`);
   },
+};
+
+/** Parse mốc thời gian voucher; với chuỗi chỉ có ngày (YYYY-MM-DD) tính tới cuối/đầu ngày local. */
+const parseVoucherTimeMs = (raw?: string | null, isEnd = false): number => {
+  if (!raw || !raw.trim()) return NaN;
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split('-').map(Number);
+    return isEnd
+      ? new Date(y, m - 1, d, 23, 59, 59, 999).getTime()
+      : new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+  }
+  return new Date(trimmed).getTime();
+};
+
+/** Kiểm tra voucher còn hiệu lực (đang hoạt động, trong thời gian áp dụng, còn lượt dùng, giá trị giảm > 0). */
+export const isVoucherValidNow = (
+  v: Partial<ValidVoucherItem> & { isActive?: boolean },
+  nowMs = Date.now()
+): boolean => {
+  if (v.isActive === false) return false;
+  if (Number(v.discountValue || 0) <= 0) return false;
+
+  const startMs = parseVoucherTimeMs(v.startAt, false);
+  if (Number.isFinite(startMs) && nowMs < startMs) return false;
+
+  const endMs = parseVoucherTimeMs(v.expiredAt, true);
+  if (Number.isFinite(endMs) && nowMs > endMs) return false;
+
+  if (typeof v.remainingCount === 'number' && Number.isFinite(v.remainingCount) && v.remainingCount <= 0) {
+    return false;
+  }
+  if (
+    typeof v.usageLimit === 'number' &&
+    v.usageLimit > 0 &&
+    typeof v.usedCount === 'number' &&
+    v.usedCount >= v.usageLimit
+  ) {
+    return false;
+  }
+  return true;
+};
+
+/** Ước tính mức giảm thực tế (VNĐ) trên đơn hàng tham chiếu 10 triệu để xếp hạng voucher có lợi nhất cho người mua. */
+const estimateVoucherSavings = (v: ValidVoucherItem): number => {
+  const REFERENCE_ORDER_VALUE = 10_000_000;
+  const discountVal = Number(v.discountValue || 0);
+  const type = String(v.discountType || '').toUpperCase();
+  if (type === 'PERCENT' || type === 'PERCENTAGE') {
+    const baseOrder = Math.max(Number(v.minOrderValue || 0), REFERENCE_ORDER_VALUE);
+    let estimated = Math.round((baseOrder * discountVal) / 100);
+    if (v.maxDiscount && Number(v.maxDiscount) > 0) {
+      estimated = Math.min(estimated, Number(v.maxDiscount));
+    }
+    return estimated;
+  }
+  return discountVal;
+};
+
+/** Lọc voucher còn hạn & chọn tối đa `limit` voucher ưu đãi tốt nhất cho người mua. */
+export const selectTopBestVouchers = <T extends ValidVoucherItem>(
+  vouchers: T[],
+  limit = 5,
+  nowMs = Date.now()
+): T[] => {
+  return vouchers
+    .filter((v) => isVoucherValidNow(v, nowMs))
+    .sort((a, b) => {
+      const savingsDiff = estimateVoucherSavings(b) - estimateVoucherSavings(a);
+      if (savingsDiff !== 0) return savingsDiff;
+
+      const minOrderDiff = Number(a.minOrderValue || 0) - Number(b.minOrderValue || 0);
+      if (minOrderDiff !== 0) return minOrderDiff;
+
+      const valueDiff = Number(b.discountValue || 0) - Number(a.discountValue || 0);
+      if (valueDiff !== 0) return valueDiff;
+
+      const endA = parseVoucherTimeMs(a.expiredAt, true);
+      const endB = parseVoucherTimeMs(b.expiredAt, true);
+      if (Number.isFinite(endA) && Number.isFinite(endB) && endA !== endB) {
+        return endA - endB;
+      }
+      return Number(b.voucherId || 0) - Number(a.voucherId || 0);
+    })
+    .slice(0, Math.max(0, limit));
 };
 
 /** Tính giờ:phút:giây còn lại tới endAt (mặc định cuối ngày nếu chưa có endAt hợp lệ). */

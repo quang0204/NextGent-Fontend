@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { productService } from '../../services/productService';
 import { categoryService, CategoryItem } from '../../services/categoryService';
-import { promotionService, ActivePromotion, ValidVoucherItem } from '../../services/promotionService';
+import { promotionService, ActivePromotion, ValidVoucherItem, selectTopBestVouchers } from '../../services/promotionService';
 import { formatVND } from '../common/PriceDisplay';
 import { Product, Brand } from '../../types/product';
 import { resolveBrandLogo } from '../../utils/brandUtils';
@@ -185,6 +185,8 @@ export const CategoryMegaMenu: React.FC = () => {
     }
     return `Giảm ${formatVND(vc.discountValue)}`;
   };
+
+  const topVouchers = useMemo(() => selectTopBestVouchers(validVouchers, 5), [validVouchers, isOpen]);
 
   const activeRootIcon = activeRootCat ? getCategoryIcon(activeRootCat) : LayoutGrid;
   const ActiveRootIcon = activeRootIcon;
@@ -511,7 +513,7 @@ export const CategoryMegaMenu: React.FC = () => {
                     </h4>
                     <div className="space-y-2 text-[11px] text-charcoal">
                       <div className="p-2.5 rounded-lg bg-surface-soft space-y-1">
-                        <strong className="text-ink-deep block">🛡️ Bảo hành 1 đổi 1 trong 30 ngày</strong>
+                        <strong className="text-ink-deep block">🛡️ Bảo hành 1 đổi 1 trong 7 ngày</strong>
                         <p className="text-[10px] text-steel">Nếu phát sinh lỗi phần cứng từ nhà sản xuất.</p>
                       </div>
                       <div className="p-2.5 rounded-lg bg-surface-soft space-y-1">

@@ -4,7 +4,7 @@ import { Truck, RotateCcw, ShieldCheck, Zap, Sparkles, Gift, HelpCircle, PhoneCa
 
 const TICKER_ITEMS = [
   { icon: Truck, text: 'Miễn phí giao hàng từ 500k', color: 'text-warning' },
-  { icon: RotateCcw, text: 'Đổi trả 1-1 trong 30 ngày', color: 'text-success' },
+  { icon: RotateCcw, text: 'Đổi trả 1-1 trong 7 ngày', color: 'text-success' },
   { icon: ShieldCheck, text: '100% Chính hãng VAT', color: 'text-primary-soft' },
   { icon: Zap, text: 'Giao nhanh hỏa tốc 2H', color: 'text-amber-400' },
   { icon: Sparkles, text: 'Thu cũ đổi mới trợ giá tới 3 triệu', color: 'text-rose-400' },

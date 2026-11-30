@@ -540,7 +540,7 @@ export const ProductDetailPage: React.FC = () => {
             </div>
             <div className="flex items-start gap-2.5">
               <RotateCcw size={16} className="text-primary flex-shrink-0 mt-0.5" />
-              <span>Hư gì đổi nấy trong 30 ngày đầu tiên tận nhà.</span>
+              <span>Hư gì đổi nấy trong 7 ngày đầu tiên tận nhà.</span>
             </div>
             <div className="flex items-start gap-2.5">
               <Truck size={16} className="text-primary flex-shrink-0 mt-0.5" />

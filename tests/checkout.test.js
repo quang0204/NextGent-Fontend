@@ -27,3 +27,31 @@ test('Inventory: availableQty formula equals max(0, onHandQty - reservedQty)', (
   assert.equal(calcAvailable(5, 5), 0);
   assert.equal(calcAvailable(2, 5), 0);
 });
+
+test('Checkout items resolution: returns empty when no cart items are selected instead of selecting entire cart', () => {
+  const resolveCheckoutItems = ({ isBuyNow, buyNowItem, cartItems, selectedItemIds }) => {
+    if (isBuyNow) return buyNowItem ? [buyNowItem] : [];
+    return cartItems.filter((item) => selectedItemIds.includes(item.id));
+  };
+
+  const cartItems = [
+    { id: '1', variantId: 101 },
+    { id: '2', variantId: 102 },
+  ];
+
+  // Unselected cart -> checkout has 0 items
+  assert.deepEqual(
+    resolveCheckoutItems({ isBuyNow: false, buyNowItem: null, cartItems, selectedItemIds: [] }),
+    []
+  );
+  // Only selected items appear in checkout
+  assert.deepEqual(
+    resolveCheckoutItems({ isBuyNow: false, buyNowItem: null, cartItems, selectedItemIds: ['2'] }),
+    [{ id: '2', variantId: 102 }]
+  );
+  // Buy Now flow stays independent
+  assert.deepEqual(
+    resolveCheckoutItems({ isBuyNow: true, buyNowItem: { id: 'bn', variantId: 999 }, cartItems, selectedItemIds: [] }),
+    [{ id: 'bn', variantId: 999 }]
+  );
+});

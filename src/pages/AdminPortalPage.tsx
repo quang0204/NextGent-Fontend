@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   ShoppingCart, 
@@ -56,6 +56,24 @@ type PortalTab =
   | 'REVIEWS' 
   | 'FAQS'
   | 'AUDIT';
+
+const VALID_PORTAL_TABS: readonly PortalTab[] = [
+  'DASHBOARD',
+  'ORDERS',
+  'SHIPMENTS',
+  'RETURNS',
+  'INVENTORY',
+  'PRODUCTS',
+  'CATEGORIES',
+  'BRANDS',
+  'PROMOTIONS',
+  'USERS',
+  'REVIEWS',
+  'FAQS',
+  'AUDIT',
+];
+
+const ADMIN_ONLY_TABS: readonly PortalTab[] = ['DASHBOARD', 'PROMOTIONS', 'USERS', 'AUDIT'];
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -121,21 +139,34 @@ export const AdminPortalPage: React.FC = () => {
   const userRole = user?.role;
   const isAdmin = userRole === 'ADMIN';
   const isStaffOnly = userRole === 'STAFF';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const defaultTab: PortalTab = isAdmin ? 'DASHBOARD' : 'ORDERS';
 
-  // Khởi tạo tab mặc định theo vai trò: Admin -> DASHBOARD, Staff -> ORDERS
-  const [activeTab, setActiveTab] = useState<PortalTab>(() => {
-    return isAdmin ? 'DASHBOARD' : 'ORDERS';
-  });
+  // Đồng bộ activeTab với URL (?tab=...) để reload/F5 giữ nguyên trang và hỗ trợ Back/Forward
+  const rawTab = (searchParams.get('tab') || '').trim().toUpperCase() as PortalTab;
+  const isValidTab = VALID_PORTAL_TABS.includes(rawTab);
+  const activeTab: PortalTab =
+    isValidTab && !(isStaffOnly && ADMIN_ONLY_TABS.includes(rawTab))
+      ? rawTab
+      : defaultTab;
 
-  // Tự động bảo vệ: nếu tài khoản là STAFF mà activeTab trỏ vào mục chỉ dành cho ADMIN -> fallback về ORDERS
+  const setActiveTab = (tab: PortalTab) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', tab.toLowerCase());
+    setSearchParams(next);
+  };
+
+  // Chuẩn hóa URL nếu ?tab= không hợp lệ hoặc tài khoản STAFF trỏ vào mục chỉ dành cho ADMIN
   useEffect(() => {
-    if (isStaffOnly) {
-      const adminOnlyTabs: PortalTab[] = ['DASHBOARD', 'PROMOTIONS', 'USERS', 'AUDIT'];
-      if (adminOnlyTabs.includes(activeTab)) {
-        setActiveTab('ORDERS');
-      }
+    if (
+      searchParams.get('tab') &&
+      (!isValidTab || (isStaffOnly && ADMIN_ONLY_TABS.includes(rawTab)))
+    ) {
+      const next = new URLSearchParams(searchParams);
+      next.set('tab', defaultTab.toLowerCase());
+      setSearchParams(next, { replace: true });
     }
-  }, [isStaffOnly, activeTab]);
+  }, [searchParams, isValidTab, isStaffOnly, rawTab, defaultTab, setSearchParams]);
 
   // Kiểm tra lại phiên với server khi chuyển tab, focus cửa sổ hoặc định kỳ 20s để phát hiện tài khoản bị khóa kịp thời.
   useEffect(() => {
@@ -196,7 +227,7 @@ export const AdminPortalPage: React.FC = () => {
       items: [
         { id: 'ORDERS', label: 'Điều phối Đơn hàng', icon: ShoppingCart, description: 'Quy trình xử lý đơn hàng' },
         { id: 'SHIPMENTS', label: 'Quản lý Vận đơn', icon: Truck, description: 'Theo dõi GHN/ViettelPost & sự cố' },
-        { id: 'RETURNS', label: 'Đổi trả & Hoàn hàng', icon: RotateCcw, description: 'Biên bản giám định RMA 30 ngày' },
+        { id: 'RETURNS', label: 'Đổi trả & Hoàn hàng', icon: RotateCcw, description: 'Biên bản giám định RMA 7 ngày' },
       ]
     },
     {
