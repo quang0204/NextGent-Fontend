@@ -31,6 +31,20 @@ interface ModeratedReview extends ProductReview {
 const isTicketWaiting = (st?: string) => st === 'WAITING' || st === 'OPEN' || st === 'IN_PROGRESS';
 const isTicketRejected = (st?: string) => st === 'REJECTED' || st === 'CLOSED';
 
+const formatTicketDateTime = (raw?: string): string => {
+  if (!raw) return '—';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw;
+  return d.toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+};
+
 export const PortalReviewsTicketsView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'REVIEWS' | 'TICKETS'>('REVIEWS');
 
@@ -311,7 +325,9 @@ export const PortalReviewsTicketsView: React.FC = () => {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-xs text-slate-900">{r.userName}</span>
-                        <span className="text-[11px] text-slate-400 font-mono">({r.userPhoneMasked})</span>
+                        {r.userPhoneMasked && (
+                          <span className="text-[11px] text-slate-400 font-mono">({r.userPhoneMasked})</span>
+                        )}
                         {r.isBuyerVerified && (
                           <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
                             <BadgeCheck size={11} className="text-emerald-600" />
@@ -480,16 +496,16 @@ export const PortalReviewsTicketsView: React.FC = () => {
           </div>
 
           {/* Tickets Table */}
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-xs">
-            <table className="w-full text-left text-xs text-slate-600">
+          <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto shadow-xs">
+            <table className="w-full text-left text-xs text-slate-600 table-fixed min-w-[820px]">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold uppercase text-[11px] tracking-wider">
                 <tr>
-                  <th className="py-3 px-4">Mã & Thời gian</th>
-                  <th className="py-3 px-4">Khách hàng</th>
-                  <th className="py-3 px-4">Chuyên mục</th>
+                  <th className="py-3 px-4 w-36">Mã & Thời gian</th>
+                  <th className="py-3 px-4 w-36">Khách hàng</th>
+                  <th className="py-3 px-4 w-56">Chuyên mục</th>
                   <th className="py-3 px-4">Nội dung khiếu nại / yêu cầu</th>
-                  <th className="py-3 px-4">Trạng thái</th>
-                  <th className="py-3 px-4 text-right">Hành động</th>
+                  <th className="py-3 px-4 w-36">Trạng thái</th>
+                  <th className="py-3 px-4 w-28 text-right">Hành động</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -501,46 +517,49 @@ export const PortalReviewsTicketsView: React.FC = () => {
                   </tr>
                 ) : (
                   paginatedTickets.map(t => (
-                    <tr key={t.ticketId} className="hover:bg-slate-50 transition">
+                    <tr key={t.ticketId} className="hover:bg-slate-50 transition align-top">
                       <td className="py-3 px-4 font-mono">
                         <div className="font-semibold text-slate-900">#TK-{t.ticketId}</div>
-                        <div className="text-[11px] text-slate-400">{t.createdAt}</div>
+                        <div className="text-[11px] text-slate-400 whitespace-nowrap">{formatTicketDateTime(t.createdAt)}</div>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-900">{t.customerName}</div>
+                        <div className="font-semibold text-slate-900 break-words">{t.customerName}</div>
                         <div className="text-[11px] text-slate-400 flex items-center gap-1">
-                          <Phone size={11} />
-                          {t.phone}
+                          <Phone size={11} className="shrink-0" />
+                          <span className="truncate">{t.phone}</span>
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                        <span
+                          title={t.category}
+                          className="inline-block max-w-full px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 break-all whitespace-normal line-clamp-2"
+                        >
                           {t.category}
                         </span>
                       </td>
-                      <td className="py-3 px-4 max-w-xs">
-                        <p className="line-clamp-2 text-slate-700">{t.content}</p>
+                      <td className="py-3 px-4">
+                        <p className="line-clamp-2 text-slate-700 break-words">{t.content}</p>
                         {t.reply && (
-                          <div className="mt-1 text-[11px] text-emerald-700 font-medium">
+                          <div className="mt-1 text-[11px] text-emerald-700 font-medium break-words">
                             ✓ Đã phản hồi: "{t.reply.slice(0, 45)}..."
                           </div>
                         )}
                       </td>
                       <td className="py-3 px-4">
                         {isTicketWaiting(t.status)? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
                             <Clock size={12} />
-                            {t.status === 'IN_PROGRESS' ? 'Đang xử lý' : 'Chờ phản hồi'}
+                            {t.status === 'IN_PROGRESS' ? 'Đang xử lý' : 'Chờ xử lý'}
                           </span>
                         ): t.status === 'RESOLVED'? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
                             <CheckCircle size={12} />
-                            Đã xử lý
+                            Đã giải quyết
                           </span>
                         ): (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">
                             <X size={12} />
-                            Đã từ chối
+                            {t.status === 'CLOSED' ? 'Đã đóng' : 'Từ chối'}
                           </span>
                         )}
                       </td>
@@ -597,13 +616,13 @@ export const PortalReviewsTicketsView: React.FC = () => {
                   <span className="text-slate-500 font-medium">Khách hàng:</span>
                   <span className="font-bold text-slate-900">{selectedTicket.customerName} - {selectedTicket.phone}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Chuyên mục:</span>
-                  <span className="font-semibold text-blue-700">{selectedTicket.category}</span>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500 font-medium shrink-0">Chuyên mục:</span>
+                  <span className="font-semibold text-blue-700 break-all text-right">{selectedTicket.category}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Thời gian gửi:</span>
-                  <span className="text-slate-700 font-mono">{selectedTicket.createdAt}</span>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500 font-medium shrink-0">Thời gian gửi:</span>
+                  <span className="text-slate-700 font-mono">{formatTicketDateTime(selectedTicket.createdAt)}</span>
                 </div>
               </div>
 

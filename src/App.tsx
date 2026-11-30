@@ -140,6 +140,7 @@ export const App: React.FC = () => {
           <Route path="/account" element={<AccountPage />} />
           <Route path="/support-history" element={<AccountPage />} />
           <Route path="/faq" element={<FaqSupportPage />} />
+          <Route path="/contact" element={<FaqSupportPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
 
           {/* 404 Route */}

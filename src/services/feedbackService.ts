@@ -41,7 +41,7 @@ const mapApiReview = (it: any, fallback?: Partial<ProductReview>): ProductReview
   variantName: it.variantName,
   userName: it.customerName || it.userName || fallback?.userName || 'Khách hàng',
   customerName: it.customerName,
-  userPhoneMasked: it.customerPhone || fallback?.userPhoneMasked || '098****321',
+  userPhoneMasked: it.customerPhone || fallback?.userPhoneMasked || '',
   rating: it.rating,
   comment: it.comment,
   storeReply: it.reply || it.storeReply,

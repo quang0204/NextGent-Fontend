@@ -429,6 +429,7 @@ export const sharedStore = {
       return (Number(b.orderId) || 0) - (Number(a.orderId) || 0);
     });
     saveToStorage(STORAGE_KEY_ORDERS, orders);
+    notify();
   },
 
   getOrderById(orderId: number): OrderDetail | undefined {

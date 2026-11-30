@@ -18,6 +18,22 @@ import {
   MessageSquare
 } from 'lucide-react';
 
+const FAQ_TOPIC_LABELS: Record<string, string> = {
+  RETURN_POLICY: 'Chính sách bảo hành & Đổi trả',
+  PAYMENT: 'Thanh toán & Hoàn tiền',
+  SHIPPING: 'Giao hàng & Kiểm hàng COD',
+  WARRANTY: 'Chính sách bảo hành & Đổi trả',
+  ORDER: 'Cơ chế Giữ chỗ tồn kho',
+  ACCOUNT: 'Tài khoản & Bảo mật',
+  PROMOTION: 'Tư vấn sản phẩm & Khuyến mãi',
+};
+
+const formatFaqTopic = (raw?: string): string => {
+  if (!raw) return 'Khác';
+  const trimmed = raw.trim();
+  return FAQ_TOPIC_LABELS[trimmed.toUpperCase()] || trimmed;
+};
+
 export const PortalFaqManagerView: React.FC = () => {
   const [faqs, setFaqs] = useState<PortalFaqItem[]>(sharedStore.getFaqs());
   const [searchTerm, setSearchTerm] = useState('');
@@ -26,7 +42,7 @@ export const PortalFaqManagerView: React.FC = () => {
   // Modal State
   const [showModal, setShowModal] = useState(false);
   const [editingFaq, setEditingFaq] = useState<PortalFaqItem | null>(null);
-  const [topic, setTopic] = useState('Chính sách bảo hành & Đổi trả ');
+  const [topic, setTopic] = useState('Chính sách bảo hành & Đổi trả');
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
   const [isVisible, setIsVisible] = useState(true);
@@ -55,9 +71,10 @@ export const PortalFaqManagerView: React.FC = () => {
   };
 
   const topicsList = [
-    'Chính sách bảo hành & Đổi trả ',
+    'Chính sách bảo hành & Đổi trả',
     'Cơ chế Giữ chỗ tồn kho',
     'Giao hàng & Kiểm hàng COD',
+    'Thanh toán & Hoàn tiền',
     'Thanh toán & Trả góp 0%',
     'Tư vấn sản phẩm & Khuyến mãi'
   ];
@@ -179,7 +196,7 @@ export const PortalFaqManagerView: React.FC = () => {
       f.question.toLowerCase().includes(searchTerm.toLowerCase()) ||
       f.answer.toLowerCase().includes(searchTerm.toLowerCase());
     if (!matchSearch) return false;
-    if (topicFilter!== 'ALL' && f.topic!== topicFilter) return false;
+    if (topicFilter!== 'ALL' && formatFaqTopic(f.topic)!== topicFilter && f.topic!== topicFilter) return false;
     return true;
   });
 
@@ -255,7 +272,7 @@ export const PortalFaqManagerView: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-hairline-soft">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[10px] font-bold bg-primary/10 text-primary px-2.5 py-0.5 rounded-full border border-primary/20">
-                    Chủ đề: {faq.topic}
+                    Chủ đề: {formatFaqTopic(faq.topic)}
                   </span>
                   <span className="text-[11px] text-steel font-mono">
                     Thứ tự: #{faq.sortOrder}

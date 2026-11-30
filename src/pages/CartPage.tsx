@@ -72,9 +72,9 @@ export const CartPage: React.FC = () => {
     isActive: boolean;
   }>>([]);
 
-  // API 6.5: GET /api/v1/vouchers/valid
-  useEffect(() => {
-    promotionService.getValidVouchers().then(res => {
+  const refreshValidVouchers = async () => {
+    try {
+      const res = await promotionService.getValidVouchers();
       const nowMs = Date.now();
       const validList = (res || [])
         .filter((v) => {
@@ -98,9 +98,14 @@ export const CartPage: React.FC = () => {
           isActive: true,
         }));
       setVouchers(validList);
-    }).catch(() => {
+    } catch {
       setVouchers([]);
-    });
+    }
+  };
+
+  // API 6.5: GET /api/v1/vouchers/valid
+  useEffect(() => {
+    refreshValidVouchers();
   }, []);
 
   const subtotal = getSelectedTotalAmount();
@@ -140,16 +145,69 @@ export const CartPage: React.FC = () => {
     }
   };
 
-  const handleProceedToCheckout = () => {
+  const handleProceedToCheckout = async () => {
     if (items.length === 0) {
       showToast('Giỏ hàng trống!', 'error');
       return;
     }
-    const selectedItems = getSelectedItems();
-    if (selectedItems.length === 0) {
+    const prevSelected = getSelectedItems();
+    if (prevSelected.length === 0) {
       showToast('Vui lòng tích chọn ít nhất 1 sản phẩm còn hàng để tiến hành thanh toán!', 'warning');
       return;
     }
+
+    // Đồng bộ lại giá sản phẩm (Flash Sale) & hiệu lực Voucher mới nhất từ Backend trước khi thanh toán
+    const prevPriceMap = new Map(prevSelected.map(i => [i.id, i.price]));
+    const prevSubtotal = getSelectedTotalAmount();
+    const prevVoucher = appliedVoucher;
+    const prevDiscount = voucherDiscount;
+
+    await Promise.all([fetchCart(), refreshValidVouchers()]);
+
+    const freshState = useCartStore.getState();
+    const selectedItems = freshState.getSelectedItems();
+    if (selectedItems.length === 0) {
+      showToast('Các sản phẩm bạn chọn hiện đã hết hàng hoặc ngừng kinh doanh!', 'warning');
+      return;
+    }
+
+    const latestSubtotal = freshState.getSelectedTotalAmount();
+    const priceChanged =
+      latestSubtotal !== prevSubtotal ||
+      selectedItems.some(i => prevPriceMap.get(i.id) !== i.price);
+
+    let voucherChanged = false;
+    let voucherNotice = '';
+    let activeVoucherForCheckout = prevVoucher;
+
+    if (prevVoucher) {
+      const vRes = await promotionService.applyVoucher(prevVoucher, latestSubtotal);
+      if (!vRes.success) {
+        setAppliedVoucher('');
+        setVoucherCode('');
+        setVoucherDiscount(0);
+        activeVoucherForCheckout = '';
+        voucherChanged = true;
+        voucherNotice = vRes.message || `Mã voucher ${prevVoucher} đã hết hạn hoặc tạm dừng.`;
+      } else {
+        const nextDiscount = vRes.data?.discountAmount || 0;
+        if (nextDiscount !== prevDiscount) {
+          setVoucherDiscount(nextDiscount);
+          voucherChanged = true;
+        }
+      }
+    }
+
+    if (priceChanged || voucherChanged) {
+      showToast(
+        voucherNotice
+          ? `${voucherNotice} Giỏ hàng đã được cập nhật giá mới nhất, vui lòng kiểm tra lại!`
+          : 'Giá sản phẩm hoặc ưu đãi Flash Sale/Voucher vừa thay đổi. Giỏ hàng đã được cập nhật giá mới nhất, vui lòng kiểm tra lại trước khi thanh toán!',
+        'warning'
+      );
+      return;
+    }
+
     if (selectedItems.some(i => i.isAvailable === false)) {
       showToast(
         'Vui lòng bỏ hoặc xóa sản phẩm đã hết hàng hoặc tạm ẩn trước khi thanh toán!',
@@ -173,7 +231,7 @@ export const CartPage: React.FC = () => {
       );
       return;
     }
-    const query = appliedVoucher ? `?voucher=${appliedVoucher}` : '';
+    const query = activeVoucherForCheckout ? `?voucher=${activeVoucherForCheckout}` : '';
     navigate(`/checkout${query}`);
   };
 
