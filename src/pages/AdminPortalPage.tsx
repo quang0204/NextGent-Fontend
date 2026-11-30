@@ -196,7 +196,7 @@ export const AdminPortalPage: React.FC = () => {
       items: [
         { id: 'ORDERS', label: 'Điều phối Đơn hàng', icon: ShoppingCart, description: 'Quy trình xử lý đơn hàng' },
         { id: 'SHIPMENTS', label: 'Quản lý Vận đơn', icon: Truck, description: 'Theo dõi GHN/ViettelPost & sự cố' },
-        { id: 'RETURNS', label: 'Đổi trả & Hoàn hàng', icon: RotateCcw, description: 'Biên bản giám định RMA 30 ngày' },
+        { id: 'RETURNS', label: 'Đổi trả & Hoàn hàng', icon: RotateCcw, description: 'Biên bản giám định RMA 7 ngày' },
       ]
     },
     {

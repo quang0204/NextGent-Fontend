@@ -35,7 +35,7 @@ export const formatOrderRom = (it: any): string => {
   return romVal > 0 ? `${romVal}GB` : '';
 };
 
-export const RETURN_POLICY_DAYS = 30; // Chính sách đổi trả sản phẩm trong vòng 30 ngày kể từ khi nhận hàng
+export const RETURN_POLICY_DAYS = 7; // Chính sách đổi trả sản phẩm trong vòng 7 ngày kể từ khi nhận hàng
 
 export interface ReturnTimeEligibility {
   isEligible: boolean;

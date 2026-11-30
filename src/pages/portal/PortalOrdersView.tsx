@@ -205,6 +205,27 @@ export const PortalOrdersView: React.FC = () => {
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
 
+  const todayStr = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+
+  const handleDateFromChange = (value: string) => {
+    const clamped = value && value > todayStr ? todayStr : value;
+    setDateFrom(clamped);
+    if (clamped && dateTo && clamped > dateTo) {
+      setDateTo(clamped);
+    }
+  };
+
+  const handleDateToChange = (value: string) => {
+    const clamped = value && value > todayStr ? todayStr : value;
+    setDateTo(clamped);
+    if (clamped && dateFrom && clamped < dateFrom) {
+      setDateFrom(clamped);
+    }
+  };
+
   // 3. PAGINATION STATE
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
@@ -877,7 +898,8 @@ export const PortalOrdersView: React.FC = () => {
               <input
                 type="date"
                 value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
+                max={dateTo && dateTo < todayStr ? dateTo : todayStr}
+                onChange={(e) => handleDateFromChange(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-2 text-[11px] focus:bg-white focus:outline-none focus:border-blue-500 font-medium text-slate-700"
                 title="Từ ngày"
               />
@@ -887,7 +909,9 @@ export const PortalOrdersView: React.FC = () => {
               <input
                 type="date"
                 value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
+                min={dateFrom || undefined}
+                max={todayStr}
+                onChange={(e) => handleDateToChange(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-2 text-[11px] focus:bg-white focus:outline-none focus:border-blue-500 font-medium text-slate-700"
                 title="Đến ngày"
               />

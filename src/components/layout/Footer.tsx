@@ -82,7 +82,7 @@ export const Footer: React.FC = () => {
             <li>
               <Link to="/orders" className="hover:text-primary hover:translate-x-1 transition-all inline-flex items-center gap-1.5 group">
                 <ChevronRight size={12} className="text-hairline group-hover:text-primary transition-colors" />
-                <span>Quy trình đổi trả 1-1 trong 30 ngày</span>
+                <span>Quy trình đổi trả 1-1 trong 7 ngày</span>
               </Link>
             </li>
             <li>
