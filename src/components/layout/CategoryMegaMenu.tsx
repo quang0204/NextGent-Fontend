@@ -461,24 +461,8 @@ export const CategoryMegaMenu: React.FC = () => {
                       <span>Voucher độc quyền hôm nay</span>
                     </h4>
                     <div className="space-y-2">
-                      {validVouchers.filter((vc) => {
-                        const nowMs = Date.now();
-                        const startMs = vc.startAt ? new Date(vc.startAt).getTime() : NaN;
-                        const endMs = vc.expiredAt ? new Date(vc.expiredAt).getTime() : NaN;
-                        if (Number.isFinite(startMs) && nowMs < startMs) return false;
-                        if (Number.isFinite(endMs) && nowMs >= endMs) return false;
-                        return true;
-                      }).length > 0 ? (
-                        validVouchers
-                          .filter((vc) => {
-                            const nowMs = Date.now();
-                            const startMs = vc.startAt ? new Date(vc.startAt).getTime() : NaN;
-                            const endMs = vc.expiredAt ? new Date(vc.expiredAt).getTime() : NaN;
-                            if (Number.isFinite(startMs) && nowMs < startMs) return false;
-                            if (Number.isFinite(endMs) && nowMs >= endMs) return false;
-                            return true;
-                          })
-                          .map((vc) => (
+                      {topVouchers.length > 0 ? (
+                        topVouchers.map((vc) => (
                           <div
                             key={vc.voucherId}
                             className="p-2.5 rounded-xl border border-dashed border-primary/40 bg-surface-soft/60 flex items-center justify-between gap-2 overflow-hidden min-w-0"
