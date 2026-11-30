@@ -167,6 +167,31 @@ const SHIPMENT_STATUS_MAP: Record<string, { label: string; badgeClass: string; d
   }
 };
 
+const EXTRA_HISTORY_STATUS_LABELS: Record<string, string> = {
+  PACKING: 'Đang đóng gói',
+  RETURN_REQUESTED: 'Yêu cầu đổi trả',
+  RETURNED: 'Đã hoàn hàng',
+  EXPIRED: 'Hết hạn thanh toán',
+};
+
+const getHistoryStatusLabel = (status?: string): string => {
+  if (!status) return 'Cập nhật trạng thái';
+  const key = status.trim().toUpperCase();
+  const fromPipeline = STATUS_PIPELINE.find((s) => s.key === key);
+  if (fromPipeline) return fromPipeline.label;
+  if (SHIPMENT_STATUS_MAP[key]) return SHIPMENT_STATUS_MAP[key].label;
+  if (PAYMENT_STATUS_MAP[key]) return PAYMENT_STATUS_MAP[key].label;
+  return EXTRA_HISTORY_STATUS_LABELS[key] || status;
+};
+
+const formatHistoryNote = (note?: string): string => {
+  const cleaned = cleanLogNote(note || '');
+  return cleaned.replace(
+    /\b(PENDING_PAYMENT|WAITING_CONFIRMATION|CONFIRMED|PREPARING|PICKED_UP|SHIPPING|RETURNING|COMPLETED|CANCELLED|DELIVERED|DELIVERY_FAILED|PICKUP_FAILED|IN_TRANSIT|RETURN_REQUESTED|RETURNED|REFUNDED|PACKING)\b/g,
+    (match) => getHistoryStatusLabel(match)
+  );
+};
+
 export const PortalOrdersView: React.FC = () => {
   // 1. DATA STATE
   const [orders, setOrders] = useState<OrderDetail[]>(sharedStore.getOrders());
@@ -1698,6 +1723,16 @@ export const PortalOrdersView: React.FC = () => {
                             {order.shippingAddress}
                           </p>
                         </div>
+                        <div>
+                          <span className="text-[10px] text-slate-400 block">Ghi chú của khách hàng:</span>
+                          {order.note?.trim() ? (
+                            <p className="text-amber-950 text-xs mt-0.5 leading-relaxed bg-amber-50/70 p-2 rounded-xl border border-amber-200/80 whitespace-pre-line">
+                              {order.note.trim()}
+                            </p>
+                          ) : (
+                            <p className="text-slate-400 italic text-xs mt-0.5">Không có ghi chú</p>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -1783,7 +1818,7 @@ export const PortalOrdersView: React.FC = () => {
                 {activeDetailTab === 'LOGS' && (
                   <div className="space-y-3">
                     <span className="font-bold text-slate-800 uppercase text-[11px] tracking-wider block">
-                      Khu vực E — Lịch sử trạng thái & Nhật ký kiểm toán (Order_Status_History)
+                      Khu vực E — Lịch sử trạng thái & Nhật ký kiểm toán
                     </span>
 
                     <div className="bg-white border border-slate-200 rounded-2xl p-4">
@@ -1792,11 +1827,11 @@ export const PortalOrdersView: React.FC = () => {
                           <div key={i} className="relative group">
                             <div className="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-blue-600 border-2 border-white shadow-xs" />
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px]">
-                              <span className="font-extrabold text-slate-900 uppercase font-mono">{h.status}</span>
+                              <span className="font-extrabold text-slate-900">{getHistoryStatusLabel(h.status)}</span>
                               <span className="font-mono text-slate-400 text-[10px]">{h.time}</span>
                             </div>
                             <p className="text-slate-600 text-xs mt-0.5 bg-slate-50 p-2 rounded-xl border border-slate-100">
-                              {cleanLogNote(h.note)}
+                              {formatHistoryNote(h.note)}
                             </p>
                           </div>
                         ))}

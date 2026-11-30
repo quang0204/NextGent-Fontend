@@ -33,6 +33,7 @@ const mapBackendOrderToFrontend = (o: any, existing?: OrderDetail): OrderDetail 
     recipientName: o.recipientName || existing?.recipientName || 'Khách hàng',
     recipientPhone: o.recipientPhone || existing?.recipientPhone || '',
     shippingAddress: o.shippingAddress || existing?.shippingAddress || '',
+    note: o.note ?? existing?.note,
     paymentMethod: o.paymentMethod || existing?.paymentMethod || 'COD',
     paymentStatus,
   shippingFee: o.shippingFee ?? existing?.shippingFee ?? 0,

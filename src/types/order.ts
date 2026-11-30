@@ -37,6 +37,7 @@ export interface OrderDetail {
   recipientName: string;
   recipientPhone: string;
   shippingAddress: string;
+  note?: string;
   paymentMethod: 'COD' | 'SIMULATED_TRANSFER' | 'BANK_TRANSFER' | string;
   paymentStatus: 'UNPAID' | 'PAID' | 'REFUNDED' | 'PENDING' | 'PARTIALLY_PAID' | string;
   paymentDeadline?: string;

@@ -181,3 +181,66 @@ test('Product reactivation: preserves individually paused variant states unless 
   assert.equal(allOn[0].isActive, true);
   assert.equal(allOn[1].isActive, true);
 });
+
+test('Top vouchers selection: excludes expired/upcoming/exhausted vouchers and returns top 5 best deals', () => {
+  const parseTime = (raw, isEnd = false) => {
+    if (!raw || !raw.trim()) return NaN;
+    const trimmed = raw.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      const [y, m, d] = trimmed.split('-').map(Number);
+      return isEnd
+        ? new Date(y, m - 1, d, 23, 59, 59, 999).getTime()
+        : new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+    }
+    return new Date(trimmed).getTime();
+  };
+
+  const isValid = (v, nowMs) => {
+    if (v.isActive === false) return false;
+    if (Number(v.discountValue || 0) <= 0) return false;
+    const startMs = parseTime(v.startAt, false);
+    if (Number.isFinite(startMs) && nowMs < startMs) return false;
+    const endMs = parseTime(v.expiredAt, true);
+    if (Number.isFinite(endMs) && nowMs > endMs) return false;
+    if (typeof v.remainingCount === 'number' && v.remainingCount <= 0) return false;
+    if (typeof v.usageLimit === 'number' && v.usageLimit > 0 && v.usedCount >= v.usageLimit) return false;
+    return true;
+  };
+
+  const estimate = (v) => {
+    const type = String(v.discountType || '').toUpperCase();
+    if (type === 'PERCENT' || type === 'PERCENTAGE') {
+      const baseOrder = Math.max(Number(v.minOrderValue || 0), 10_000_000);
+      let est = Math.round((baseOrder * Number(v.discountValue || 0)) / 100);
+      if (v.maxDiscount && Number(v.maxDiscount) > 0) est = Math.min(est, Number(v.maxDiscount));
+      return est;
+    }
+    return Number(v.discountValue || 0);
+  };
+
+  const selectTop5 = (list, nowMs) =>
+    list
+      .filter((v) => isValid(v, nowMs))
+      .sort((a, b) => estimate(b) - estimate(a) || Number(a.minOrderValue || 0) - Number(b.minOrderValue || 0))
+      .slice(0, 5);
+
+  const nowMs = new Date('2026-11-30T14:00:00Z').getTime();
+  const list = [
+    { voucherId: 1, code: 'EXPIRED_BIG', discountType: 'FIXED', discountValue: 5000000, minOrderValue: 0, remainingCount: 10, expiredAt: '2026-11-29T23:59:59Z' },
+    { voucherId: 2, code: 'UPCOMING', discountType: 'FIXED', discountValue: 3000000, minOrderValue: 0, remainingCount: 10, startAt: '2026-12-05T00:00:00Z', expiredAt: '2026-12-31T23:59:59Z' },
+    { voucherId: 3, code: 'EXHAUSTED', discountType: 'FIXED', discountValue: 2000000, minOrderValue: 0, remainingCount: 0, expiredAt: '2026-12-31T23:59:59Z' },
+    { voucherId: 4, code: 'BEST_PCT', discountType: 'PERCENT', discountValue: 15, maxDiscount: 2000000, minOrderValue: 5000000, remainingCount: 5, expiredAt: '2026-12-31T23:59:59Z' },
+    { voucherId: 5, code: 'BIG_FIXED', discountType: 'FIXED', discountValue: 1000000, minOrderValue: 10000000, remainingCount: 5, expiredAt: '2026-12-31T23:59:59Z' },
+    { voucherId: 6, code: 'EASY_500K', discountType: 'FIXED', discountValue: 500000, minOrderValue: 1000000, remainingCount: 5, expiredAt: '2026-12-31T23:59:59Z' },
+    { voucherId: 7, code: 'HARD_500K', discountType: 'FIXED', discountValue: 500000, minOrderValue: 8000000, remainingCount: 5, expiredAt: '2026-12-31T23:59:59Z' },
+    { voucherId: 8, code: 'PCT_CAP_300K', discountType: 'PERCENT', discountValue: 10, maxDiscount: 300000, minOrderValue: 2000000, remainingCount: 5, expiredAt: '2026-12-31T23:59:59Z' },
+    { voucherId: 9, code: 'SMALL_100K', discountType: 'FIXED', discountValue: 100000, minOrderValue: 0, remainingCount: 5, expiredAt: '2026-12-31T23:59:59Z' },
+  ];
+
+  const top5 = selectTop5(list, nowMs);
+  assert.equal(top5.length, 5);
+  assert.deepEqual(
+    top5.map((v) => v.code),
+    ['BEST_PCT', 'BIG_FIXED', 'EASY_500K', 'HARD_500K', 'PCT_CAP_300K']
+  );
+});
