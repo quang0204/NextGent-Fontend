@@ -58,27 +58,49 @@ export const CartPage: React.FC = () => {
   const [voucherCode, setVoucherCode] = useState('');
   const [voucherDiscount, setVoucherDiscount] = useState(0);
   const [appliedVoucher, setAppliedVoucher] = useState('');
-  const [vouchers, setVouchers] = useState(sharedStore.getVouchers());
+  const [vouchers, setVouchers] = useState<Array<{
+    voucherId: number;
+    code: string;
+    discountType: 'PERCENT' | 'FIXED';
+    discountValue: number;
+    maxDiscount?: number;
+    minOrderValue: number;
+    usageLimit: number;
+    usedCount: number;
+    startAt: string;
+    expiredAt: string;
+    isActive: boolean;
+  }>>([]);
 
   // API 6.5: GET /api/v1/vouchers/valid
   useEffect(() => {
     promotionService.getValidVouchers().then(res => {
-      if (res && res.length > 0) {
-        setVouchers(res.map(v => ({
+      const nowMs = Date.now();
+      const validList = (res || [])
+        .filter((v) => {
+          const startMs = v.startAt ? new Date(v.startAt).getTime() : NaN;
+          const endMs = v.expiredAt ? new Date(v.expiredAt).getTime() : NaN;
+          if (Number.isFinite(startMs) && nowMs < startMs) return false;
+          if (Number.isFinite(endMs) && nowMs >= endMs) return false;
+          return true;
+        })
+        .map(v => ({
           voucherId: v.voucherId,
           code: v.code,
-          discountType: (v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE') ? 'PERCENT' : 'FIXED',
+          discountType: ((v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE') ? 'PERCENT' : 'FIXED') as 'PERCENT' | 'FIXED',
           discountValue: v.discountValue,
           maxDiscount: v.maxDiscount || undefined,
           minOrderValue: v.minOrderValue,
           usageLimit: v.usageLimit,
           usedCount: v.usedCount,
-          startAt: '',
+          startAt: v.startAt || '',
           expiredAt: v.expiredAt,
           isActive: true,
-        })));
-      }
-    }).catch(() => {});
+        }));
+      setVouchers(validList);
+    }).catch(() => {
+      setVouchers([]);
+    });
   }, []);
 
   const subtotal = getSelectedTotalAmount();
@@ -416,9 +438,10 @@ export const CartPage: React.FC = () => {
             <div className="flex gap-2">
               <input
                 type="text"
+                maxLength={15}
                 placeholder="Nhập mã voucher..."
                 value={voucherCode}
-                onChange={(e) => setVoucherCode(e.target.value)}
+                onChange={(e) => setVoucherCode(e.target.value.slice(0, 15))}
                 className="flex-1 h-10 px-3 bg-canvas border border-hairline rounded-lg text-xs text-ink uppercase focus:outline-none focus:border-2 focus:border-fb-blue font-mono font-bold"
               />
               <button
@@ -455,7 +478,15 @@ export const CartPage: React.FC = () => {
               Voucher gợi ý có sẵn:
             </span>
             <div className="space-y-2 max-h-36 overflow-y-auto pr-1.5">
-              {vouchers.filter(v => v.isActive).map(v => {
+              {vouchers.filter(v => {
+                if (!v.isActive) return false;
+                const nowMs = Date.now();
+                const startMs = v.startAt ? new Date(v.startAt).getTime() : NaN;
+                const endMs = v.expiredAt ? new Date(v.expiredAt).getTime() : NaN;
+                if (Number.isFinite(startMs) && nowMs < startMs) return false;
+                if (Number.isFinite(endMs) && nowMs >= endMs) return false;
+                return true;
+              }).map(v => {
                 const isSelected = appliedVoucher === v.code;
                 const isEligible = subtotal >= v.minOrderValue;
 
@@ -480,8 +511,8 @@ export const CartPage: React.FC = () => {
                         : 'border-hairline-soft bg-surface-soft opacity-50 cursor-not-allowed text-steel'
                     }`}
                   >
-                    <div>
-                      <div className="font-mono font-bold text-xs text-ink-deep">{v.code}</div>
+                    <div className="min-w-0 flex-1 pr-2">
+                      <div className="font-mono font-bold text-xs text-ink-deep break-all">{v.code}</div>
                       <div className="text-[11px] text-steel">
                         Giảm {(v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE') ? `${v.discountValue}%` : formatVND(v.discountValue)} cho đơn từ {formatVND(v.minOrderValue)}
                         {(v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE') && v.maxDiscount ? ` (tối đa ${formatVND(v.maxDiscount)})` : ''}

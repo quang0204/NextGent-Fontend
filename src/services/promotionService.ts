@@ -419,32 +419,11 @@ export const promotionService = {
       if (res.data?.data) {
         return res.data.data;
       }
+      return [];
     } catch (error) {
-      console.warn('[promotionService.getValidVouchers] Backend failed or offline, fallback to sharedStore', error);
+      console.warn('[promotionService.getValidVouchers] Backend failed or offline', error);
+      return [];
     }
-
-    const nowMs = Date.now();
-    const localVouchers = sharedStore.getVouchers().filter((v) => {
-      if (!v.isActive) return false;
-      const startMs = v.startAt ? new Date(v.startAt).getTime() : NaN;
-      const endMs = v.expiredAt ? new Date(v.expiredAt).getTime() : NaN;
-      if (Number.isFinite(startMs) && nowMs < startMs) return false;
-      if (Number.isFinite(endMs) && nowMs > endMs) return false;
-      return true;
-    });
-    return localVouchers.map((v) => ({
-      voucherId: v.voucherId,
-      code: v.code,
-      discountType: v.discountType,
-      discountValue: v.discountValue,
-      maxDiscount: v.maxDiscount || null,
-      minOrderValue: v.minOrderValue,
-      usageLimit: v.usageLimit,
-      usedCount: v.usedCount,
-      remainingCount: Math.max(0, v.usageLimit - v.usedCount),
-      startAt: v.startAt,
-      expiredAt: v.expiredAt,
-    }));
   },
 
   /**
@@ -476,72 +455,20 @@ export const promotionService = {
         };
       }
     } catch (error: any) {
-      console.warn('[promotionService.applyVoucher] Backend call failed, fallback to local formula calculation', error);
-      if (error.response?.data?.message) {
-        return {
-          success: false,
-          message: error.response.data.message,
-        };
-      }
-    }
-
-    // Fallback: Tính toán theo công thức chuẩn của đề bài
-    const vouchers = sharedStore.getVouchers();
-    const v = vouchers.find((vc) => vc.code === cleanCode);
-
-    if (!v) {
-      return { success: false, message: 'Mã voucher không tồn tại trong hệ thống!' };
-    }
-    if (!v.isActive) {
-      return { success: false, message: 'Mã voucher này hiện đang tạm khóa hoặc chưa kích hoạt!' };
-    }
-    const nowMs = Date.now();
-    if (v.startAt) {
-      const startMs = new Date(v.startAt).getTime();
-      if (Number.isFinite(startMs) && nowMs < startMs) {
-        return { success: false, message: `Mã voucher "${v.code}" chưa đến thời gian có hiệu lực!` };
-      }
-    }
-    if (v.expiredAt) {
-      const endMs = new Date(v.expiredAt).getTime();
-      if (Number.isFinite(endMs) && nowMs > endMs) {
-        return { success: false, message: `Mã voucher "${v.code}" đã hết hạn sử dụng!` };
-      }
-    }
-    if (v.usedCount >= v.usageLimit) {
-      return { success: false, message: 'Mã voucher này đã hết lượt sử dụng!' };
-    }
-    if (subtotal < v.minOrderValue) {
+      console.warn('[promotionService.applyVoucher] Backend call failed', error);
       return {
         success: false,
-        message: `Đơn hàng tối thiểu để áp dụng mã này là ${v.minOrderValue.toLocaleString('vi-VN')} đ!`,
+        message:
+          error?.response?.data?.message ||
+          (error?.response?.status === 401
+            ? 'Vui lòng đăng nhập để áp dụng mã giảm giá!'
+            : 'Không thể kiểm tra mã giảm giá lúc này. Vui lòng thử lại!'),
       };
     }
 
-    let discount = 0;
-    const isPercent = v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE';
-    if (isPercent) {
-      discount = Math.round((subtotal * v.discountValue) / 100);
-      if (v.maxDiscount && v.maxDiscount > 0) {
-        discount = Math.min(discount, v.maxDiscount);
-      }
-      discount = Math.min(discount, subtotal);
-    } else {
-      discount = Math.min(v.discountValue, subtotal);
-    }
-
     return {
-      success: true,
-      message: 'Áp dụng mã giảm giá thành công!',
-      data: {
-        voucherId: v.voucherId,
-        code: v.code,
-        discountType: isPercent ? 'PERCENT' : 'FIXED',
-        discountValue: v.discountValue,
-        discountAmount: discount,
-        originalSubtotal: subtotal,
-        finalSubtotal: Math.max(0, subtotal - discount),
-      },
+      success: false,
+      message: 'Không thể kiểm tra mã giảm giá lúc này. Vui lòng thử lại!',
     };
   },
 

@@ -33,11 +33,13 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
   const [description, setDescription] = useState('');
   const [startAt, setStartAt] = useState(() => {
     const d = new Date();
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
     return d.toISOString().slice(0, 16);
   });
   const [endAt, setEndAt] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 14); // 2 tuần
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
     return d.toISOString().slice(0, 16);
   });
   const [status, setStatus] = useState<PromotionStatus>('ACTIVE');

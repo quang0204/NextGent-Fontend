@@ -459,21 +459,40 @@ export const CategoryMegaMenu: React.FC = () => {
                       <span>Voucher độc quyền hôm nay</span>
                     </h4>
                     <div className="space-y-2">
-                      {validVouchers.length > 0 ? (
-                        validVouchers.map((vc) => (
+                      {validVouchers.filter((vc) => {
+                        const nowMs = Date.now();
+                        const startMs = vc.startAt ? new Date(vc.startAt).getTime() : NaN;
+                        const endMs = vc.expiredAt ? new Date(vc.expiredAt).getTime() : NaN;
+                        if (Number.isFinite(startMs) && nowMs < startMs) return false;
+                        if (Number.isFinite(endMs) && nowMs >= endMs) return false;
+                        return true;
+                      }).length > 0 ? (
+                        validVouchers
+                          .filter((vc) => {
+                            const nowMs = Date.now();
+                            const startMs = vc.startAt ? new Date(vc.startAt).getTime() : NaN;
+                            const endMs = vc.expiredAt ? new Date(vc.expiredAt).getTime() : NaN;
+                            if (Number.isFinite(startMs) && nowMs < startMs) return false;
+                            if (Number.isFinite(endMs) && nowMs >= endMs) return false;
+                            return true;
+                          })
+                          .map((vc) => (
                           <div
                             key={vc.voucherId}
-                            className="p-2.5 rounded-xl border border-dashed border-primary/40 bg-surface-soft/60 flex items-center justify-between"
+                            className="p-2.5 rounded-xl border border-dashed border-primary/40 bg-surface-soft/60 flex items-center justify-between gap-2 overflow-hidden min-w-0"
                           >
-                            <div>
-                              <span className="font-mono font-bold text-primary text-xs bg-canvas px-2 py-0.5 rounded border border-primary/20">
+                            <div className="min-w-0 flex-1">
+                              <span
+                                title={vc.code}
+                                className="inline-block max-w-full break-all font-mono font-bold text-primary text-xs bg-canvas px-2 py-0.5 rounded border border-primary/20"
+                              >
                                 {vc.code}
                               </span>
                               <div className="text-[10px] text-steel mt-1">
                                 Đơn từ {formatVND(vc.minOrderValue || 0)}
                               </div>
                             </div>
-                            <span className="font-bold text-ink-deep text-xs">{formatVoucherDiscount(vc)}</span>
+                            <span className="font-bold text-ink-deep text-xs shrink-0">{formatVoucherDiscount(vc)}</span>
                           </div>
                         ))
                       ) : (
