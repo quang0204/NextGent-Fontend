@@ -27,7 +27,22 @@ export const PortalPromotionsView: React.FC = () => {
   const [vouchers, setVouchers] = useState<PortalVoucher[]>(sharedStore.getVouchers());
   const [showAddPromoModal, setShowAddPromoModal] = useState(false);
   const [showAddVoucherModal, setShowAddVoucherModal] = useState(false);
+  const EXPIRY_GRACE_MS = 10_000;
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [expandedPromoId, setExpandedPromoId] = useState<number | null>(1);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const isTimePassed = (raw?: string): boolean => {
+    if (!raw) return false;
+    const ms = new Date(raw).getTime();
+    return !Number.isNaN(ms) && nowMs >= ms + EXPIRY_GRACE_MS;
+  };
 
   // Phân trang danh sách voucher
   const [voucherPage, setVoucherPage] = useState(1);
@@ -40,6 +55,7 @@ export const PortalPromotionsView: React.FC = () => {
 
   // Form add voucher
   const [code, setCode] = useState('');
+  const MAX_VOUCHER_CODE_LENGTH = 15;
   const [discountType, setDiscountType] = useState<'FIXED' | 'PERCENT'>('FIXED');
   const [discountValue, setDiscountValue] = useState<number>(100000);
   const [maxDiscount, setMaxDiscount] = useState<number>(500000);
@@ -168,6 +184,10 @@ export const PortalPromotionsView: React.FC = () => {
     }
 
     const cleanCode = code.trim().toUpperCase();
+    if (cleanCode.length > MAX_VOUCHER_CODE_LENGTH) {
+      setVoucherError(`Mã Voucher tối đa ${MAX_VOUCHER_CODE_LENGTH} ký tự.`);
+      return;
+    }
     const res = await promotionService.createVoucher({
       code: cleanCode,
       discountType,
@@ -280,7 +300,23 @@ export const PortalPromotionsView: React.FC = () => {
           <div className="space-y-4">
             {promotions.map(promo => {
               const isExpanded = expandedPromoId === promo.promotionId;
-              const isActive = promo.status === 'ACTIVE';
+              const isEnded = promo.status === 'ENDED' || isTimePassed(promo.endAt);
+              const isUpcoming = !isEnded && promo.status === 'UPCOMING';
+              const isActive = !isEnded && promo.status === 'ACTIVE';
+              const statusLabel = isEnded
+                ? 'HẾT THỜI GIAN'
+                : isUpcoming
+                  ? 'SẮP DIỄN RA'
+                  : isActive
+                    ? 'ĐANG KÍCH HOẠT'
+                    : 'TẠM TẮT';
+              const statusBadgeClass = isEnded
+                ? 'bg-critical/10 text-critical border-critical/30'
+                : isUpcoming
+                  ? 'bg-primary/10 text-primary border-primary/30'
+                  : isActive
+                    ? 'bg-success/10 text-success border-success/30'
+                    : 'bg-charcoal/10 text-charcoal border-charcoal/20';
               const promoVariants = (promo.variants && promo.variants.length > 0)
                 ? promo.variants
                 : (sharedStore.getPromotions().find(sp => sp.promotionId === promo.promotionId || sp.name === promo.name)?.variants || []);
@@ -299,10 +335,8 @@ export const PortalPromotionsView: React.FC = () => {
                         <span className="font-bold text-ink-deep text-sm">
                           {promo.name}
                         </span>
-                        <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase border ${
-                          isActive? 'bg-success/10 text-success border-success/30': 'bg-charcoal/10 text-charcoal border-charcoal/20'
-                        }`}>
-                          {isActive? 'ĐANG KÍCH HOẠT': 'TẠM TẮT'}
+                        <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase border ${statusBadgeClass}`}>
+                          {statusLabel}
                         </span>
                         <span className="text-[10px] font-mono text-steel bg-canvas px-2 py-0.5 rounded border border-hairline-soft">
                           {promoVariants.length} SKU áp dụng
@@ -316,7 +350,9 @@ export const PortalPromotionsView: React.FC = () => {
                       <div className="text-[11px] text-steel flex items-center gap-3 pt-0.5 flex-wrap">
                         <span className="flex items-center gap-1">
                           <Clock size={12} className="text-primary" />
-                          <span>Hiệu lực: {promo.startAt.replace('T', ' ')} &rarr; {promo.endAt.replace('T', ' ')}</span>
+                          <span>
+                            Hiệu lực: {formatDateTimeDisplay(promo.startAt)} &rarr; {formatDateTimeDisplay(promo.endAt)}
+                          </span>
                         </span>
                         <span>•</span>
                         <span>Tạo bởi: <strong className="text-charcoal">{promo.createdBy}</strong></span>
@@ -325,16 +361,18 @@ export const PortalPromotionsView: React.FC = () => {
 
                     {/* Actions */}
                     <div className="flex items-center gap-2 self-end md:self-center">
-                      <button
-                        onClick={() => handleTogglePromotion(promo.promotionId)}
-                        className={`text-xs font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 transition ${
-                          isActive? 'bg-surface-soft hover:bg-critical/10 text-charcoal hover:text-critical border border-hairline-soft': 'bg-success text-on-primary hover:bg-success/90'
-                        }`}
-                        title={isActive? 'Tạm dừng chiến dịch này': 'Kích hoạt chiến dịch này'}
-                      >
-                        <Power size={13} />
-                        <span>{isActive? 'Tạm dừng': 'Kích hoạt'}</span>
-                      </button>
+                      {!isEnded && (
+                        <button
+                          onClick={() => handleTogglePromotion(promo.promotionId)}
+                          className={`text-xs font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 transition ${
+                            isActive? 'bg-surface-soft hover:bg-critical/10 text-charcoal hover:text-critical border border-hairline-soft': 'bg-success text-on-primary hover:bg-success/90'
+                          }`}
+                          title={isActive? 'Tạm dừng chiến dịch này': 'Kích hoạt chiến dịch này'}
+                        >
+                          <Power size={13} />
+                          <span>{isActive? 'Tạm dừng': 'Kích hoạt'}</span>
+                        </button>
+                      )}
 
                       <button
                         onClick={() => handleDeletePromotion(promo.promotionId, promo.name)}
@@ -448,19 +486,34 @@ export const PortalPromotionsView: React.FC = () => {
           ) : (
             paginatedVouchers.map(v => {
               const isPercent = v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE';
+              const isExpired = isTimePassed(v.expiredAt);
+              const isEffectiveActive = v.isActive && !isExpired;
+              const statusLabel = isExpired
+                ? 'HẾT THỜI GIAN'
+                : v.isActive
+                  ? 'ĐANG KÍCH HOẠT'
+                  : 'TẠM TẮT';
+              const statusBadgeClass = isExpired
+                ? 'bg-critical/10 text-critical border border-critical/30 cursor-not-allowed'
+                : v.isActive
+                  ? 'bg-success/10 text-success border border-success/30 hover:bg-critical/10 hover:text-critical'
+                  : 'bg-surface-soft text-steel border border-hairline-soft hover:bg-success/10 hover:text-success';
               return (
                 <div 
                   key={v.voucherId} 
-                  className={`p-4 rounded-xl border relative transition-all ${
-                    v.isActive? 'border-hairline-soft bg-canvas hover:shadow-sm': 'border-hairline-soft bg-surface-soft opacity-60'
+                  className={`p-4 rounded-xl border relative transition-all overflow-hidden min-w-0 ${
+                    isEffectiveActive? 'border-hairline-soft bg-canvas hover:shadow-sm': 'border-hairline-soft bg-surface-soft opacity-60'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-2 gap-2">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono text-sm font-bold text-ink-deep bg-surface-soft px-2.5 py-0.5 rounded-full border border-hairline-soft">
+                  <div className="flex items-start justify-between mb-2 gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
+                      <span
+                        title={v.code}
+                        className="font-mono text-sm font-bold text-ink-deep bg-surface-soft px-2.5 py-0.5 rounded-lg border border-hairline-soft max-w-full break-all"
+                      >
                         {v.code}
                       </span>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
                         isPercent
                           ? 'bg-primary/10 text-primary border-primary/30'
                           : 'bg-attention/10 text-attention border-attention/30'
@@ -470,12 +523,13 @@ export const PortalPromotionsView: React.FC = () => {
                     </div>
 
                     <button
-                      onClick={() => handleToggleVoucher(v.voucherId)}
-                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full transition shrink-0 ${
-                        v.isActive? 'bg-success/10 text-success border border-success/30 hover:bg-critical/10 hover:text-critical': 'bg-surface-soft text-steel border border-hairline-soft hover:bg-success/10 hover:text-success'
-                      }`}
+                      type="button"
+                      disabled={isExpired}
+                      onClick={() => !isExpired && handleToggleVoucher(v.voucherId)}
+                      title={isExpired ? 'Voucher đã hết thời gian sử dụng' : (v.isActive ? 'Tạm tắt voucher' : 'Kích hoạt voucher')}
+                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full transition shrink-0 ${statusBadgeClass}`}
                     >
-                      {v.isActive? 'ĐANG KÍCH HOẠT': 'TẠM TẮT'}
+                      {statusLabel}
                     </button>
                   </div>
 
@@ -575,9 +629,10 @@ export const PortalPromotionsView: React.FC = () => {
                 <input
                   type="text"
                   required
+                  maxLength={MAX_VOUCHER_CODE_LENGTH}
                   placeholder="Ví dụ: SALE100, VIP10, TET2026..."
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  onChange={(e) => setCode(e.target.value.slice(0, MAX_VOUCHER_CODE_LENGTH))}
                   className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-ink font-mono font-bold uppercase focus:border-2 focus:border-fb-blue focus:outline-none"
                 />
               </div>
