@@ -144,41 +144,35 @@ export const AuthPage: React.FC = () => {
   const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
   const [forgotSuccessMsg, setForgotSuccessMsg] = useState('');
 
-  // Đếm ngược cho Login OTP
+  // Đếm ngược cho mã xác thực đăng nhập (chỉ khởi tạo 1 interval ổn định)
   useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (isOtpSent && (loginCountdown > 0 || loginExpiresIn > 0)) {
-      timer = setInterval(() => {
-        setLoginCountdown((prev) => (prev > 0 ? prev - 1 : 0));
-        setLoginExpiresIn((prev) => (prev > 0 ? prev - 1 : 0));
-      }, 1000);
-    }
-    return () => clearInterval(timer);
-  }, [isOtpSent, loginCountdown, loginExpiresIn]);
+    if (!isOtpSent) return;
+    const timer = window.setInterval(() => {
+      setLoginCountdown((prev) => (prev > 0 ? prev - 1 : 0));
+      setLoginExpiresIn((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isOtpSent]);
 
-  // Đếm ngược cho Register OTP
+  // Đếm ngược cho mã xác thực đăng ký
   useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (isRegOtpStep && (regCountdown > 0 || regExpiresIn > 0)) {
-      timer = setInterval(() => {
-        setRegCountdown((prev) => (prev > 0 ? prev - 1 : 0));
-        setRegExpiresIn((prev) => (prev > 0 ? prev - 1 : 0));
-      }, 1000);
-    }
-    return () => clearInterval(timer);
-  }, [isRegOtpStep, regCountdown, regExpiresIn]);
+    if (!isRegOtpStep) return;
+    const timer = window.setInterval(() => {
+      setRegCountdown((prev) => (prev > 0 ? prev - 1 : 0));
+      setRegExpiresIn((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isRegOtpStep]);
 
-  // Đếm ngược cho Forgot Password OTP
+  // Đếm ngược cho mã xác thực quên mật khẩu
   useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (forgotStep === 'OTP_PASSWORD' && (forgotCountdown > 0 || forgotExpiresIn > 0)) {
-      timer = setInterval(() => {
-        setForgotCountdown((prev) => (prev > 0 ? prev - 1 : 0));
-        setForgotExpiresIn((prev) => (prev > 0 ? prev - 1 : 0));
-      }, 1000);
-    }
-    return () => clearInterval(timer);
-  }, [forgotStep, forgotCountdown, forgotExpiresIn]);
+    if (forgotStep !== 'OTP_PASSWORD') return;
+    const timer = window.setInterval(() => {
+      setForgotCountdown((prev) => (prev > 0 ? prev - 1 : 0));
+      setForgotExpiresIn((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [forgotStep]);
 
   // Đồng bộ searchParams URL mode
   useEffect(() => {
@@ -1565,13 +1559,13 @@ export const AuthPage: React.FC = () => {
                 <div className="space-y-1">
                   <h3 className="font-bold text-ink-deep text-base">Đặt lại mật khẩu thành công!</h3>
                   <p className="text-steel text-xs">
-                    {forgotSuccessMsg || 'Mật khẩu mới của bạn đã có hiệu lực trên toàn hệ thống NextGen Smart Tech.'}
+                    {forgotSuccessMsg || 'Mật khẩu mới của bạn đã có hiệu lực trên toàn hệ thống NextGen.'}
                   </p>
                 </div>
 
                 <div className="p-3 bg-surface-soft border border-hairline-soft rounded-xl text-left text-[11px] text-steel space-y-1">
                   <div>Tài khoản: <strong className="text-charcoal font-medium">{forgotIdentity}</strong></div>
-                  <div>Nhật ký kiểm toán (Audit_Logs) và Thông báo bảo mật đã được ghi nhận.</div>
+                  <div>Lịch sử thao tác và thông báo bảo mật đã được hệ thống ghi nhận.</div>
                 </div>
 
                 <button

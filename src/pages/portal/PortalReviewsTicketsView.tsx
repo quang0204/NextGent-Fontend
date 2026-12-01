@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { sharedStore } from '../../services/sharedStore';
 import { reviewService, ticketService } from '../../services/feedbackService';
+import { useDebounce } from '../../hooks/useDebounce';
 
 import { ProductReview } from '../../types/review';
 import { PortalSupportTicket } from '../../types/portal';
@@ -80,17 +81,23 @@ export const PortalReviewsTicketsView: React.FC = () => {
   const [selectedTicket, setSelectedTicket] = useState<PortalSupportTicket | null>(null);
   const [ticketReplyText, setTicketReplyText] = useState('');
 
-  // API 12.3: Load Admin Reviews
+  const debouncedReviewSearch = useDebounce(reviewSearch, 300);
+
+  // API 12.3: Tải danh sách đánh giá quản trị (có debounce)
   useEffect(() => {
+    let active = true;
     reviewService.getAdminReviews({
       rating: ratingFilter !== 'ALL' ? ratingFilter : undefined,
-      search: reviewSearch.trim() || undefined,
+      search: debouncedReviewSearch.trim() || undefined,
     }).then(res => {
-      if (res?.items && res.items.length > 0) {
+      if (active && res?.items && res.items.length > 0) {
         setReviews(res.items.map(r => ({ ...r, status: (r.status === 'HIDDEN' ? 'HIDDEN' : 'PUBLISHED') as any })));
       }
     }).catch(() => {});
-  }, [ratingFilter, reviewSearch]);
+    return () => {
+      active = false;
+    };
+  }, [ratingFilter, debouncedReviewSearch]);
 
   // API 12.5: Load Admin Tickets
   useEffect(() => {

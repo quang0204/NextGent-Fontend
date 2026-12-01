@@ -1486,14 +1486,14 @@ export const PortalProductsView: React.FC = () => {
 
                                   return (
                                     <button
-                                      key={v.sku || Math.random()} 
+                                      key={v.variantId || v.sku} 
                                       onClick={() => handleOpenEditVariant(p.productId, v)}
                                       className={`px-2 py-1 rounded-lg border text-[10px] text-left transition flex items-center gap-1.5 ${
                                         v.isActive === false || p.status === 'INACTIVE'
                                           ? 'bg-slate-100/60 border-slate-200 text-slate-400 opacity-75'
                                           : 'bg-slate-100 hover:bg-blue-50 hover:border-blue-300 border-slate-200 text-slate-700'
                                       }`}
-                                      title="Bấm để chỉnh sửa ảnh & giá cho biến thể SKU này"
+                                      title="Bấm để chỉnh sửa ảnh và giá cho phiên bản này"
                                     >
                                       <div className="w-5 h-5 rounded bg-white border border-slate-200 overflow-hidden flex-shrink-0 flex items-center justify-center">
                                         {v.imageUrl ? (

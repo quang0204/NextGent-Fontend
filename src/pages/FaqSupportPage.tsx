@@ -11,7 +11,7 @@ const FAQ_TOPIC_LABELS: Record<string, string> = {
   WARRANTY: 'Bảo hành & Sửa chữa',
   ORDER: 'Đơn hàng & Giữ chỗ',
   ACCOUNT: 'Tài khoản & Bảo mật',
-  PROMOTION: 'Khuyến mãi & Voucher',
+  PROMOTION: 'Khuyến mãi & Mã giảm giá',
 };
 
 const formatFaqTopic = (topic?: string): string => {
@@ -60,7 +60,7 @@ export const FaqSupportPage: React.FC = () => {
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setFormError('Vui lòng nhập địa chỉ Email hợp lệ.');
+      setFormError('Vui lòng nhập địa chỉ thư điện tử hợp lệ.');
       return;
     }
     if (cleanContent.length < 10) {
@@ -93,7 +93,7 @@ export const FaqSupportPage: React.FC = () => {
       <div className="text-center space-y-2">
         <h1 className="text-2xl sm:text-3xl font-medium text-ink-deep tracking-tight flex items-center justify-center gap-2.5">
           <HelpCircle size={26} className="text-primary" />
-          <span>Trung tâm Hỗ trợ & FAQ</span>
+          <span>Trung tâm Hỗ trợ & Giải đáp</span>
         </h1>
         <p className="text-xs text-steel max-w-lg mx-auto">
           Giải đáp chi tiết các chính sách bảo hành, đổi trả, cơ chế giữ chỗ tồn kho và tiếp nhận khiếu nại

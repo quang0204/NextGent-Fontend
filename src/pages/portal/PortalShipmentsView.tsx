@@ -528,40 +528,40 @@ export const PortalShipmentsView: React.FC = () => {
         >
           <span className="text-[10px] font-bold text-purple-600 uppercase tracking-wider block">Đang chuẩn bị</span>
           <strong className="text-lg font-black text-purple-700 mt-0.5 block">{preparingCount}</strong>
-          <span className="text-[10px] text-slate-500 mt-0.5 block">Chờ đóng gói (READY_TO_PICK)</span>
+          <span className="text-[10px] text-slate-500 mt-0.5 block">Chờ đóng gói và bàn giao</span>
         </div>
 
         <div 
           onClick={() => setStatusFilter('PICKED_UP')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer ${
+          className={`p-3.5 rounded-xl border transition cursor-pointer ${
             statusFilter === 'PICKED_UP' ? 'bg-blue-50/80 border-blue-300 ring-2 ring-blue-500/20' : 'bg-white border-slate-200/80 hover:bg-slate-50'
           }`}
         >
-          <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider block">Đã lấy hàng</span>
-          <strong className="text-lg font-black text-blue-700 mt-0.5 block">{pickedUpCount}</strong>
-          <span className="text-[10px] text-slate-500 mt-0.5 block">Bưu tá nhận (PICKED)</span>
+          <span className="text-[11px] font-semibold text-blue-600 block">Đã lấy hàng</span>
+          <strong className="text-lg font-bold text-blue-700 mt-0.5 block">{pickedUpCount}</strong>
+          <span className="text-[10px] text-slate-500 mt-0.5 block">Bưu tá đã nhận hàng</span>
         </div>
 
         <div 
           onClick={() => setStatusFilter('IN_TRANSIT')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer ${
+          className={`p-3.5 rounded-xl border transition cursor-pointer ${
             statusFilter === 'IN_TRANSIT' ? 'bg-indigo-50/80 border-indigo-300 ring-2 ring-indigo-500/20' : 'bg-white border-slate-200/80 hover:bg-slate-50'
           }`}
         >
-          <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider block">Đang giao</span>
-          <strong className="text-lg font-black text-indigo-700 mt-0.5 block">{inTransitCount}</strong>
+          <span className="text-[11px] font-semibold text-indigo-600 block">Đang giao</span>
+          <strong className="text-lg font-bold text-indigo-700 mt-0.5 block">{inTransitCount}</strong>
           <span className="text-[10px] text-slate-500 mt-0.5 block">Đang vận chuyển</span>
         </div>
 
         <div 
           onClick={() => setStatusFilter('DELIVERED')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer ${
+          className={`p-3.5 rounded-xl border transition cursor-pointer ${
             statusFilter === 'DELIVERED' ? 'bg-emerald-50/80 border-emerald-300 ring-2 ring-emerald-500/20' : 'bg-white border-slate-200/80 hover:bg-slate-50'
           }`}
         >
-          <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider block">Giao thành công</span>
-          <strong className="text-lg font-black text-emerald-700 mt-0.5 block">{deliveredCount}</strong>
-          <span className="text-[10px] text-slate-500 mt-0.5 block">Hoàn tất (DELIVERED)</span>
+          <span className="text-[11px] font-semibold text-emerald-600 block">Giao thành công</span>
+          <strong className="text-lg font-bold text-emerald-700 mt-0.5 block">{deliveredCount}</strong>
+          <span className="text-[10px] text-slate-500 mt-0.5 block">Khách đã nhận hàng</span>
         </div>
 
         <div 

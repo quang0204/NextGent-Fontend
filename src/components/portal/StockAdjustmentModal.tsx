@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Package, X, Loader2 } from 'lucide-react';
 import { inventoryService } from '../../services/inventoryService';
+import { getVietnameseErrorMessage } from '../../utils/errorMessage';
 
 interface StockAdjustmentModalProps {
   variant: any | null;
@@ -13,13 +14,17 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  if (!variant) return null;
-
-  const currentStock = variant.inventory?.onHandQty ?? variant.onHandQty ?? 0;
+  const currentStock = variant?.inventory?.onHandQty ?? variant?.onHandQty ?? 0;
   const [actualCount, setActualCount] = useState<number>(currentStock);
   const [reason, setReason] = useState<string>('Kiểm kê định kỳ cân đối số lượng');
   const [customReason, setCustomReason] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  useEffect(() => {
+    setActualCount(variant?.inventory?.onHandQty ?? variant?.onHandQty ?? 0);
+  }, [variant?.variantId, variant?.inventory?.onHandQty, variant?.onHandQty]);
+
+  if (!variant) return null;
 
   const diff = actualCount - currentStock;
 
@@ -49,25 +54,25 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({
         alert(res.message || 'Lỗi khi cập nhật số lượng tồn kho!');
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || err.message || 'Không thể kết nối đến máy chủ kho');
+      alert(getVietnameseErrorMessage(err, 'Không thể kết nối đến máy chủ kho.'));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-[70] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-[70] bg-slate-900/60 flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-elevated space-y-4 text-xs">
         <div className="flex items-center justify-between pb-3 border-b border-slate-200">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
+            <div className="w-8 h-8 rounded-lg bg-blue-50 text-primary flex items-center justify-center font-bold">
               <Package size={16} />
             </div>
             <div>
-              <h3 className="text-sm font-extrabold text-slate-900 uppercase">
-                Điều chỉnh tồn kho SKU
+              <h3 className="text-sm font-bold text-slate-900">
+                Điều chỉnh tồn kho sản phẩm
               </h3>
-              <span className="text-[11px] font-mono text-indigo-600 font-bold">
+              <span className="text-[11px] font-mono text-primary font-semibold">
                 {variant.sku}
               </span>
             </div>

@@ -125,19 +125,19 @@ export const ProductImagesManager: React.FC<ProductImagesManagerProps> = ({
       <div className="flex items-center justify-between pb-2 border-b border-hairline-soft">
         <div className="flex items-center gap-2">
           <Image size={16} className="text-primary" />
-          <h4 className="font-bold text-ink-deep text-xs uppercase tracking-wider">
-            Thư viện ảnh sản phẩm (MinIO Object Storage)
+          <h4 className="font-semibold text-ink-deep text-xs">
+            Thư viện ảnh sản phẩm
           </h4>
         </div>
         <span className="text-[11px] text-steel">Tổng: {gallery.length} ảnh</span>
       </div>
 
-      {/* Upload Image from Local Machine */}
+      {/* Tải ảnh từ thiết bị */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[11px] text-steel">
-          Chọn tệp hình ảnh từ máy tính để tải trực tiếp lên MinIO (PNG, JPG, WEBP, GIF, SVG - tối đa 10MB).
+          Chọn tệp hình ảnh từ máy tính để tải lên máy chủ lưu trữ (PNG, JPG, WEBP, GIF, SVG - tối đa 10MB).
         </span>
-        <label className={`px-3.5 py-2 bg-canvas hover:bg-surface-soft border border-hairline rounded-lg text-ink font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition shadow-xs ${
+        <label className={`px-3.5 py-2 bg-canvas hover:bg-surface-soft border border-hairline rounded-lg text-ink font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition ${
           isUploading ? 'opacity-50 pointer-events-none' : ''
         }`}>
           {isUploading ? (
@@ -145,7 +145,7 @@ export const ProductImagesManager: React.FC<ProductImagesManagerProps> = ({
           ) : (
             <UploadCloud size={14} className="text-primary" />
           )}
-          <span>{isUploading ? 'Đang tải MinIO...' : 'Tải từ máy lên MinIO'}</span>
+          <span>{isUploading ? 'Đang tải ảnh lên...' : 'Tải ảnh từ thiết bị'}</span>
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
@@ -163,25 +163,27 @@ export const ProductImagesManager: React.FC<ProductImagesManagerProps> = ({
         </div>
       )}
 
-      {/* Images Grid */}
+      {/* Lưới hình ảnh */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
         {gallery.map((url, idx) => {
           const isPrimary = url === thumbnail;
 
           return (
             <div
-              key={idx}
+              key={`${url}-${idx}`}
               className={`relative bg-canvas border rounded-xl p-2 space-y-2 group transition-all ${
-                isPrimary ? 'border-2 border-primary shadow-xs' : 'border-hairline-soft'
+                isPrimary ? 'border-2 border-primary' : 'border-hairline-soft'
               }`}
             >
               <div className="h-28 w-full rounded-lg overflow-hidden bg-surface-soft flex items-center justify-center border border-hairline-soft/50">
                 <img
                   src={url}
                   alt={`Sản phẩm ${idx + 1}`}
+                  loading="lazy"
+                  decoding="async"
                   className="h-full w-full object-contain p-1"
                   onError={(e) => {
-                    (e.target as HTMLImageElement).src = 'https://placehold.co/150x150/f1f4f7/5d6c7b?text=Image';
+                    (e.target as HTMLImageElement).src = 'https://placehold.co/150x150/f1f4f7/5d6c7b?text=Anh+SP';
                   }}
                 />
               </div>

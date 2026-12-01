@@ -769,11 +769,11 @@ export const CheckoutPage: React.FC = () => {
             </div>
           </div>
 
-          {/* 2. Phương thức vận chuyển mô phỏng */}
-          <div className="bg-canvas border border-hairline-soft rounded-xxl p-6 sm:p-8 space-y-4 shadow-none">
-            <h2 className="text-sm font-bold text-ink-deep uppercase tracking-wider flex items-center gap-2 pb-3 border-b border-hairline-soft">
+          {/* 2. Phương thức vận chuyển */}
+          <div className="bg-canvas border border-hairline-soft rounded-xl p-6 sm:p-8 space-y-4 shadow-none">
+            <h2 className="text-sm font-semibold text-ink-deep flex items-center gap-2 pb-3 border-b border-hairline-soft">
               <Truck size={16} className="text-primary" />
-              <span>2. Hình thức giao hàng (Mô phỏng)</span>
+              <span>2. Hình thức giao hàng</span>
             </h2>
 
             <div className="space-y-3 text-xs">
@@ -817,18 +817,18 @@ export const CheckoutPage: React.FC = () => {
             </div>
           </div>
 
-          {/* 3. Phương thức thanh toán mô phỏng */}
-          <div className="bg-canvas border border-hairline-soft rounded-xxl p-6 sm:p-8 space-y-4 shadow-none">
+          {/* 3. Phương thức thanh toán */}
+          <div className="bg-canvas border border-hairline-soft rounded-xl p-6 sm:p-8 space-y-4 shadow-none">
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
-              <h2 className="text-sm font-bold text-ink-deep uppercase tracking-wider flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-ink-deep flex items-center gap-2">
                 <CreditCard size={16} className="text-primary" />
-                <span>3. Phương thức thanh toán (Mô phỏng)</span>
+                <span>3. Phương thức thanh toán</span>
               </h2>
             </div>
 
             <div className="space-y-3 text-xs">
               
-              {/* Option COD */}
+              {/* Thanh toán khi nhận hàng */}
               <label className={`flex items-start gap-3.5 p-4 rounded-xl cursor-pointer transition ${
                 paymentMethod === 'COD'? 'border-2 border-primary bg-surface-soft': 'border border-hairline-soft bg-canvas hover:border-charcoal'
               }`}>
@@ -841,7 +841,7 @@ export const CheckoutPage: React.FC = () => {
                 />
                 <div className="flex-1 space-y-1">
                   <div className="flex items-center justify-between">
-                    <strong className="text-ink-deep text-xs font-bold">Thanh toán khi nhận hàng (COD - Khuyên dùng)</strong>
+                    <strong className="text-ink-deep text-xs font-bold">Thanh toán khi nhận hàng (Khuyên dùng)</strong>
                   </div>
                   <p className="text-xs text-steel leading-relaxed">
                     Được quyền đồng kiểm tra ngoại quan máy và niêm phong chính hãng trước khi thanh toán tiền cho nhân viên giao hàng. Đơn hàng mang trạng thái <strong>Chờ xác nhận</strong>.
@@ -849,7 +849,7 @@ export const CheckoutPage: React.FC = () => {
                 </div>
               </label>
 
-              {/* Option Simulated QR Transfer */}
+              {/* Chuyển khoản qua mã QR */}
               <label className={`flex items-start gap-3.5 p-4 rounded-xl cursor-pointer transition ${
                 paymentMethod === 'SIMULATED_TRANSFER'? 'border-2 border-primary bg-surface-soft': 'border border-hairline-soft bg-canvas hover:border-charcoal'
               }`}>
@@ -862,7 +862,7 @@ export const CheckoutPage: React.FC = () => {
                 />
                 <div className="flex-1 space-y-1">
                   <div className="flex items-center justify-between">
-                    <strong className="text-ink-deep text-xs font-bold">Chuyển khoản qua mã QR (Mô phỏng VietQR)</strong>
+                    <strong className="text-ink-deep text-xs font-bold">Chuyển khoản ngân hàng qua mã QR</strong>
                     <span className="bg-surface-soft text-attention font-bold text-[10px] px-2.5 py-0.5 rounded-full border border-attention/30 flex items-center gap-1">
                       <Clock size={11} /> Giữ chỗ kho 30 phút
                     </span>
@@ -898,6 +898,8 @@ export const CheckoutPage: React.FC = () => {
                   <img
                     src={it.imageUrl}
                     alt={it.productName}
+                    loading="lazy"
+                    decoding="async"
                     className="w-12 h-12 object-contain rounded-lg bg-surface-soft p-1.5 border border-hairline-soft flex-shrink-0"
                   />
                   <div className="flex-1 min-w-0">
@@ -905,7 +907,7 @@ export const CheckoutPage: React.FC = () => {
                     <div className="text-[11px] text-steel">
                       <span>{it.color}</span> • <span>{it.storage}</span> • <span>x{it.quantity}</span>
                     </div>
-                    <div className="font-mono text-[10px] text-steel">SKU: {it.sku}</div>
+                    <div className="font-mono text-[10px] text-steel">Mã sản phẩm: {it.sku}</div>
                   </div>
                   <div className="font-bold text-ink-deep text-xs">
                     {formatVND(it.price * it.quantity)}
@@ -914,12 +916,12 @@ export const CheckoutPage: React.FC = () => {
               ))}
             </div>
 
-            {/* Voucher Selection & Display */}
+            {/* Chọn mã giảm giá */}
             <div className="pt-3 border-t border-hairline-soft space-y-2.5">
               <label className="text-xs font-medium text-charcoal flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
                   <Ticket size={14} className="text-primary" />
-                  <span>Mã giảm giá (Voucher):</span>
+                  <span>Mã giảm giá:</span>
                 </span>
                 <span className="text-[11px] text-steel">1 mã/đơn</span>
               </label>
@@ -928,7 +930,7 @@ export const CheckoutPage: React.FC = () => {
                 <input
                   type="text"
                   maxLength={15}
-                  placeholder="Nhập mã voucher..."
+                  placeholder="Nhập mã giảm giá..."
                   value={voucherCode}
                   onChange={(e) => setVoucherCode(e.target.value.slice(0, 15))}
                   className="flex-1 h-10 px-3 bg-canvas border border-hairline rounded-lg text-xs text-ink uppercase font-mono font-bold focus:outline-none focus:border-2 focus:border-fb-blue"
@@ -963,8 +965,8 @@ export const CheckoutPage: React.FC = () => {
 
               {/* Quick Voucher Selection List */}
               <div className="space-y-1.5 pt-1">
-                <span className="text-[11px] font-bold text-steel uppercase tracking-wider block">
-                  Voucher gợi ý có sẵn:
+                <span className="text-[11px] font-semibold text-steel block">
+                  Mã giảm giá gợi ý có sẵn:
                 </span>
                 <div className="space-y-2 max-h-36 overflow-y-auto pr-1.5">
                   {vouchers.filter(v => {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useWishlistStore } from '../stores/wishlistStore';
 import { productService } from '../services/productService';
@@ -8,7 +8,7 @@ import { Heart, ArrowLeft, Trash2 } from 'lucide-react';
 
 export const WishlistPage: React.FC = () => {
   const { productIds, toggleWishlist, syncWithBackend } = useWishlistStore();
-  const [products, setProducts] = useState<Product[]>([]);
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -16,15 +16,25 @@ export const WishlistPage: React.FC = () => {
   }, [syncWithBackend]);
 
   useEffect(() => {
-    const fetch = async () => {
+    let isMounted = true;
+    const loadCatalog = async () => {
       setIsLoading(true);
       const all = await productService.getProducts();
-      const favs = all.filter(p => productIds.includes(p.productId));
-      setProducts(favs);
-      setIsLoading(false);
+      if (isMounted) {
+        setAllProducts(all);
+        setIsLoading(false);
+      }
     };
-    fetch();
-  }, [productIds]);
+    loadCatalog();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const products = useMemo(
+    () => allProducts.filter((p) => productIds.includes(p.productId)),
+    [allProducts, productIds]
+  );
 
   if (productIds.length === 0) {
     return (

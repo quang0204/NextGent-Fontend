@@ -27,6 +27,7 @@ export const MobileBottomNav: React.FC = () => {
   const [rootCategories, setRootCategories] = useState<CategoryItem[]>(DEFAULT_ROOT_CATEGORIES);
 
   useEffect(() => {
+    if (!isCategorySheetOpen) return;
     let mounted = true;
     categoryService
       .getCategories(false)
@@ -39,7 +40,7 @@ export const MobileBottomNav: React.FC = () => {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [isCategorySheetOpen]);
 
   const navItems = [
     { to: '/', label: 'Trang chủ', icon: Home, exact: true },
@@ -58,7 +59,7 @@ export const MobileBottomNav: React.FC = () => {
         icon: getCategoryIcon(cat),
         color: getCategoryAccentClass(cat),
       })),
-      { label: 'Khuyến mãi Flash Sale ⚡', path: '/products?sale=true', icon: Flame, color: 'text-critical' },
+      { label: 'Khuyến mãi Flash Sale', path: '/products?sale=true', icon: Flame, color: 'text-critical' },
     ],
     [rootCategories]
   );
@@ -80,16 +81,16 @@ export const MobileBottomNav: React.FC = () => {
     <>
       {/* Category Bottom Sheet Modal trên Mobile */}
       {isCategorySheetOpen && (
-        <div className="md:hidden fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex flex-col justify-end">
+        <div className="md:hidden fixed inset-0 z-50 bg-ink-deep/60 flex flex-col justify-end">
           <div 
             className="fixed inset-0" 
             onClick={() => setIsCategorySheetOpen(false)}
           />
-          <div className="relative bg-canvas border-t border-hairline-soft rounded-t-3xl p-5 shadow-sticky max-h-[80vh] overflow-y-auto space-y-4 animate-in slide-in-from-bottom duration-200">
+          <div className="relative bg-canvas border-t border-hairline-soft rounded-t-2xl p-5 shadow-elevated max-h-[80vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
               <div className="flex items-center gap-2">
                 <LayoutGrid size={18} className="text-primary" />
-                <h3 className="font-bold text-sm text-ink-deep uppercase tracking-wider">
+                <h3 className="font-semibold text-sm text-ink-deep">
                   Ngành hàng kinh doanh
                 </h3>
               </div>

@@ -15,6 +15,7 @@ import {
   rankHotProducts,
 } from '../utils/categoryUtils';
 import { ProductCard } from '../components/product/ProductCard';
+import { FlashSaleCountdown } from '../components/common/FlashSaleCountdown';
 import { ProductCardSkeleton } from '../components/product/ProductCardSkeleton';
 import { formatVND } from '../components/common/PriceDisplay';
 import { 
@@ -35,23 +36,23 @@ import {
 const SECTION_META_BY_KEY: Record<string, { title: string; subtitle: string; ctaText: string }> = {
   phone: {
     title: 'Điện thoại nổi bật & Bán chạy',
-    subtitle: 'Smartphone chính hãng 100% • Bảo hành 12 tháng • Hỗ trợ trả góp 0%',
-    ctaText: 'Xem tất cả Điện thoại',
+    subtitle: 'Điện thoại chính hãng 100% • Bảo hành 12 tháng • Hỗ trợ trả góp 0%',
+    ctaText: 'Xem tất cả điện thoại',
   },
   laptop: {
-    title: 'Laptop & Máy tính xách tay',
-    subtitle: 'Laptop văn phòng mỏng nhẹ, đồ họa & gaming hiệu năng đỉnh cao',
+    title: 'Laptop',
+    subtitle: 'Thiết kế mỏng nhẹ cho văn phòng, đồ họa và chơi game hiệu năng cao',
     ctaText: 'Xem tất cả Laptop',
   },
   tablet: {
-    title: 'Máy tính bảng (Tablet)',
-    subtitle: 'Màn hình sắc nét, học tập, làm việc & giải trí sáng tạo không giới hạn',
-    ctaText: 'Xem tất cả Tablet',
+    title: 'Máy tính bảng',
+    subtitle: 'Màn hình sắc nét, phục vụ học tập, làm việc và giải trí tiện lợi',
+    ctaText: 'Xem tất cả máy tính bảng',
   },
   accessory: {
     title: 'Phụ kiện công nghệ chính hãng',
-    subtitle: 'Củ cáp sạc nhanh GaN, tai nghe True Wireless, pin sạc & loa Bluetooth',
-    ctaText: 'Xem tất cả Phụ kiện',
+    subtitle: 'Củ cáp sạc nhanh, tai nghe không dây, pin dự phòng và loa di động',
+    ctaText: 'Xem tất cả phụ kiện',
   },
 };
 
@@ -74,28 +75,28 @@ const HERO_BANNERS: HeroBannerSlide[] = [
   {
     id: 1,
     title: 'GIỜ VÀNG FLASH SALE',
-    subtitle: 'Săn deal cực hot – Đón công nghệ đỉnh cao',
-    tag: 'Ưu Đãi Hôm Nay',
-    bottomBadge: '⚡ FLASH SALE',
-    bottomText: 'Giảm sốc tới 50% • Cam kết chính hãng 100% • Khóa giữ giá 30 phút',
+    subtitle: 'Săn ưu đãi cực hấp dẫn – Đón công nghệ mới',
+    tag: 'Ưu đãi hôm nay',
+    bottomBadge: 'FLASH SALE',
+    bottomText: 'Giảm đến 50% • Cam kết chính hãng 100% • Giữ giá 30 phút',
     minioUrl: 'http://localhost:9000/banner/banner1.png',
     fallbackUrl: '/banners/banner1.png',
     targetUrl: '/products?sale=true',
-    ctaText: 'Săn Deal Flash Sale',
+    ctaText: 'Săn Flash Sale ngay',
     type: 'FLASH_SALE',
     icon: Zap,
   },
   {
     id: 2,
-    title: 'LAPTOP & PC CAO CẤP',
-    subtitle: 'Hiệu năng vượt trội • Kết nối tương lai',
-    tag: 'Đón Đầu Công Nghệ',
-    bottomBadge: '🚀 HIỆU NĂNG ĐỈNH CAO',
-    bottomText: 'Trả góp 0% lãi suất • Bảo hành 24 tháng • Tặng quà tới 2.000.000đ',
+    title: 'Laptop hiệu năng cao',
+    subtitle: 'Hiệu năng vượt trội • Phục vụ học tập và công việc',
+    tag: 'Đón đầu công nghệ',
+    bottomBadge: 'HIỆU NĂNG CAO',
+    bottomText: 'Trả góp 0% lãi suất • Bảo hành 24 tháng • Quà tặng tới 2.000.000đ',
     minioUrl: 'http://localhost:9000/banner/banner2.png',
     fallbackUrl: '/banners/banner2.png',
     targetUrl: '/products?category=laptop',
-    ctaText: 'Khám Phá Laptop & PC',
+    ctaText: 'Khám phá ngay',
     type: 'LAPTOP_PC',
     icon: Laptop,
   },
@@ -181,14 +182,7 @@ export const HomePage: React.FC = () => {
     setCurrentBannerSlide(prev => (prev + 1) % HERO_BANNERS.length);
   };
 
-  const flashSaleProducts = products.filter(p => p.isFlashSale);
-  const flashCountdown = getCountdownParts(flashSaleEndAt, nowMs);
-
-  useEffect(() => {
-    if (flashSaleProducts.length === 0) return;
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [flashSaleProducts.length]);
+  const flashSaleProducts = useMemo(() => products.filter((p) => p.isFlashSale), [products]);
   // Phân bổ sản phẩm theo toàn bộ danh mục gốc từ DB: Chọn lọc tối đa 4 sản phẩm NỔI BẬT & BÁN CHẠY NHẤT
   const categorySections = useMemo(() => {
     const baseList = selectedBrand === 'all'
@@ -299,7 +293,7 @@ export const HomePage: React.FC = () => {
       {/* 1. HERO BANNER SECTION - 2 Banner MinIO lướt tự động, full viền không bị đen hai bên, thanh CTA cùng hàng với text */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
         <div 
-          className="relative rounded-xxxl overflow-hidden border border-hairline-soft/40 shadow-xl group bg-[#06142e] select-none"
+          className="relative rounded-2xl overflow-hidden group bg-[#0052cc] select-none"
           onMouseEnter={() => setIsBannerHovered(true)}
           onMouseLeave={() => setIsBannerHovered(false)}
         >
@@ -313,18 +307,20 @@ export const HomePage: React.FC = () => {
               return (
                 <div
                   key={banner.id}
-                  className="w-full flex-shrink-0 relative aspect-[16/9] sm:aspect-[1.85/1] md:aspect-[1.95/1] flex items-center justify-center bg-[#06142e] overflow-hidden"
+                  className="w-full flex-shrink-0 flex flex-col bg-[#0052cc] overflow-hidden"
                 >
-                  {/* Ảnh Banner MinIO phủ đều viền (object-cover) */}
+                  {/* Ảnh Banner nguyên vẹn, không bị thanh điều khiển đè lên chữ */}
                   <Link
                     to={banner.targetUrl}
                     aria-label={banner.title}
-                    className="absolute inset-0 z-0 cursor-pointer"
+                    className="block relative w-full aspect-[16/9] sm:aspect-[2.05/1] md:aspect-[2.15/1] bg-[#0052cc] overflow-hidden cursor-pointer"
                   >
                     <img
                       src={banner.minioUrl}
                       alt={banner.title}
-                      className="w-full h-full object-cover object-center select-none transition-transform duration-700 group-hover:scale-[1.015]"
+                      loading={banner.id === 1 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      className="w-full h-full object-cover object-center select-none"
                       onError={(e) => {
                         if (e.currentTarget.src !== banner.fallbackUrl) {
                           e.currentTarget.src = banner.fallbackUrl;
@@ -333,69 +329,67 @@ export const HomePage: React.FC = () => {
                     />
                   </Link>
 
-                  {/* Thanh thông điệp & Nút CTA rực rỡ cùng hàng ở đáy banner */}
-                  <div className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-6 sm:right-6 md:bottom-5 md:left-8 md:right-8 z-10 pointer-events-auto">
-                    <div className="bg-slate-950/80 hover:bg-slate-950/90 backdrop-blur-md rounded-2xl sm:rounded-full px-4 py-2.5 sm:px-6 sm:py-3 border border-white/20 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4 transition-all">
-                      
-                      {/* Chữ cùng hàng với CTA: Badge + Thông điệp ưu đãi nổi bật */}
-                      <div className="flex items-center gap-2.5 sm:gap-3 text-white flex-1 min-w-0 w-full md:w-auto">
-                        <span className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 border border-white/20 shadow-inner ${
-                          banner.type === 'FLASH_SALE' ? 'bg-amber-500/30 text-amber-300' : 'bg-cyan-500/30 text-cyan-300'
+                  {/* Thanh thông điệp & Nút hành động tông xanh đồng bộ với banner */}
+                  <div className="bg-[#0052cc] px-4 py-3.5 sm:px-6 sm:py-4 flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4">
+                    <div className="flex items-center gap-2.5 sm:gap-3 text-white flex-1 min-w-0 w-full md:w-auto">
+                      <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 animate-pulse ${
+                        banner.type === 'FLASH_SALE'
+                          ? 'bg-amber-400 text-[#0b1222]'
+                          : 'bg-[#ffffff] text-[#0052cc]'
+                      }`}>
+                        <Icon size={18} className={banner.type === 'FLASH_SALE' ? 'fill-[#0b1222]' : ''} />
+                      </span>
+
+                      <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                        <span className={`text-xs sm:text-sm font-extrabold uppercase tracking-wide px-3 py-1 rounded-md shrink-0 flex items-center gap-1.5 ${
+                          banner.type === 'FLASH_SALE'
+                            ? 'bg-amber-400 text-[#0b1222]'
+                            : 'bg-[#ffffff] text-[#0052cc]'
                         }`}>
-                          <Icon size={17} className={banner.type === 'FLASH_SALE' ? 'fill-amber-300 text-amber-300' : 'text-cyan-300'} />
+                          <span className={`w-1.5 h-1.5 rounded-full animate-ping ${
+                            banner.type === 'FLASH_SALE' ? 'bg-red-600' : 'bg-[#0064e0]'
+                          }`} />
+                          {banner.bottomBadge}
                         </span>
-
-                        <div className="flex items-center gap-2 flex-wrap min-w-0">
-                          <span className={`text-[11px] sm:text-xs font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full text-white shadow-xs shrink-0 ${
-                            banner.type === 'FLASH_SALE'
-                              ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-500'
-                              : 'bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500'
-                          }`}>
-                            {banner.bottomBadge}
-                          </span>
-                          <span className="text-xs sm:text-sm font-semibold text-white/95 truncate">
-                            {banner.bottomText}
-                          </span>
-                        </div>
+                        <span className="text-sm sm:text-base font-bold uppercase tracking-wide text-white truncate">
+                          {banner.bottomText}
+                        </span>
                       </div>
+                    </div>
 
-                      {/* Chấm phân trang (Dots) nằm cân bằng ngay trên thanh điều khiển */}
-                      <div className="hidden lg:flex items-center gap-2 px-3 shrink-0">
-                        {HERO_BANNERS.map((_, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setCurrentBannerSlide(idx);
-                            }}
-                            aria-label={`Chuyển tới slide ${idx + 1}`}
-                            className={`h-2 sm:h-2.5 rounded-full transition-all duration-300 cursor-pointer ${
-                              currentBannerSlide === idx 
-                                ? 'w-7 sm:w-8 bg-white shadow-md' 
-                                : 'w-2 sm:w-2.5 bg-white/40 hover:bg-white/70'
-                            }`}
-                          />
-                        ))}
-                      </div>
-
-                      {/* Nút CTA cực kỳ nổi bật với Gradient rực rỡ & Hiệu ứng viền sáng */}
-                      <div className="shrink-0 w-full md:w-auto">
-                        <Link
-                          to={banner.targetUrl}
-                          className={`inline-flex items-center justify-center gap-2 w-full md:w-auto px-6 sm:px-8 py-2.5 sm:py-3 rounded-full font-black text-xs sm:text-sm md:text-base text-white shadow-xl hover:shadow-2xl transition-all duration-300 transform hover:scale-105 active:scale-95 uppercase tracking-wide cursor-pointer border border-white/30 ${
-                            banner.type === 'FLASH_SALE'
-                              ? 'bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 hover:from-red-500 hover:to-amber-300 shadow-orange-500/50 ring-2 ring-amber-300/70 animate-pulse'
-                              : 'bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-400 hover:from-blue-500 hover:to-cyan-300 shadow-cyan-500/50 ring-2 ring-cyan-300/70'
+                    <div className="hidden lg:flex items-center gap-2 px-3 shrink-0">
+                      {HERO_BANNERS.map((_, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setCurrentBannerSlide(idx);
+                          }}
+                          aria-label={`Chuyển tới ảnh trình chiếu ${idx + 1}`}
+                          className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
+                            currentBannerSlide === idx 
+                              ? 'w-6 bg-amber-400' 
+                              : 'w-2 bg-white/45 hover:bg-white/85'
                           }`}
-                        >
-                          <Icon size={18} className={banner.type === 'FLASH_SALE' ? 'fill-white text-white' : 'text-white'} />
-                          <span>{banner.ctaText}</span>
-                          <ChevronRight size={18} className="transition-transform group-hover:translate-x-1" />
-                        </Link>
-                      </div>
+                        />
+                      ))}
+                    </div>
 
+                    <div className="shrink-0 w-full md:w-auto">
+                      <Link
+                        to={banner.targetUrl}
+                        className={`inline-flex items-center justify-center gap-1.5 w-full md:w-auto px-5 py-2.5 rounded-lg font-extrabold text-sm sm:text-base uppercase tracking-wide transition-colors cursor-pointer ${
+                          banner.type === 'FLASH_SALE'
+                            ? 'bg-amber-400 hover:bg-amber-300 text-[#0b1222] animate-pulse'
+                            : 'bg-[#ffffff] hover:bg-[#eff6ff] text-[#0052cc]'
+                        }`}
+                      >
+                        <Icon size={17} className={banner.type === 'FLASH_SALE' ? 'fill-[#0b1222]' : ''} />
+                        <span>{banner.ctaText}</span>
+                        <ChevronRight size={17} />
+                      </Link>
                     </div>
                   </div>
                 </div>
@@ -403,17 +397,17 @@ export const HomePage: React.FC = () => {
             })}
           </div>
 
-          {/* Navigation Controls: Previous / Next Arrows */}
+          {/* Nút điều hướng trước / sau */}
           <button
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
               handlePrevBanner();
             }}
-            aria-label="Banner trước"
-            className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/40 hover:bg-black/70 text-white backdrop-blur-md border border-white/20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-200 z-20 shadow-lg cursor-pointer"
+            aria-label="Ảnh trước"
+            className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 text-white border border-white/15 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-20 cursor-pointer"
           >
-            <ChevronLeft size={22} />
+            <ChevronLeft size={20} />
           </button>
           <button
             onClick={(e) => {
@@ -421,14 +415,14 @@ export const HomePage: React.FC = () => {
               e.stopPropagation();
               handleNextBanner();
             }}
-            aria-label="Banner tiếp theo"
-            className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/40 hover:bg-black/70 text-white backdrop-blur-md border border-white/20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-200 z-20 shadow-lg cursor-pointer"
+            aria-label="Ảnh tiếp theo"
+            className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 text-white border border-white/15 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-20 cursor-pointer"
           >
-            <ChevronRight size={22} />
+            <ChevronRight size={20} />
           </button>
 
-          {/* Chấm phân trang cho mobile/tablet hiển thị tinh tế ở góc trên phải */}
-          <div className="lg:hidden absolute top-3 right-3 sm:top-4 sm:right-5 z-20 flex items-center gap-1.5 bg-black/50 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/20">
+          {/* Chấm phân trang cho di động */}
+          <div className="lg:hidden absolute top-3 right-3 sm:top-4 sm:right-5 z-20 flex items-center gap-1.5 bg-black/60 px-2.5 py-1.5 rounded-full border border-white/15">
             {HERO_BANNERS.map((_, idx) => (
               <button
                 key={idx}
@@ -437,10 +431,10 @@ export const HomePage: React.FC = () => {
                   e.stopPropagation();
                   setCurrentBannerSlide(idx);
                 }}
-                aria-label={`Chuyển tới slide ${idx + 1}`}
-                className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                aria-label={`Chuyển tới ảnh trình chiếu ${idx + 1}`}
+                className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
                   currentBannerSlide === idx 
-                    ? 'w-6 bg-white shadow-md' 
+                    ? 'w-5 bg-white' 
                     : 'w-2 bg-white/50 hover:bg-white/80'
                 }`}
               />
@@ -451,44 +445,33 @@ export const HomePage: React.FC = () => {
 
 
 
-      {/* 3. FLASH SALE SECTION (DESIGN-meta card-promo-strip) */}
+      {/* 3. KHU VỰC GIỜ VÀNG FLASH SALE */}
       {flashSaleProducts.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="bg-[#0b0f19] dark:bg-[#111827] border border-amber-500/20 rounded-2xl sm:rounded-xxxl p-4 sm:p-8 text-white relative overflow-hidden">
+          <div className="bg-[#0b0f19] dark:bg-[#111827] border-2 border-amber-400/60 rounded-xl sm:rounded-2xl p-4 sm:p-7 text-white relative overflow-hidden">
             
-            {/* Flash Sale Header with Countdown & Controls */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-white/10">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-amber-400/20">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-amber-400/10 flex items-center justify-center text-amber-400 flex-shrink-0">
-                  <Zap size={20} className="fill-amber-400 text-amber-400" />
+                <div className="w-10 h-10 rounded-lg bg-amber-400 flex items-center justify-center text-[#0b0f19] flex-shrink-0">
+                  <Zap size={20} className="fill-[#0b0f19] text-[#0b0f19]" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-xl sm:text-3xl font-bold tracking-tight text-white">
+                    <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-amber-400">
                       GIỜ VÀNG FLASH SALE
                     </h2>
-                    <span className="text-[11px] bg-amber-400 text-slate-950 font-black px-2 py-0.5 rounded-full uppercase tracking-wider">
+                    <span className="text-[11px] bg-amber-400 text-[#0b0f19] font-bold px-2.5 py-0.5 rounded-md">
                       Hôm nay
                     </span>
                   </div>
-                  <p className="text-xs text-white/70 mt-0.5">
+                  <p className="text-xs text-white/75 mt-0.5">
                     Số lượng giới hạn, khóa giữ chỗ kho khả dụng 30 phút ngay khi đặt mua
                   </p>
                 </div>
               </div>
 
-              {/* Digital Countdown Timer (Tone màu Vàng Hổ Phách sang trọng, rực rỡ cả Sáng & Tối) */}
               <div className="flex items-center gap-3 self-start sm:self-auto">
-                <div className="flex items-center gap-2 sm:gap-2.5 text-xs bg-amber-400/15 border border-amber-400/40 px-3 sm:px-3.5 py-1.5 rounded-full backdrop-blur-xs shadow-xs">
-                  <span className="text-amber-300 font-bold uppercase tracking-wider text-[10px] sm:text-[11px] whitespace-nowrap">Kết thúc trong:</span>
-                  <div className="flex items-center gap-1 font-mono font-black text-xs sm:text-sm">
-                    <span className="bg-amber-400 text-slate-950 px-1.5 sm:px-2 py-0.5 rounded font-mono shadow-xs">{flashCountdown.hours}</span>
-                    <span className="text-amber-400 font-black animate-pulse">:</span>
-                    <span className="bg-amber-400 text-slate-950 px-1.5 sm:px-2 py-0.5 rounded font-mono shadow-xs">{flashCountdown.minutes}</span>
-                    <span className="text-amber-400 font-black animate-pulse">:</span>
-                    <span className="bg-amber-400 text-slate-950 px-1.5 sm:px-2 py-0.5 rounded font-mono shadow-xs">{flashCountdown.seconds}</span>
-                  </div>
-                </div>
+                <FlashSaleCountdown endAt={flashSaleEndAt} />
               </div>
             </div>
 

@@ -62,8 +62,8 @@ export default {
         }
       },
       fontFamily: {
-        sans: ['"Optimistic VF"', 'Montserrat', 'Helvetica', 'Arial', '"Noto Sans"', 'sans-serif'],
-        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
       },
       fontSize: {
         // DESIGN-meta.md Typography Tokens
@@ -113,26 +113,26 @@ export default {
         'xs': '2px',
         'sm': '4px',
         'md': '6px',
-        'lg': '8px',        // Form inputs, radio containers
-        'xl': '16px',       // Standard feature cards, checkout summary
-        'xxl': '24px',      // Warranty/accessory tiles
-        'xxxl': '32px',     // Photographic feature cards, promo strips
-        'feature': '40px',  // Accessory hero panels
-        'full': '100px',    // Pill buttons, tab chips, badges
-        'circle': '9999px', // Color swatches, circular icon buttons
-        'card': '16px',
-        'btn': '100px',
-        '2xl': '24px',
-        '3xl': '32px',
+        'lg': '8px',        // Ô nhập liệu, nút bấm nhỏ
+        'xl': '12px',       // Thẻ nội dung tiêu chuẩn
+        'xxl': '16px',      // Khối nội dung lớn, hộp thoại
+        'xxxl': '20px',     // Biểu ngữ nổi bật
+        'feature': '20px',
+        'full': '9999px',   // Nút bo tròn, nhãn trạng thái
+        'circle': '9999px',
+        'card': '12px',
+        'btn': '9999px',
+        '2xl': '16px',
+        '3xl': '20px',
       },
       boxShadow: {
         'none': 'none',
-        'xs': '0 1px 2px 0 rgba(0, 0, 0, 0.04)',
-        'subtle': 'rgba(0, 0, 0, 0.2) 1px 1px 0px 0px',
-        'sticky': 'rgba(20, 22, 26, 0.3) 0px 1px 4px 0px',
-        'summary': 'rgba(20, 22, 26, 0.3) 0px 1px 4px 0px',
-        'card': 'none',     // Meta design system is flat by default
-        'elevated': 'rgba(20, 22, 26, 0.3) 0px 1px 4px 0px',
+        'xs': '0 1px 2px 0 rgba(15, 23, 42, 0.05)',
+        'subtle': '0 1px 2px 0 rgba(15, 23, 42, 0.06)',
+        'sticky': '0 4px 12px -2px rgba(15, 23, 42, 0.08)',
+        'summary': '0 2px 8px -2px rgba(15, 23, 42, 0.06)',
+        'card': 'none',
+        'elevated': '0 8px 24px -4px rgba(15, 23, 42, 0.10)',
         'header': 'none',
       }
     },

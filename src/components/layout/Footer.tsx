@@ -29,15 +29,17 @@ export const Footer: React.FC = () => {
           <div className="flex items-center gap-3">
             <img 
               src="/logo.png" 
-              alt="NextGen Smart Tech" 
-              className="w-11 h-11 rounded-xl object-contain border border-hairline-soft shadow-xs" 
+              alt="NextGen"
+              loading="lazy"
+              decoding="async"
+              className="w-10 h-10 rounded-lg object-contain border border-hairline-soft" 
             />
             <div className="flex flex-col">
               <span className="text-lg font-bold text-ink-deep tracking-tight leading-none">
                 Next<span className="text-primary">Gen</span>
               </span>
-              <span className="text-[10px] text-steel font-bold tracking-widest uppercase mt-1">
-                Smart Tech Retail
+              <span className="text-[11px] text-steel font-medium mt-0.5">
+                Hệ thống bán lẻ công nghệ
               </span>
             </div>
           </div>
@@ -86,21 +88,21 @@ export const Footer: React.FC = () => {
               </Link>
             </li>
             <li>
-              <Link to="/faq" className="hover:text-primary hover:translate-x-1 transition-all inline-flex items-center gap-1.5 group">
+              <Link to="/faq" className="hover:text-primary transition-colors inline-flex items-center gap-1.5 group">
                 <ChevronRight size={12} className="text-hairline group-hover:text-primary transition-colors" />
-                <span>Chính sách giao nhận & đồng kiểm COD</span>
+                <span>Chính sách giao nhận & thanh toán khi nhận hàng</span>
               </Link>
             </li>
             <li>
-              <Link to="/orders" className="hover:text-primary hover:translate-x-1 transition-all inline-flex items-center gap-1.5 group">
+              <Link to="/orders" className="hover:text-primary transition-colors inline-flex items-center gap-1.5 group">
                 <ChevronRight size={12} className="text-hairline group-hover:text-primary transition-colors" />
                 <span>Đơn hàng của tôi & Tra cứu vận đơn</span>
               </Link>
             </li>
             <li>
-              <Link to="/faq" className="hover:text-primary hover:translate-x-1 transition-all inline-flex items-center gap-1.5 group">
+              <Link to="/faq" className="hover:text-primary transition-colors inline-flex items-center gap-1.5 group">
                 <ChevronRight size={12} className="text-primary font-bold transition-colors" />
-                <span className="font-bold text-ink-deep">Hỏi đáp thường gặp & CSKH (FAQ)</span>
+                <span className="font-semibold text-ink-deep">Câu hỏi thường gặp & Chăm sóc khách hàng</span>
               </Link>
             </li>
           </ul>
@@ -116,7 +118,7 @@ export const Footer: React.FC = () => {
             <div className="grid grid-cols-2 gap-2 text-xs">
               <span className="px-2.5 py-1.5 bg-surface-soft/80 border border-hairline-soft rounded-lg font-medium text-ink flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                Tiền mặt COD
+                Tiền mặt khi nhận
               </span>
               <span className="px-2.5 py-1.5 bg-surface-soft/80 border border-hairline-soft rounded-lg font-medium text-ink flex items-center gap-1.5">
                 <QrCode size={12} className="text-primary" />
@@ -141,29 +143,26 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        {/* Col 4: Thẻ Đồ án Khóa luận Tốt nghiệp CNTT */}
-        <div className="relative overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-br from-surface-soft via-canvas to-primary/5 p-5 shadow-xs">
-          {/* Subtle decorative glow */}
-          <div className="absolute -right-8 -top-8 w-24 h-24 rounded-full bg-primary/10 blur-xl pointer-events-none" />
-
+        {/* Col 4: Thông tin Khóa luận Tốt nghiệp CNTT */}
+        <div className="rounded-xl border border-hairline-soft bg-surface-soft p-5">
           {/* Academic Header Badge */}
           <div className="flex items-center gap-2.5 mb-3">
-            <div className="w-8 h-8 rounded-lg bg-primary text-canvas flex items-center justify-center shadow-xs">
+            <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center">
               <GraduationCap size={18} />
             </div>
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-primary block leading-none">
-              Khóa Luận Tốt nghiệp
+              <span className="text-[11px] font-semibold text-primary block leading-none">
+                Khóa luận Tốt nghiệp
               </span>
-              <h4 className="font-bold text-ink-deep text-xs mt-0.5">
+              <h4 className="font-semibold text-ink-deep text-xs mt-1">
                 Cử nhân Công nghệ Thông tin
               </h4>
             </div>
           </div>
 
           {/* University & Faculty */}
-          <div className="space-y-0.5 mb-3 pb-3 border-b border-hairline-soft/80 text-xs">
-            <div className="font-bold text-ink-deep">
+          <div className="space-y-0.5 mb-3 pb-3 border-b border-hairline-soft text-xs">
+            <div className="font-semibold text-ink-deep">
               Trường Đại học Mở Hà Nội
             </div>
             <div className="text-steel text-[11px]">
@@ -172,46 +171,40 @@ export const Footer: React.FC = () => {
           </div>
 
           {/* Thesis Code Chip */}
-          <div className="bg-canvas border border-primary/20 rounded-xl p-2.5 mb-3 shadow-2xs">
+          <div className="bg-canvas border border-hairline-soft rounded-lg p-2.5 mb-3">
             <div className="text-[10px] text-steel font-medium mb-1 flex items-center justify-between">
               <span>Mã đề tài nghiên cứu:</span>
               <CheckCircle2 size={12} className="text-success" />
             </div>
-            <div className="font-mono font-black text-ink-deep text-xs tracking-wider select-all bg-surface-soft/80 px-2 py-1 rounded-md border border-hairline-soft inline-block w-full text-center">
+            <div className="font-mono font-bold text-ink-deep text-xs tracking-wider select-all bg-surface-soft px-2 py-1 rounded border border-hairline-soft inline-block w-full text-center">
               KLVLVHHK1262704
             </div>
           </div>
 
-          {/* Scope and Technical Specifications */}
-          <div className="text-[11px] text-charcoal/90 leading-relaxed space-y-1">
-            
-            
-          </div>
-
           {/* Academic Footer Tag */}
-          <div className="mt-3 pt-2.5 border-t border-hairline-soft/60 flex items-center justify-between text-[10px] text-steel">
+          <div className="mt-3 pt-2.5 border-t border-hairline-soft flex items-center justify-between text-[11px] text-steel">
             <span>Niên khóa: <strong>2022 - 2026</strong></span>
-            <span className="text-primary font-bold">Hội đồng chấm 2026</span>
+            <span className="text-primary font-semibold">Hội đồng chấm 2026</span>
           </div>
         </div>
 
       </div>
 
-      {/* Copyright & System Status */}
+      {/* Bản quyền & Trạng thái hệ thống */}
       <div className="bg-surface-soft/50 py-4 px-4 sm:px-6 border-t border-hairline-soft">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-steel">
           <div>
-            © 2026 NextGen Smart Tech. Nền tảng bán lẻ thiết bị di động thông minh.
+            © 2026 NextGen. Nền tảng bán lẻ thiết bị di động chính hãng.
           </div>
           <div className="flex items-center gap-4 text-[11px] flex-wrap justify-center">
             <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <span>Hệ thống trực tuyến 24/7</span>
             </span>
             <span className="text-hairline">|</span>
-            <span>Bảo mật SSL 256-bit</span>
+            <span>Kết nối mã hóa an toàn</span>
             <span className="text-hairline">|</span>
-            <span className="font-mono font-bold text-ink-deep">Phiên bản 2.0</span>
+            <span className="font-mono font-semibold text-ink-deep">Phiên bản 2.0</span>
           </div>
         </div>
       </div>

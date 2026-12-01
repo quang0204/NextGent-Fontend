@@ -413,9 +413,11 @@ export const CartPage: React.FC = () => {
                   <img
                     src={item.imageUrl}
                     alt={item.productName}
+                    loading="lazy"
+                    decoding="async"
                     className="w-16 h-16 sm:w-20 sm:h-20 object-contain rounded-xl bg-surface-soft p-2 flex-shrink-0 border border-hairline-soft"
                     onError={(e) => {
-                      (e.target as HTMLImageElement).src = 'https://placehold.co/200x200/f1f4f7/5d6c7b?text=NextGen';
+                      (e.target as HTMLImageElement).src = 'https://placehold.co/200x200/f1f4f7/5d6c7b?text=San+pham';
                     }}
                   />
 
@@ -428,8 +430,8 @@ export const CartPage: React.FC = () => {
                         {item.productName}
                       </Link>
                       {item.isFlashSale && (
-                        <span className="bg-rose-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider flex-shrink-0 animate-pulse">
-                          ⚡ Flash Sale
+                        <span className="bg-amber-400 text-[#0b0f19] text-[10px] font-bold px-2 py-0.5 rounded-md flex-shrink-0">
+                          Flash Sale
                         </span>
                       )}
                     </div>
@@ -437,11 +439,11 @@ export const CartPage: React.FC = () => {
                     <div className="text-xs text-steel flex flex-wrap gap-2">
                       <span>Màu: <strong className="text-charcoal font-medium">{item.color}</strong></span>
                       <span>•</span>
-                      <span>Bản: <strong className="text-charcoal font-medium">{item.storage}</strong></span>
+                      <span>Phiên bản: <strong className="text-charcoal font-medium">{item.storage}</strong></span>
                     </div>
 
                     <div className="text-[11px] font-mono text-steel flex items-center gap-3">
-                      <span>SKU: {item.sku}</span>
+                      <span>Mã sản phẩm: {item.sku}</span>
                       {item.availableStock !== undefined && (
                         <span className="text-[10px] text-steel">
                           (Kho còn {item.availableStock})
@@ -544,12 +546,12 @@ export const CartPage: React.FC = () => {
             Tóm tắt chi phí đơn hàng
           </h3>
 
-          {/* Voucher Input */}
+          {/* Nhập mã giảm giá */}
           <form onSubmit={handleApplyVoucher} className="space-y-2">
             <label className="text-xs font-medium text-charcoal flex items-center justify-between">
               <span className="flex items-center gap-1.5">
                 <Ticket size={14} className="text-primary" />
-                <span>Mã giảm giá (Voucher):</span>
+                <span>Mã giảm giá:</span>
               </span>
               <span className="text-[11px] text-steel">1 mã/đơn</span>
             </label>
@@ -557,7 +559,7 @@ export const CartPage: React.FC = () => {
               <input
                 type="text"
                 maxLength={15}
-                placeholder="Nhập mã voucher..."
+                placeholder="Nhập mã giảm giá..."
                 value={voucherCode}
                 onChange={(e) => setVoucherCode(e.target.value.slice(0, 15))}
                 className="flex-1 h-10 px-3 bg-canvas border border-hairline rounded-lg text-xs text-ink uppercase focus:outline-none focus:border-2 focus:border-fb-blue font-mono font-bold"
@@ -592,8 +594,8 @@ export const CartPage: React.FC = () => {
 
           {/* Quick Voucher Selection List */}
           <div className="space-y-1.5 pt-1">
-            <span className="text-[11px] font-bold text-steel uppercase tracking-wider block">
-              Voucher gợi ý có sẵn:
+            <span className="text-[11px] font-semibold text-steel block">
+              Mã giảm giá gợi ý có sẵn:
             </span>
             <div className="space-y-2 max-h-36 overflow-y-auto pr-1.5">
               {vouchers.filter(v => {
@@ -661,7 +663,7 @@ export const CartPage: React.FC = () => {
 
             {voucherDiscount > 0 && (
               <div className="flex justify-between text-success">
-                <span>Giảm giá voucher:</span>
+                <span>Giảm giá từ mã ưu đãi:</span>
                 <strong className="font-bold">-{formatVND(voucherDiscount)}</strong>
               </div>
             )}

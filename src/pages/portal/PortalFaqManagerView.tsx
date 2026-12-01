@@ -327,12 +327,12 @@ export const PortalFaqManagerView: React.FC = () => {
               </div>
 
               <div className="space-y-1.5">
-                <h4 className="font-bold text-ink-deep text-sm flex items-start gap-2">
-                  <span className="text-primary font-mono">Q:</span>
+                <h4 className="font-semibold text-ink-deep text-sm flex items-start gap-2">
+                  <span className="text-primary font-semibold">Hỏi:</span>
                   <span>{faq.question}</span>
                 </h4>
                 <div className="text-steel leading-relaxed flex items-start gap-2 pl-4 border-l-2 border-hairline-soft">
-                  <span className="text-steel font-mono font-bold">A:</span>
+                  <span className="text-steel font-semibold">Đáp:</span>
                   <span>{faq.answer}</span>
                 </div>
               </div>
@@ -341,14 +341,14 @@ export const PortalFaqManagerView: React.FC = () => {
         )}
       </div>
 
-      {/* Modal Add / Edit FAQ */}
+      {/* Hộp thoại Thêm / Chỉnh sửa câu hỏi thường gặp */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <form onSubmit={handleSaveFaq} className="max-w-lg w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 bg-ink-deep/60 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveFaq} className="max-w-lg w-full bg-canvas border border-hairline-soft rounded-xl p-6 shadow-elevated space-y-4 text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
               <h4 className="font-bold text-ink-deep text-sm flex items-center gap-2">
                 <HelpCircle size={16} className="text-primary" />
-                <span>{editingFaq? 'Chỉnh sửa câu hỏi FAQ': 'Thêm câu hỏi FAQ mới'}</span>
+                <span>{editingFaq? 'Chỉnh sửa câu hỏi thường gặp': 'Thêm câu hỏi thường gặp mới'}</span>
               </h4>
               <button type="button" onClick={() => setShowModal(false)} className="p-1 text-steel hover:text-ink">
                 <X size={16} />
@@ -363,7 +363,7 @@ export const PortalFaqManagerView: React.FC = () => {
             )}
 
             <div>
-              <label className="block text-steel font-medium mb-1">Chủ đề phân loại (topic):</label>
+              <label className="block text-steel font-medium mb-1">Chủ đề phân loại:</label>
               <select
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { getVietnameseErrorMessage } from '../utils/errorMessage';
 import {
   CartItem,
   getEffectiveCartStock,
@@ -199,7 +200,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
         };
       } catch (err: any) {
         const errCode = err.response?.data?.error;
-        const errMsg = err.response?.data?.message || err.message;
+        const errMsg = getVietnameseErrorMessage(err, 'Không thể thêm sản phẩm vào giỏ hàng.');
 
         if (errCode === 'INSUFFICIENT_STOCK') {
           return { success: false, message: errMsg || 'Số lượng yêu cầu vượt quá tồn kho khả dụng!' };
@@ -207,7 +208,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
         if (errCode === 'VARIANT_NOT_FOUND') {
           return { success: false, message: errMsg || 'Biến thể sản phẩm không tồn tại.' };
         }
-        return { success: false, message: errMsg || 'Không thể thêm sản phẩm vào giỏ hàng.' };
+        return { success: false, message: errMsg };
       }
     }
 
@@ -272,9 +273,27 @@ export const useCartStore = create<CartStore>((set, get) => ({
   },
 
   removeItems: async (idsToRemove: string[]) => {
-    for (const id of idsToRemove) {
-      await get().removeItem(id);
+    if (!idsToRemove.length) return;
+    const idSet = new Set(idsToRemove);
+    const items = get().items;
+
+    if (isUserAuthenticated()) {
+      const cartItemIds = items
+        .filter((i) => idSet.has(i.id))
+        .map((i) => i.cartItemId || (Number(i.id) > 0 ? Number(i.id) : null))
+        .filter((cid): cid is number => Boolean(cid));
+
+      if (cartItemIds.length > 0) {
+        await Promise.allSettled(cartItemIds.map((cid) => cartService.removeItem(cid)));
+        await get().fetchCart();
+        return;
+      }
     }
+
+    const updated = items.filter((i) => !idSet.has(i.id));
+    const newSelected = get().selectedItemIds.filter((itemId) => !idSet.has(itemId));
+    cartService.saveLocalCartItems(updated, get().currentUserId);
+    set({ items: updated, selectedItemIds: newSelected });
   },
 
   updateQuantity: async (id, delta) => {

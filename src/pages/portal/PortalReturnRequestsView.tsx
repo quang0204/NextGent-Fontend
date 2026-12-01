@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { sharedStore } from '../../services/sharedStore';
 import { returnService } from '../../services/returnService';
+import { useDebounce } from '../../hooks/useDebounce';
 import { orderService } from '../../services/orderService';
 import { PortalReturnRequest, ReturnRequestStatus } from '../../types/portal';
 import { formatVND } from '../../components/common/PriceDisplay';
@@ -52,12 +53,14 @@ export const PortalReturnRequestsView: React.FC = () => {
 
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  // API 11.2: Quản lý danh sách yêu cầu đổi trả
+  const debouncedSearchTerm = useDebounce(searchTerm, 300);
+
+  // API 11.2: Quản lý danh sách yêu cầu đổi trả (có debounce)
   const loadAdminReturns = useCallback(async () => {
     try {
       const res = await returnService.getAdminReturns({
         status: statusFilter !== 'ALL' ? statusFilter : undefined,
-        orderCode: searchTerm.trim() || undefined,
+        orderCode: debouncedSearchTerm.trim() || undefined,
       });
       if (res?.items) {
         setReturnRequests(res.items);
@@ -65,7 +68,7 @@ export const PortalReturnRequestsView: React.FC = () => {
     } catch {
       // fallback giữ nguyên state hiện có
     }
-  }, [searchTerm, statusFilter]);
+  }, [debouncedSearchTerm, statusFilter]);
 
   useEffect(() => {
     loadAdminReturns();

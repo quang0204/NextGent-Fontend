@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { ProductSpecGroup, ProductSpecItem } from '../../types/product';
-import { Plus, Trash2, Layers, Eye, EyeOff, GripVertical } from 'lucide-react';
+import { ProductSpecGroup } from '../../types/product';
+import { Plus, Trash2, Layers, Eye, EyeOff } from 'lucide-react';
 
 interface ProductSpecsEditorProps {
   groups: ProductSpecGroup[];
@@ -28,23 +28,34 @@ export const ProductSpecsEditor: React.FC<ProductSpecsEditorProps> = ({ groups, 
   };
 
   const handleAddSpecItem = (groupIndex: number) => {
-    const updated = [...groups];
-    updated[groupIndex].items.push({
-      name: '',
-      value: ''
-    });
+    const updated = groups.map((group, idx) =>
+      idx === groupIndex
+        ? { ...group, items: [...group.items, { name: '', value: '' }] }
+        : group
+    );
     onChange(updated);
   };
 
   const handleUpdateSpecItem = (groupIndex: number, itemIndex: number, field: 'name' | 'value', val: string) => {
-    const updated = [...groups];
-    updated[groupIndex].items[itemIndex][field] = val;
+    const updated = groups.map((group, idx) =>
+      idx === groupIndex
+        ? {
+            ...group,
+            items: group.items.map((item, iIdx) =>
+              iIdx === itemIndex ? { ...item, [field]: val } : item
+            ),
+          }
+        : group
+    );
     onChange(updated);
   };
 
   const handleRemoveSpecItem = (groupIndex: number, itemIndex: number) => {
-    const updated = [...groups];
-    updated[groupIndex].items = updated[groupIndex].items.filter((_, idx) => idx !== itemIndex);
+    const updated = groups.map((group, idx) =>
+      idx === groupIndex
+        ? { ...group, items: group.items.filter((_, iIdx) => iIdx !== itemIndex) }
+        : group
+    );
     onChange(updated);
   };
 
@@ -53,8 +64,8 @@ export const ProductSpecsEditor: React.FC<ProductSpecsEditorProps> = ({ groups, 
       <div className="flex items-center justify-between pb-2 border-b border-hairline-soft">
         <div className="flex items-center gap-2">
           <Layers size={16} className="text-primary" />
-          <h4 className="font-bold text-ink-deep text-xs uppercase tracking-wider">
-            Thông số kỹ thuật sản phẩm (Product_Specs)
+          <h4 className="font-semibold text-ink-deep text-xs">
+            Thông số kỹ thuật sản phẩm
           </h4>
         </div>
 

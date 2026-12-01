@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Product } from '../../types/product';
 import { PriceDisplay, formatVND } from '../common/PriceDisplay';
 import { RatingStars } from '../common/RatingStars';
-import { Heart, Gift, Sparkles, Zap } from 'lucide-react';
+import { Heart, Gift, ShieldCheck, Zap } from 'lucide-react';
 import { useWishlistStore } from '../../stores/wishlistStore';
 import { useToastStore } from '../../stores/toastStore';
 
@@ -12,23 +12,38 @@ interface ProductCardProps {
   compact?: boolean;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = false }) => {
+export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, compact = false }) => {
   const defaultVariant = product.variants[0];
-  const variantPrices = product.variants.map(v => (v.salePrice > 0? v.salePrice: v.listPrice || 0)).filter(p => p > 0);
-  const minPrice = variantPrices.length > 0? Math.min(...variantPrices): defaultVariant?.salePrice || 0;
-  const maxPrice = variantPrices.length > 0? Math.max(...variantPrices): defaultVariant?.salePrice || 0;
-  const isMultiPrice = minPrice > 0 && maxPrice > minPrice;
+  const { minPrice, maxPrice, isMultiPrice, romOptions, displaySpec, chipSpec } = useMemo(() => {
+    const prices = product.variants
+      .map((v) => (v.salePrice > 0 ? v.salePrice : v.listPrice || 0))
+      .filter((p) => p > 0);
+    const min = prices.length > 0 ? Math.min(...prices) : defaultVariant?.salePrice || 0;
+    const max = prices.length > 0 ? Math.max(...prices) : defaultVariant?.salePrice || 0;
+    const roms = Array.from(
+      new Set(product.variants.map((v) => v.romGb).filter((r): r is number => typeof r === 'number' && r > 0))
+    );
+    const screen = product.specGroups?.find((g) => g.groupName.toLowerCase().includes('màn'))?.items[0]?.value || '';
+    const chip =
+      product.specGroups
+        ?.find((g) => g.groupName.toLowerCase().includes('cpu') || g.groupName.toLowerCase().includes('cấu hình') || g.groupName.toLowerCase().includes('vi xử lý'))
+        ?.items.find((i) => i.name.toLowerCase().includes('chip') || i.name.toLowerCase().includes('vi xử lý'))?.value || '';
+    return {
+      minPrice: min,
+      maxPrice: max,
+      isMultiPrice: min > 0 && max > min,
+      romOptions: roms,
+      displaySpec: screen,
+      chipSpec: chip,
+    };
+  }, [product.variants, product.specGroups, defaultVariant]);
 
   const salePrice = defaultVariant?.salePrice || minPrice || 0;
   const listPrice = defaultVariant?.listPrice || 0;
 
-  const { isInWishlist, toggleWishlist } = useWishlistStore();
-  const { showToast } = useToastStore();
-
-  const isFavorited = isInWishlist(product.productId);
-
-  const displaySpec = product.specGroups?.find(g => g.groupName.toLowerCase().includes('màn'))?.items[0]?.value || '';
-  const chipSpec = product.specGroups?.find(g => g.groupName.toLowerCase().includes('cpu') || g.groupName.toLowerCase().includes('cấu hình'))?.items.find(i => i.name.toLowerCase().includes('chip'))?.value || '';
+  const isFavorited = useWishlistStore((s) => s.productIds.includes(product.productId));
+  const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
+  const showToast = useToastStore((s) => s.showToast);
 
   const handleFavoriteClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -57,8 +72,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
           ) : (
             <>
               {product.isFlashSale && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-warning text-ink-deep flex items-center gap-1 uppercase tracking-wider">
-                  <Zap size={10} className="fill-ink-deep text-ink-deep" />
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-400 text-[#0b0f19] flex items-center gap-1">
+                  <Zap size={10} className="fill-[#0b0f19] text-[#0b0f19]" />
                   <span>Flash Sale</span>
                 </span>
               )}
@@ -96,9 +111,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
           src={product.thumbnail || defaultVariant?.imageUrl}
           alt={product.name}
           loading="lazy"
+          decoding="async"
           className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
           onError={(e) => {
-            (e.target as HTMLImageElement).src = 'https://placehold.co/400x400/f1f4f7/5d6c7b?text=Device';
+            (e.target as HTMLImageElement).src = 'https://placehold.co/400x400/f1f4f7/5d6c7b?text=San+pham';
           }}
         />
       </Link>
@@ -108,9 +124,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
         <div>
           {/* Storage pills if multiple versions (chỉ hiện ngoài flash sale) */}
           {!compact && (
-            product.variants.some(v => (v.romGb || 0) > 0) ? (
+            romOptions.length > 0 ? (
               <div className="flex gap-1 mb-1 overflow-x-auto no-scrollbar text-[10px] min-h-[22px] items-center">
-                {Array.from(new Set(product.variants.map(v => v.romGb).filter((r): r is number => typeof r === 'number' && r > 0))).map(rom => (
+                {romOptions.map(rom => (
                   <span 
                     key={rom}
                     className={`px-2 py-0.5 rounded-full font-bold border ${
@@ -193,8 +209,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
                 </div>
               ): (
                 <div className="w-full text-[11px] text-steel bg-surface-soft/40 border border-hairline-soft/40 rounded-md p-1.5 line-clamp-1 flex items-center gap-1.5">
-                  <Sparkles size={12} className="text-amber-500 flex-shrink-0" />
-                  <span className="truncate text-charcoal/80">Bảo hành VAT chính hãng</span>
+                  <ShieldCheck size={12} className="text-primary flex-shrink-0" />
+                  <span className="truncate text-charcoal/80">Bảo hành chính hãng, đầy đủ hóa đơn</span>
                 </div>
               )}
             </div>
@@ -204,7 +220,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
           <div className={`flex items-center justify-between text-[11px] border-t border-hairline-soft/60 ${
             compact? 'mt-1 pt-1 min-h-[20px]': 'mt-2 pt-1.5 min-h-[24px]'
           }`}>
-            <RatingStars rating={product.rating} reviewCount={product.reviewCount} hideCount={compact} size={compact? 10: 11} />
+            <RatingStars rating={product.rating} reviewCount={product.reviewCount} hideCount={compact} compact={compact} size={compact? 10: 11} />
             <span className="text-steel font-mono text-[10px]">Đã bán {product.soldCount ?? 0}</span>
           </div>
         </div>
@@ -212,4 +228,5 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
       </div>
     </div>
   );
-};
+});
+ProductCard.displayName = 'ProductCard';

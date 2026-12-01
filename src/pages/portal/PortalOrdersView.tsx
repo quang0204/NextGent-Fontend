@@ -3,6 +3,7 @@ import { apiClient } from '../../services/apiClient';
 import { sharedStore, cleanLogNote } from '../../services/sharedStore';
 import { inventoryService } from '../../services/inventoryService';
 import { orderService } from '../../services/orderService';
+import { getOrderStatusLabel, getOrderFormTypeLabel, getReturnStatusLabel } from '../../utils/vietnameseLabels';
 import { paymentService } from '../../services/paymentService';
 import { returnService } from '../../services/returnService';
 import { OrderDetail, OrderStatus, OrderItemSnapshot } from '../../types/order';
@@ -1456,47 +1457,47 @@ export const PortalOrdersView: React.FC = () => {
                   }`}
                 >
                   <Package size={14} />
-                  <span>Khu vực A, C, D: Tổng quan</span>
+                  <span>Tổng quan đơn hàng</span>
                 </button>
 
                 <button
                   onClick={() => setActiveDetailTab('ITEMS')}
-                  className={`py-3 px-3 font-bold text-xs border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+                  className={`py-3 px-3 font-semibold text-xs border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
                     activeDetailTab === 'ITEMS'? 'border-blue-600 text-blue-600': 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
                   <Boxes size={14} />
-                  <span>Khu vực B: Sản phẩm snapshot ({order.items.length})</span>
+                  <span>Danh sách sản phẩm ({order.items.length})</span>
                 </button>
 
                 <button
                   onClick={() => setActiveDetailTab('SHIPMENT')}
-                  className={`py-3 px-3 font-bold text-xs border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+                  className={`py-3 px-3 font-semibold text-xs border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
                     activeDetailTab === 'SHIPMENT'? 'border-blue-600 text-blue-600': 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
                   <Truck size={14} />
-                  <span>Khu vực F: Vận chuyển</span>
+                  <span>Vận chuyển</span>
                 </button>
 
                 <button
                   onClick={() => setActiveDetailTab('LOGS')}
-                  className={`py-3 px-3 font-bold text-xs border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+                  className={`py-3 px-3 font-semibold text-xs border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
                     activeDetailTab === 'LOGS'? 'border-blue-600 text-blue-600': 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
                   <Clock size={14} />
-                  <span>Khu vực E: Lịch sử trạng thái</span>
+                  <span>Lịch sử trạng thái</span>
                 </button>
 
                 <button
                   onClick={() => setActiveDetailTab('RETURNS')}
-                  className={`py-3 px-3 font-bold text-xs border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+                  className={`py-3 px-3 font-semibold text-xs border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
                     activeDetailTab === 'RETURNS'? 'border-blue-600 text-blue-600': 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
                   <RotateCcw size={14} />
-                  <span>Khu vực G: Đổi trả & Hoàn kho</span>
+                  <span>Đổi trả & Hoàn kho</span>
                   {(returnRecord || order.cancelReason?.includes('RETURN')) && (
                     <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" />
                   )}
@@ -1511,7 +1512,7 @@ export const PortalOrdersView: React.FC = () => {
                   <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-4 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5">
                       <div>
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Khu vực A — Tổng quan vận hành</span>
+                        <span className="text-[11px] font-semibold text-slate-500 block">Tổng quan vận hành</span>
                         <div className="flex items-center gap-2 mt-0.5">
                           <strong className="text-sm font-extrabold text-slate-900 font-mono">#{order.orderCode}</strong>
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusObj.badgeClass}`}>
@@ -1673,23 +1674,23 @@ export const PortalOrdersView: React.FC = () => {
                 {(activeDetailTab === 'ITEMS' || activeDetailTab === 'OVERVIEW') && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800 uppercase text-[11px] tracking-wider">
-                        Khu vực B — Chi tiết sản phẩm snapshot (Order_Items)
+                      <span className="font-semibold text-slate-800 text-xs">
+                        Chi tiết sản phẩm đã đặt
                       </span>
-                      <span className="text-slate-400 text-[10px]">
-                        Giá & cấu hình bất biến tại thời điểm đặt
+                      <span className="text-slate-400 text-[11px]">
+                        Giá và cấu hình cố định tại thời điểm đặt hàng
                       </span>
                     </div>
 
                     <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
                       <table className="w-full text-left text-xs border-collapse">
-                        <thead className="bg-slate-100/80 text-slate-600 text-[10px] uppercase font-bold border-b border-slate-200">
+                        <thead className="bg-slate-100/80 text-slate-600 text-[11px] font-semibold border-b border-slate-200">
                           <tr>
                             <th className="p-2.5">Sản phẩm</th>
-                            <th className="p-2.5">Mã SKU</th>
+                            <th className="p-2.5">Mã sản phẩm</th>
                             <th className="p-2.5">Cấu hình</th>
-                            <th className="p-2.5 text-center">SL</th>
-                            <th className="p-2.5 text-right">Đơn giá snapshot</th>
+                            <th className="p-2.5 text-center">Số lượng</th>
+                            <th className="p-2.5 text-right">Đơn giá đặt mua</th>
                             <th className="p-2.5 text-right">Thành tiền</th>
                           </tr>
                         </thead>
@@ -1699,9 +1700,18 @@ export const PortalOrdersView: React.FC = () => {
                               <td className="p-2.5">
                                 <div className="flex items-center gap-2">
                                   <div className="w-8 h-8 rounded bg-slate-100 border border-slate-200 flex-shrink-0 overflow-hidden flex items-center justify-center">
-                                    {it.imageUrl? (
-                                      <img src={it.imageUrl} alt="" className="w-full h-full object-cover" />
-                                    ): (
+                                    {it.imageUrl ? (
+                                      <img
+                                        src={it.imageUrl}
+                                        alt={it.productNameSnapshot}
+                                        loading="lazy"
+                                        decoding="async"
+                                        className="w-full h-full object-cover"
+                                        onError={(e) => {
+                                          (e.currentTarget as HTMLImageElement).src = '/logo.png';
+                                        }}
+                                      />
+                                    ) : (
                                       <Package size={14} className="text-slate-400" />
                                     )}
                                   </div>
@@ -1727,9 +1737,9 @@ export const PortalOrdersView: React.FC = () => {
                     
                     {/* KHU VỰC C — THÔNG TIN NGƯỜI NHẬN */}
                     <div className="bg-white border border-slate-200/90 rounded-2xl p-4 space-y-2.5 shadow-xs">
-                      <div className="flex items-center gap-1.5 text-slate-800 font-bold text-xs uppercase tracking-wider pb-1.5 border-b border-slate-100">
+                      <div className="flex items-center gap-1.5 text-slate-800 font-semibold text-xs pb-1.5 border-b border-slate-100">
                         <User size={14} className="text-blue-600" />
-                        <span>Khu vực C — Người nhận & Địa chỉ</span>
+                        <span>Người nhận & Địa chỉ giao hàng</span>
                       </div>
                       
                       <div className="space-y-2 text-xs">
@@ -1762,9 +1772,9 @@ export const PortalOrdersView: React.FC = () => {
 
                     {/* KHU VỰC D — TỔNG KẾT THANH TOÁN */}
                     <div className="bg-white border border-slate-200/90 rounded-2xl p-4 space-y-2.5 shadow-xs">
-                      <div className="flex items-center gap-1.5 text-slate-800 font-bold text-xs uppercase tracking-wider pb-1.5 border-b border-slate-100">
+                      <div className="flex items-center gap-1.5 text-slate-800 font-semibold text-xs pb-1.5 border-b border-slate-100">
                         <CreditCard size={14} className="text-emerald-600" />
-                        <span>Khu vực D — Tổng kết thanh toán</span>
+                        <span>Tổng kết thanh toán</span>
                       </div>
 
                       <div className="space-y-1.5 text-xs text-slate-600">
@@ -1774,7 +1784,7 @@ export const PortalOrdersView: React.FC = () => {
                         </div>
                         {order.voucherDiscount > 0 && (
                           <div className="flex justify-between text-emerald-600 font-semibold">
-                            <span>Voucher giảm giá đơn hàng:</span>
+                            <span>Giảm giá từ mã ưu đãi:</span>
                             <span className="font-mono">-{formatVND(order.voucherDiscount)}</span>
                           </div>
                         )}
@@ -1841,17 +1851,17 @@ export const PortalOrdersView: React.FC = () => {
                 {/* ================= KHU VỰC E: LỊCH SỬ TRẠNG THÁI (AUDIT TRAIL) ================= */}
                 {activeDetailTab === 'LOGS' && (
                   <div className="space-y-3">
-                    <span className="font-bold text-slate-800 uppercase text-[11px] tracking-wider block">
-                      Khu vực E — Lịch sử trạng thái & Nhật ký kiểm toán
+                    <span className="font-semibold text-slate-800 text-xs block">
+                      Lịch sử trạng thái đơn hàng
                     </span>
 
-                    <div className="bg-white border border-slate-200 rounded-2xl p-4">
+                    <div className="bg-white border border-slate-200 rounded-xl p-4">
                       <div className="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
                         {order.statusHistory.map((h, i) => (
                           <div key={i} className="relative group">
                             <div className="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-blue-600 border-2 border-white shadow-xs" />
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px]">
-                              <span className="font-extrabold text-slate-900">{getHistoryStatusLabel(h.status)}</span>
+                              <span className="font-bold text-slate-900">{getOrderStatusLabel(h.status)}</span>
                               <span className="font-mono text-slate-400 text-[10px]">{h.time}</span>
                             </div>
                             <p className="text-slate-600 text-xs mt-0.5 bg-slate-50 p-2 rounded-xl border border-slate-100">
@@ -2021,21 +2031,21 @@ export const PortalOrdersView: React.FC = () => {
                 {/* ================= KHU VỰC G: ĐỔI TRẢ & HOÀN KHO ================= */}
                 {activeDetailTab === 'RETURNS' && (
                   <div className="space-y-3">
-                    <span className="font-bold text-slate-800 uppercase text-[11px] tracking-wider block">
-                      Khu vực G — Yêu cầu đổi trả & Biên bản hoàn kho
+                    <span className="font-semibold text-slate-800 text-xs block">
+                      Yêu cầu đổi trả & Biên bản hoàn kho
                     </span>
 
                     {returnRecord? (
-                      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+                      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
                         <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                           <div>
                             <span className="text-[10px] text-slate-400 font-mono">Mã yêu cầu: #{returnRecord.returnId}</span>
-                            <h4 className="text-xs font-extrabold text-slate-900 mt-0.5">
+                            <h4 className="text-xs font-bold text-slate-900 mt-0.5">
                               Người yêu cầu: {returnRecord.requestedBy} ({returnRecord.phone})
                             </h4>
                           </div>
-                          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                            Trạng thái: {returnRecord.status}
+                          <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                            Trạng thái: {getReturnStatusLabel(returnRecord.status)}
                           </span>
                         </div>
 
@@ -2046,7 +2056,7 @@ export const PortalOrdersView: React.FC = () => {
 
                         {returnRecord.inspectionResult && (
                           <div className="bg-blue-50 p-3 rounded-xl border border-blue-200 text-xs space-y-1 text-blue-900">
-                            <strong className="block">Kết quả kiểm tra ngoại quan & Seal niêm phong:</strong>
+                            <strong className="block">Kết quả kiểm tra ngoại quan & tem niêm phong:</strong>
                             <p>{returnRecord.inspectionResult}</p>
                             <span className="text-[10px] text-blue-700 block font-mono">
                               Kỹ thuật viên: {returnRecord.inspectedBy || 'Chưa phân công'} • Lúc: {returnRecord.inspectedAt}
@@ -2116,7 +2126,7 @@ export const PortalOrdersView: React.FC = () => {
             </div>
 
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-[11px] leading-relaxed">
-              <strong>Cảnh báo nghiệp vụ:</strong> Thao tác hủy đơn sẽ tự động giải phóng toàn bộ số lượng giữ chỗ (Reserved Qty) của các sản phẩm trong đơn trở về Tồn kho khả dụng (Available Qty).
+              <strong>Cảnh báo nghiệp vụ:</strong> Thao tác hủy đơn sẽ tự động giải phóng toàn bộ số lượng đang giữ chỗ của các sản phẩm trong đơn trở về tồn kho khả dụng.
             </div>
 
             <div className="space-y-2">
@@ -2128,7 +2138,7 @@ export const PortalOrdersView: React.FC = () => {
               >
                 <option value="Khách hàng thay đổi nhu cầu mua sắm">Khách hàng thay đổi nhu cầu mua sắm</option>
                 <option value="Khách không nghe máy sau nhiều lần gọi xác nhận">Khách không nghe máy sau nhiều lần gọi xác nhận</option>
-                <option value="Khách đặt nhầm màu sắc/phiên bản ROM">Khách đặt nhầm màu sắc/phiên bản ROM</option>
+                <option value="Khách đặt nhầm màu sắc/phiên bản bộ nhớ">Khách đặt nhầm màu sắc/phiên bản bộ nhớ</option>
                 <option value="Sai thông tin số điện thoại hoặc địa chỉ nhận">Sai thông tin số điện thoại hoặc địa chỉ nhận</option>
                 <option value="OTHER">Lý do khác (Nhập tùy chỉnh)...</option>
               </select>
@@ -2255,13 +2265,13 @@ export const PortalOrdersView: React.FC = () => {
 
       {/* 7. MODAL XEM VÀ IN BIỂU MẪU SỐ HÓA ĐƠN HÀNG */}
       {viewFormModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-2xl space-y-4 text-xs max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl max-w-2xl w-full p-5 shadow-elevated space-y-4 text-xs max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2 text-blue-600">
                 <FileText size={18} />
-                <h3 className="text-sm font-black text-slate-900 uppercase">
-                  Biểu mẫu {viewFormModal.type} — Đơn hàng #{viewFormModal.order.orderCode}
+                <h3 className="text-sm font-bold text-slate-900">
+                  {getOrderFormTypeLabel(viewFormModal.type)} — Đơn hàng #{viewFormModal.order.orderCode}
                 </h3>
               </div>
               <button 
@@ -2275,11 +2285,11 @@ export const PortalOrdersView: React.FC = () => {
             <div className="p-6 bg-slate-50 border border-slate-300 rounded-xl space-y-4 text-slate-800">
               <div className="flex justify-between items-start text-[11px] pb-3 border-b border-slate-300">
                 <div>
-                  <div className="font-bold uppercase tracking-tight">HỆ THỐNG BÁN LẺ THIẾT BỊ DI ĐỘNG NEXTGEN SMART TECH</div>
+                  <div className="font-bold uppercase tracking-tight">HỆ THỐNG BÁN LẺ THIẾT BỊ DI ĐỘNG NEXTGEN</div>
                   <div className="text-slate-500">Bộ phận Điều phối & Quản trị Vận hành Bán lẻ</div>
                 </div>
                 <div className="text-right">
-                  <div className="font-bold font-mono text-blue-600">Mẫu: {viewFormModal.type}</div>
+                  <div className="font-semibold text-blue-600">{getOrderFormTypeLabel(viewFormModal.type)}</div>
                   <div className="text-slate-400 font-mono">Ngày lập: {viewFormModal.order.createdAt.split('T')[0]}</div>
                 </div>
               </div>

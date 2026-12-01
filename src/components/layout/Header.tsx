@@ -12,6 +12,7 @@ import { formatVND } from '../common/PriceDisplay';
 import { NotificationBell } from '../common/NotificationBell';
 import { ThemeToggle } from '../common/ThemeToggle';
 import { CategoryMegaMenu } from './CategoryMegaMenu';
+import { getRoleLabel } from '../../utils/vietnameseLabels';
 
 export const Header: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -103,19 +104,20 @@ export const Header: React.FC = () => {
     <header className="bg-canvas border-b border-hairline-soft sticky top-0 z-40">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-6">
         
-        {/* Brand Logo Premium */}
+        {/* Biểu trưng thương hiệu */}
         <Link to="/" className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0 group">
           <img
             src="/logo.png"
-            alt="NextGen Smart Tech"
-            className="w-8 h-8 sm:w-11 sm:h-11 rounded-xl object-contain shadow-xs border border-hairline-soft group-hover:scale-105 transition-transform"
+            alt="NextGen"
+            decoding="async"
+            className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg object-contain border border-hairline-soft"
           />
           <div className="flex flex-col">
-            <span className="text-base sm:text-xl font-bold tracking-tight text-ink-deep leading-none">
+            <span className="text-base sm:text-lg font-bold tracking-tight text-ink-deep leading-none">
               Next<span className="text-primary">Gen</span>
             </span>
-            <span className="text-[10px] text-steel font-bold tracking-wider hidden sm:block mt-0.5 uppercase">
-              Smart Tech
+            <span className="text-[10px] text-steel font-medium hidden sm:block mt-0.5">
+              Thiết bị di động chính hãng
             </span>
           </div>
         </Link>
@@ -205,10 +207,12 @@ export const Header: React.FC = () => {
                         <img
                           src={prod.thumbnail || firstVar?.imageUrl || '/logo.png'}
                           alt={prod.name}
+                          loading="lazy"
+                          decoding="async"
                           onError={(e) => {
                             (e.currentTarget as HTMLImageElement).src = '/logo.png';
                           }}
-                          className="w-14 h-14 rounded-lg object-contain bg-canvas border border-hairline-soft p-1 flex-shrink-0 group-hover:scale-105 transition-transform"
+                          className="w-14 h-14 rounded-lg object-contain bg-canvas border border-hairline-soft p-1 flex-shrink-0"
                         />
                         <div className="flex-1 min-w-0">
                           <div className="text-xs sm:text-sm font-medium text-charcoal group-hover:text-primary transition-colors line-clamp-2 leading-snug">
@@ -306,8 +310,8 @@ export const Header: React.FC = () => {
                     <div className="px-3 py-2 border-b border-hairline-soft mb-1">
                       <div className="font-bold text-ink-deep line-clamp-1">{user.fullName}</div>
                       <div className="text-[11px] text-steel font-mono mt-0.5">{user.phone}</div>
-                      <div className="mt-1.5 inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface-soft text-ink border border-hairline-soft">
-                        {user.role}
+                      <div className="mt-1.5 inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold bg-surface-soft text-ink border border-hairline-soft">
+                        {getRoleLabel(user.role)}
                       </div>
                     </div>
                     <Link
@@ -394,10 +398,10 @@ export const Header: React.FC = () => {
 
       </div>
 
-      {/* Modal xác nhận đăng xuất từ Header */}
+      {/* Hộp thoại xác nhận đăng xuất */}
       {showLogoutModal && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="max-w-sm w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 bg-ink-deep/60 flex items-center justify-center p-4">
+          <div className="max-w-sm w-full bg-canvas border border-hairline-soft rounded-xl p-6 shadow-elevated space-y-4 text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
               <h4 className="font-bold text-ink-deep text-sm flex items-center gap-2">
                 <LogOut size={16} className="text-critical" />

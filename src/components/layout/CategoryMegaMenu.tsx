@@ -87,8 +87,12 @@ export const CategoryMegaMenu: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Nạp dữ liệu danh mục, thương hiệu, sản phẩm, khuyến mãi từ DB
+  const hasLoadedMenuRef = useRef(false);
+
+  // Chỉ nạp dữ liệu khi người dùng mở bảng danh mục lần đầu để giảm tải API khởi tạo
   useEffect(() => {
+    if (!isOpen || hasLoadedMenuRef.current) return;
+    hasLoadedMenuRef.current = true;
     let isMounted = true;
     const fetchMegaMenuData = async () => {
       try {
@@ -130,7 +134,8 @@ export const CategoryMegaMenu: React.FC = () => {
           setValidVouchers(vouchers);
         }
       } catch (err) {
-        console.warn('[CategoryMegaMenu] Tải dữ liệu từ DB:', err);
+        hasLoadedMenuRef.current = false;
+        console.warn('[CategoryMegaMenu] Tải dữ liệu danh mục thất bại:', err);
       }
     };
 
@@ -138,7 +143,18 @@ export const CategoryMegaMenu: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isOpen]);
+
+  const activeValidVouchers = useMemo(() => {
+    const nowMs = Date.now();
+    return validVouchers.filter((vc) => {
+      const startMs = vc.startAt ? new Date(vc.startAt).getTime() : NaN;
+      const endMs = vc.expiredAt ? new Date(vc.expiredAt).getTime() : NaN;
+      if (Number.isFinite(startMs) && nowMs < startMs) return false;
+      if (Number.isFinite(endMs) && nowMs >= endMs) return false;
+      return true;
+    });
+  }, [validVouchers]);
 
   const handleNavigate = (path: string) => {
     setIsOpen(false);
@@ -265,21 +281,21 @@ export const CategoryMegaMenu: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  <span className="w-2 h-2 rounded-full bg-critical animate-pulse" />
+                  <span className="w-2 h-2 rounded-full bg-critical" />
                   <ChevronRight size={13} className={activeTab === 'sale' ? 'text-primary' : 'text-hairline'} />
                 </div>
               </button>
 
-              {/* Hỗ trợ & Hỏi đáp FAQ */}
+              {/* Hỗ trợ & Câu hỏi thường gặp */}
               <div className="pt-2 mt-2 border-t border-hairline-soft">
                 <button
                   type="button"
                   onClick={() => handleNavigate('/faq')}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-steel hover:text-ink-deep hover:bg-canvas transition-colors"
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-steel hover:text-ink-deep hover:bg-canvas transition-colors"
                 >
                   <div className="flex items-center gap-2">
                     <HelpCircle size={15} className="text-primary" />
-                    <span>Hỏi đáp & CSKH (FAQ)</span>
+                    <span>Hỏi đáp & Hỗ trợ</span>
                   </div>
                   <ChevronRight size={13} className="text-hairline" />
                 </button>
@@ -376,9 +392,9 @@ export const CategoryMegaMenu: React.FC = () => {
 
                   {/* Cột 2: Sản phẩm nổi bật theo nhánh danh mục & Xem tất cả */}
                   <div className="space-y-3">
-                    <h4 className="font-bold text-ink-deep text-xs uppercase tracking-wider flex items-center gap-1.5 border-b border-hairline-soft pb-2">
+                    <h4 className="font-semibold text-ink-deep text-xs flex items-center gap-1.5 border-b border-hairline-soft pb-2">
                       <Sparkles size={14} className="text-attention" />
-                      <span>{activeRootCat.name} nổi bật ⚡</span>
+                      <span>{activeRootCat.name} nổi bật</span>
                     </h4>
                     <div className="space-y-1.5 max-h-[310px] overflow-y-auto pr-1">
                       {activeBranchProducts.length > 0 ? (
@@ -392,7 +408,7 @@ export const CategoryMegaMenu: React.FC = () => {
                             <span className="group-hover:text-primary font-medium truncate pr-2">{item.name}</span>
                             <div className="flex items-center gap-1 flex-shrink-0">
                               {item.isFlashSale ? (
-                                <span className="text-[9px] font-bold bg-critical/10 text-critical border border-critical/30 px-1.5 py-0.5 rounded">
+                                <span className="text-[10px] font-bold bg-amber-400 text-[#0b0f19] px-1.5 py-0.5 rounded">
                                   Flash Sale
                                 </span>
                               ) : (
@@ -421,14 +437,14 @@ export const CategoryMegaMenu: React.FC = () => {
                 </div>
               )}
 
-              {/* TAB KHUYẾN MÃI FLASH SALE */}
+              {/* TAB KHUYẾN MÃI GIỜ VÀNG */}
               {activeTab === 'sale' && (
                 <div className="grid grid-cols-3 gap-6">
-                  {/* Chiến dịch Flash Sale từ DB (Chỉ xem, không click) */}
+                  {/* Chiến dịch ưu đãi giờ vàng */}
                   <div className="space-y-3">
-                    <h4 className="font-bold text-ink-deep text-xs uppercase tracking-wider flex items-center gap-1.5 border-b border-hairline-soft pb-2">
+                    <h4 className="font-semibold text-ink-deep text-xs flex items-center gap-1.5 border-b border-hairline-soft pb-2">
                       <Flame size={14} className="text-critical" />
-                      <span>Chiến dịch Flash Sale HOT 🔥</span>
+                      <span>Chiến dịch Flash Sale nổi bật</span>
                     </h4>
                     <div className="space-y-2">
                       {activePromotions.length > 0 ? (
@@ -437,9 +453,9 @@ export const CategoryMegaMenu: React.FC = () => {
                             key={sale.promotionId}
                             className="w-full text-left p-2.5 rounded-xl bg-critical/5 border border-critical/20 select-none"
                           >
-                            <div className="font-bold text-critical text-[11px] flex items-center justify-between">
+                            <div className="font-semibold text-critical text-[11px] flex items-center justify-between">
                               <span>{sale.name}</span>
-                              <span className="text-[9px] bg-critical text-canvas px-1.5 py-0.5 rounded font-black">HOT</span>
+                              <span className="text-[9px] bg-critical text-canvas px-1.5 py-0.5 rounded font-semibold">Nổi bật</span>
                             </div>
                             {sale.description && (
                               <div className="text-[10px] text-steel mt-0.5 line-clamp-2">{sale.description}</div>
@@ -448,21 +464,21 @@ export const CategoryMegaMenu: React.FC = () => {
                         ))
                       ) : (
                         <div className="p-3 rounded-xl bg-surface-soft text-steel text-center text-[11px]">
-                          Hiện chưa có chiến dịch Flash Sale nào đang hoạt động
+                          Hiện chưa có chiến dịch Flash Sale nào đang diễn ra
                         </div>
                       )}
                     </div>
                   </div>
 
-                  {/* Mã Voucher độc quyền từ DB */}
+                  {/* Mã giảm giá độc quyền */}
                   <div className="space-y-3">
-                    <h4 className="font-bold text-ink-deep text-xs uppercase tracking-wider flex items-center gap-1.5 border-b border-hairline-soft pb-2">
+                    <h4 className="font-semibold text-ink-deep text-xs flex items-center gap-1.5 border-b border-hairline-soft pb-2">
                       <Tag size={14} className="text-primary" />
-                      <span>Voucher độc quyền hôm nay</span>
+                      <span>Mã giảm giá hôm nay</span>
                     </h4>
                     <div className="space-y-2">
-                      {topVouchers.length > 0 ? (
-                        topVouchers.map((vc) => (
+                      {activeValidVouchers.length > 0 ? (
+                        activeValidVouchers.map((vc) => (
                           <div
                             key={vc.voucherId}
                             className="p-2.5 rounded-xl border border-dashed border-primary/40 bg-surface-soft/60 flex items-center justify-between gap-2 overflow-hidden min-w-0"
@@ -491,21 +507,21 @@ export const CategoryMegaMenu: React.FC = () => {
 
                   {/* Đặc quyền mua sắm & chính sách */}
                   <div className="space-y-3">
-                    <h4 className="font-bold text-ink-deep text-xs uppercase tracking-wider flex items-center gap-1.5 border-b border-hairline-soft pb-2">
+                    <h4 className="font-semibold text-ink-deep text-xs flex items-center gap-1.5 border-b border-hairline-soft pb-2">
                       <Gift size={14} className="text-success" />
                       <span>Chính sách & Đặc quyền</span>
                     </h4>
                     <div className="space-y-2 text-[11px] text-charcoal">
                       <div className="p-2.5 rounded-lg bg-surface-soft space-y-1">
-                        <strong className="text-ink-deep block">🛡️ Bảo hành 1 đổi 1 trong 7 ngày</strong>
+                        <strong className="text-ink-deep block">Bảo hành 1 đổi 1 trong 7 ngày</strong>
                         <p className="text-[10px] text-steel">Nếu phát sinh lỗi phần cứng từ nhà sản xuất.</p>
                       </div>
                       <div className="p-2.5 rounded-lg bg-surface-soft space-y-1">
-                        <strong className="text-ink-deep block">💳 Trả góp 0% lãi suất</strong>
+                        <strong className="text-ink-deep block">Trả góp 0% lãi suất</strong>
                         <p className="text-[10px] text-steel">Hỗ trợ qua thẻ tín dụng hơn 25 ngân hàng liên kết.</p>
                       </div>
                       <div className="p-2.5 rounded-lg bg-surface-soft space-y-1">
-                        <strong className="text-ink-deep block">🚀 Giao hàng hỏa tốc trong 2 giờ</strong>
+                        <strong className="text-ink-deep block">Giao hàng hỏa tốc trong 2 giờ</strong>
                         <p className="text-[10px] text-steel">Nội thành Hà Nội & TP. Hồ Chí Minh.</p>
                       </div>
                     </div>
@@ -513,13 +529,13 @@ export const CategoryMegaMenu: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleNavigate('/products?sale=true')}
-                      className="w-full py-2 bg-critical hover:bg-critical/90 text-canvas text-[11px] font-bold rounded-lg text-center transition shadow-xs flex items-center justify-center gap-1 cursor-pointer"
+                      className="w-full py-2 bg-critical hover:bg-critical/90 text-canvas text-[11px] font-semibold rounded-lg text-center transition flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <span>Xem tất cả sản phẩm Flash Sale</span>
                       <ChevronRight size={13} />
                     </button>
 
-                    <div className="w-full py-1.5 bg-critical/5 border border-critical/15 text-critical text-[10px] font-medium rounded-lg text-center select-none">
+                    <div className="w-full py-1.5 bg-amber-400/15 border border-amber-400/40 text-ink-deep text-[10px] font-medium rounded-lg text-center select-none">
                       Ưu đãi Flash Sale tự động áp dụng khi thanh toán
                     </div>
                   </div>

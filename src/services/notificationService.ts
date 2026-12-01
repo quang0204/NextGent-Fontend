@@ -1,4 +1,5 @@
 import { apiClient } from './apiClient';
+import { getOrderStatusLabel } from '../utils/vietnameseLabels';
 import { NotificationItem } from '../types/notification';
 import { useToastStore } from '../stores/toastStore';
 
@@ -159,7 +160,7 @@ export const notificationService = {
     const { orderId, orderCode, userId = 1, status, note } = params;
 
     let title = `Cập nhật đơn hàng #${orderCode}`;
-    let content = `Đơn hàng #${orderCode} đã chuyển sang trạng thái ${status}.`;
+    let content = `Đơn hàng #${orderCode} đã chuyển sang trạng thái ${getOrderStatusLabel(status)}.`;
     let toastType: 'success' | 'info' | 'warning' = 'info';
 
     switch (status) {

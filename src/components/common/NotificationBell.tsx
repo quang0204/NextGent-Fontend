@@ -46,14 +46,16 @@ export const NotificationBell: React.FC = () => {
     };
   }, [isAuthenticated, effectiveUserId]);
 
-  // Định kỳ poll cập nhật thông báo mới từ Backend (không cần khách hàng F5)
+  // Định kỳ cập nhật thông báo mới khi tab đang hiển thị
   useEffect(() => {
     if (!isAuthenticated || !effectiveUserId) return;
     const interval = setInterval(() => {
-      loadNotifications(effectiveUserId);
-    }, 15000);
+      if (document.visibilityState === 'visible') {
+        loadNotifications(effectiveUserId);
+      }
+    }, 30000);
     return () => clearInterval(interval);
-  }, [isAuthenticated, effectiveUserId]);
+  }, [isAuthenticated, effectiveUserId, loadNotifications]);
 
   // Click outside listener
   useEffect(() => {
@@ -124,7 +126,7 @@ export const NotificationBell: React.FC = () => {
       >
         <Bell size={18} />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 bg-critical text-on-primary text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center animate-pulse">
+          <span className="absolute -top-1 -right-1 bg-critical text-on-primary text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -136,7 +138,7 @@ export const NotificationBell: React.FC = () => {
           {/* Header */}
           <div className="p-3.5 border-b border-hairline-soft flex items-center justify-between bg-surface-soft/50">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-xs text-ink-deep uppercase tracking-wider">Thông báo</span>
+              <span className="font-semibold text-xs text-ink-deep">Thông báo</span>
               {unreadCount > 0 && (
                 <span className="text-[10px] bg-primary/10 text-primary font-bold px-2 py-0.5 rounded-full">
                   {unreadCount} mới

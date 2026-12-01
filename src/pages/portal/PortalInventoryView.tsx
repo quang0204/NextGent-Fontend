@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { sharedStore } from '../../services/sharedStore';
 import { inventoryService } from '../../services/inventoryService';
+import { useDebounce } from '../../hooks/useDebounce';
+import { getInventoryTxnLabel } from '../../utils/vietnameseLabels';
 import { 
   PortalInventoryItem, 
   StockAdjustmentRecord, 
@@ -40,13 +42,15 @@ export const PortalInventoryView: React.FC = () => {
   const [viewMb05Record, setViewMb05Record] = useState<StockAdjustmentRecord | null>(null);
   const [adjustmentFeedback, setAdjustmentFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  // API 5.1 & 5.5: Tải danh sách tồn kho biến thể từ Backend
+  const debouncedSearchTerm = useDebounce(searchTerm, 300);
+
+  // API 5.1 & 5.5: Tải danh sách tồn kho biến thể từ Backend (có debounce)
   const loadInventories = useCallback(async () => {
     try {
       const res = await inventoryService.getInventories({
         page: 1,
         size: 100,
-        keyword: searchTerm,
+        keyword: debouncedSearchTerm,
         lowStockOnly: filterLowStockOnly,
       });
       if (res?.content && res.content.length > 0) {
@@ -55,7 +59,7 @@ export const PortalInventoryView: React.FC = () => {
     } catch (err) {
       console.warn('[PortalInventoryView] loadInventories error', err);
     }
-  }, [searchTerm, filterLowStockOnly]);
+  }, [debouncedSearchTerm, filterLowStockOnly]);
 
   // API 5.4: Tải sổ cái biến động kho từ Backend
   const loadTransactions = useCallback(async () => {
@@ -622,7 +626,7 @@ export const PortalInventoryView: React.FC = () => {
                           m.txnType === 'ADJUST'? 'bg-purple-50 text-purple-800 border border-purple-200':
                           'bg-slate-100 text-slate-800'
                         }`}>
-                          {m.txnType}
+                          {getInventoryTxnLabel(m.txnType)}
                         </span>
                       </td>
                       <td className="p-3 text-center font-bold">

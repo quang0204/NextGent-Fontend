@@ -46,15 +46,41 @@ export interface ApiResponse<T> {
   timestamp?: string;
 }
 
+const brandsCache = new Map<string, { data: ApiResponse<BrandItem[]>; ts: number }>();
+const brandsInflight = new Map<string, Promise<ApiResponse<BrandItem[]>>>();
+const BRANDS_TTL_MS = 20_000;
+
+const invalidateBrandsCache = () => {
+  brandsCache.clear();
+};
+
 export const brandService = {
   // API 3.6: Danh sách thương hiệu đối tác (Public/Admin, hỗ trợ categoryId)
   async getBrands(includeHidden = true, categoryId?: number): Promise<ApiResponse<BrandItem[]>> {
+    const key = `${includeHidden}:${categoryId ?? 'all'}`;
+    const cached = brandsCache.get(key);
+    if (cached && Date.now() - cached.ts < BRANDS_TTL_MS) {
+      return cached.data;
+    }
+    const inflight = brandsInflight.get(key);
+    if (inflight) return inflight;
+
     const params: Record<string, any> = { includeHidden };
     if (categoryId !== undefined && categoryId !== null) {
       params.categoryId = categoryId;
     }
-    const res = await apiClient.get<ApiResponse<BrandItem[]>>('/brands', { params });
-    return res.data;
+    const req = apiClient
+      .get<ApiResponse<BrandItem[]>>('/brands', { params })
+      .then((res) => {
+        brandsCache.set(key, { data: res.data, ts: Date.now() });
+        return res.data;
+      })
+      .finally(() => {
+        brandsInflight.delete(key);
+      });
+
+    brandsInflight.set(key, req);
+    return req;
   },
 
   // API 3.7: Chi tiết thương hiệu (Public/Admin)
@@ -66,24 +92,28 @@ export const brandService = {
   // API 3.8: Thêm mới thương hiệu (STAFF / ADMIN)
   async createBrand(payload: BrandPayload): Promise<ApiResponse<BrandItem>> {
     const res = await apiClient.post<ApiResponse<BrandItem>>('/admin/brands', payload);
+    invalidateBrandsCache();
     return res.data;
   },
 
   // API 3.9: Cập nhật thương hiệu (STAFF / ADMIN)
   async updateBrand(id: number, payload: BrandPayload): Promise<ApiResponse<BrandItem>> {
     const res = await apiClient.put<ApiResponse<BrandItem>>(`/admin/brands/${id}`, payload);
+    invalidateBrandsCache();
     return res.data;
   },
 
   // API 3.10: Xóa thương hiệu (duy nhất ADMIN)
   async deleteBrand(id: number): Promise<ApiResponse<null>> {
     const res = await apiClient.delete<ApiResponse<null>>(`/admin/brands/${id}`);
+    invalidateBrandsCache();
     return res.data;
   },
 
   // API Xóa riêng logo thương hiệu (STAFF / ADMIN)
   async deleteBrandLogo(id: number): Promise<ApiResponse<null>> {
     const res = await apiClient.delete<ApiResponse<null>>(`/admin/brands/${id}/logo`);
+    invalidateBrandsCache();
     return res.data;
   },
 

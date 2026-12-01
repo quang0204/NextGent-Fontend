@@ -1,4 +1,6 @@
 import { apiClient } from './apiClient';
+import { getVietnameseErrorMessage } from '../utils/errorMessage';
+import { getPromotionStatusLabel } from '../utils/vietnameseLabels';
 import { PortalPromotion, PortalVoucher, PromotionStatus, PortalPromotionVariant } from '../types/portal';
 import { sharedStore } from './sharedStore';
 
@@ -365,7 +367,7 @@ export const promotionService = {
       console.warn('[promotionService.createPromotion] Backend failed', error);
       return {
         success: false,
-        message: error?.response?.data?.message || error?.message || 'Không thể tạo chiến dịch khuyến mãi.',
+        message: getVietnameseErrorMessage(error, 'Không thể tạo chiến dịch khuyến mãi.'),
       };
     }
   },
@@ -386,7 +388,7 @@ export const promotionService = {
         data: any;
       }>(`/admin/promotions/${id}/status`, {
         status,
-        reason: reason || `Cập nhật trạng thái chiến dịch sang ${status}`,
+        reason: reason || `Cập nhật trạng thái chiến dịch sang ${getPromotionStatusLabel(status)}`,
       });
 
       return {
@@ -398,7 +400,7 @@ export const promotionService = {
       console.warn(`[promotionService.updatePromotionStatus] Backend failed for promo ${id}`, error);
       return {
         success: false,
-        message: error?.response?.data?.message || error?.message || 'Không thể cập nhật trạng thái chiến dịch.',
+        message: getVietnameseErrorMessage(error, 'Không thể cập nhật trạng thái chiến dịch.'),
       };
     }
   },
