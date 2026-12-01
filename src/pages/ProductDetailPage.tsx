@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { productService } from '../services/productService';
 import { promotionService, getCountdownParts } from '../services/promotionService';
@@ -35,7 +35,8 @@ import {
   UserCheck,
   Zap,
   AlertCircle,
-  Ban
+  Ban,
+  ZoomIn
 } from 'lucide-react';
 
 export const ProductDetailPage: React.FC = () => {
@@ -70,6 +71,24 @@ export const ProductDetailPage: React.FC = () => {
   const [flashSaleEndAt, setFlashSaleEndAt] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [isAddingToCart, setIsAddingToCart] = useState(false);
+
+  // Cursor-follow zoom & Sticky bottom quick-buy bar
+  const [zoomState, setZoomState] = useState({ active: false, x: 50, y: 50 });
+  const [showStickyBuyBar, setShowStickyBuyBar] = useState(false);
+  const actionBarRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const target = actionBarRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShowStickyBuyBar(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+      },
+      { threshold: 0 }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [product?.productId]);
 
   useEffect(() => {
     const fetchDetail = async () => {
@@ -487,7 +506,16 @@ export const ProductDetailPage: React.FC = () => {
         
         {/* Left Gallery (5 cols) - Chỉ sticky trên desktop lg, mobile cuộn tự nhiên tránh bị đè */}
         <div className="lg:col-span-5 bg-canvas border border-hairline-soft rounded-xxl p-4 sm:p-6 lg:sticky lg:top-24">
-          <div className="h-80 sm:h-96 flex items-center justify-center p-6 bg-surface-soft rounded-xl relative overflow-hidden">
+          <div
+            onMouseMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+              const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+              setZoomState({ active: true, x, y });
+            }}
+            onMouseLeave={() => setZoomState((prev) => ({ ...prev, active: false }))}
+            className="h-80 sm:h-96 flex items-center justify-center p-6 bg-surface-soft rounded-xl relative overflow-hidden cursor-zoom-in group"
+          >
             {product.isFlashSale && (
               <span className="absolute top-4 left-4 z-10 bg-amber-400 text-[#0b0f19] text-xs font-bold px-3 py-1 rounded-md flex items-center gap-1.5">
                 <Zap size={12} className="fill-[#0b0f19] text-[#0b0f19]" />
@@ -498,11 +526,23 @@ export const ProductDetailPage: React.FC = () => {
               src={activeImage || product.thumbnail}
               alt={product.name}
               decoding="async"
-              className="max-h-full max-w-full object-contain mix-blend-multiply transition-transform duration-300 hover:scale-105"
+              style={{
+                transformOrigin: `${zoomState.x}% ${zoomState.y}%`,
+                transform: zoomState.active ? 'scale(1.65)' : 'scale(1)',
+              }}
+              className="max-h-full max-w-full object-contain mix-blend-multiply transition-transform duration-200 ease-out will-change-transform"
               onError={(e) => {
                 (e.target as HTMLImageElement).src = 'https://placehold.co/500x500/f1f4f7/5d6c7b?text=San+pham';
               }}
             />
+            <span
+              className={`hidden lg:inline-flex items-center gap-1 absolute bottom-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-medium bg-canvas/85 backdrop-blur-sm border border-hairline-soft text-steel transition-opacity duration-150 pointer-events-none ${
+                zoomState.active ? 'opacity-0' : 'opacity-80 group-hover:opacity-100'
+              }`}
+            >
+              <ZoomIn size={12} />
+              Rê chuột để phóng to
+            </span>
           </div>
 
           <div className="flex gap-2.5 mt-4 overflow-x-auto pb-1 justify-center">
@@ -633,7 +673,7 @@ export const ProductDetailPage: React.FC = () => {
           )}
 
           {/* Action Buy Buttons: 2 nút MUA NGAY & THÊM VÀO GIỎ HÀNG */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+          <div ref={actionBarRef} className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
             <button
               disabled={isActionDisabled || isAddingToCart}
               onClick={handleAddToCart}
@@ -998,6 +1038,64 @@ export const ProductDetailPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Sticky Bottom Quick-Buy Bar */}
+      <div
+        className={`fixed bottom-[60px] md:bottom-0 inset-x-0 z-30 bg-canvas/90 backdrop-blur-lg border-t border-hairline-soft shadow-summary transition-all duration-300 ${
+          showStickyBuyBar
+            ? 'translate-y-0 opacity-100'
+            : 'translate-y-full opacity-0 pointer-events-none'
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src={activeImage || product.thumbnail}
+              alt={product.name}
+              className="w-10 h-10 rounded-lg object-contain bg-surface-soft border border-hairline-soft p-1 flex-shrink-0"
+              onError={(e) => {
+                (e.target as HTMLImageElement).src = 'https://placehold.co/80x80/f1f4f7/5d6c7b?text=SP';
+              }}
+            />
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-bold text-ink-deep truncate">{product.name}</div>
+              <div className="text-[11px] text-steel truncate">
+                {selectedVariant.color}
+                {selectedVariant.ramGb && selectedVariant.ramGb > 0 ? ` · ${selectedVariant.ramGb}GB RAM` : ''}
+                {selectedVariant.romGb && selectedVariant.romGb > 0
+                  ? ` · ${selectedVariant.romGb >= 1024 ? '1TB' : `${selectedVariant.romGb}GB`}`
+                  : ''}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 sm:gap-3 flex-shrink-0">
+            <div className="hidden sm:block text-right">
+              <PriceDisplay
+                salePrice={selectedVariant.salePrice || selectedVariant.listPrice || 0}
+                size="md"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={isActionDisabled || isAddingToCart}
+              onClick={handleAddToCart}
+              className="btn-secondary px-3.5 sm:px-4 py-2 text-xs font-bold rounded-full disabled:opacity-40 flex items-center gap-1.5"
+            >
+              {isAddingToCart ? <Check size={14} className="text-success stroke-[3]" /> : <ShoppingBag size={14} />}
+              <span className="hidden sm:inline">{isAddingToCart ? 'Đã thêm' : 'Thêm vào giỏ'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={isActionDisabled}
+              onClick={() => handleDirectBuy('COD')}
+              className="btn-buy px-4 sm:px-5 py-2 text-xs font-bold rounded-full shadow-xs disabled:opacity-40"
+            >
+              Mua ngay
+            </button>
+          </div>
+        </div>
+      </div>
 
     </div>
   );

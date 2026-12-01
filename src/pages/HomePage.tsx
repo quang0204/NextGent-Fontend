@@ -79,7 +79,7 @@ const HERO_BANNERS: HeroBannerSlide[] = [
     tag: 'Ưu đãi hôm nay',
     bottomBadge: 'FLASH SALE',
     bottomText: 'Giảm đến 50% • Cam kết chính hãng 100% • Giữ giá 30 phút',
-    minioUrl: 'http://localhost:9000/banner/banner1.png',
+    minioUrl: '/banners/banner1.jpg',
     fallbackUrl: '/banners/banner1.png',
     targetUrl: '/products?sale=true',
     ctaText: 'Săn Flash Sale ngay',
@@ -93,7 +93,7 @@ const HERO_BANNERS: HeroBannerSlide[] = [
     tag: 'Đón đầu công nghệ',
     bottomBadge: 'HIỆU NĂNG CAO',
     bottomText: 'Trả góp 0% lãi suất • Bảo hành 24 tháng • Quà tặng tới 2.000.000đ',
-    minioUrl: 'http://localhost:9000/banner/banner2.png',
+    minioUrl: '/banners/banner2.jpg',
     fallbackUrl: '/banners/banner2.png',
     targetUrl: '/products?category=laptop',
     ctaText: 'Khám phá ngay',
@@ -318,8 +318,11 @@ export const HomePage: React.FC = () => {
                     <img
                       src={banner.minioUrl}
                       alt={banner.title}
+                      width={1280}
+                      height={640}
                       loading={banner.id === 1 ? 'eager' : 'lazy'}
-                      decoding="async"
+                      decoding={banner.id === 1 ? 'sync' : 'async'}
+                      fetchPriority={banner.id === 1 ? 'high' : 'low'}
                       className="w-full h-full object-cover object-center select-none"
                       onError={(e) => {
                         if (e.currentTarget.src !== banner.fallbackUrl) {

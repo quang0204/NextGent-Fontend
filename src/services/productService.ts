@@ -3,6 +3,7 @@ import { Product, ProductVariant, Brand, AdminProductDetailResponse } from '../t
 import { ProductReview } from '../types/review';
 import { sharedStore } from './sharedStore';
 import { reviewService } from './feedbackService';
+import { resolveColorHex } from '../utils/colorUtils';
 
 export interface ProductFilterParams {
   category?: string;
@@ -154,14 +155,26 @@ const mapApiProductToFrontend = (it: any): Product => {
           effectiveListPrice = effectiveSalePrice > 0 ? Math.round(effectiveSalePrice * 1.15) : effectiveSalePrice;
         }
 
+        const resolvedColor = v.color || (it.availableColors?.[idx] || 'Mặc định');
         return {
           variantId: v.variantId || (it.productId * 100 + idx + 1),
           productId: it.productId,
           sku: v.sku || `${it.productId}-VAR-${idx + 1}`,
           variantName: v.variantName,
-          color: v.color || (it.availableColors?.[idx] || 'Mặc định'),
-          ramGb: v.ramGb !== undefined ? v.ramGb : 8,
-          romGb: v.romGb !== undefined ? v.romGb : 0,
+          color: resolvedColor,
+          colorHex: v.colorHex || resolveColorHex(resolvedColor),
+          ramGb:
+            v.ramGb !== undefined && v.ramGb !== null
+              ? Number(v.ramGb)
+              : v.attributes?.ramGb
+              ? Number(v.attributes.ramGb)
+              : 0,
+          romGb:
+            v.romGb !== undefined && v.romGb !== null
+              ? Number(v.romGb)
+              : v.attributes?.romGb
+              ? Number(v.attributes.romGb)
+              : 0,
           connectionType: v.connectionType || '5G',
           attributes: v.attributes,
           listPrice: effectiveListPrice,
@@ -178,6 +191,7 @@ const mapApiProductToFrontend = (it: any): Product => {
         productId: it.productId,
         sku: `${it.name.replace(/\s+/g, '-').toUpperCase()}-${cIdx + 1}`,
         color,
+        colorHex: resolveColorHex(color),
         ramGb: 0,
         romGb: 0,
         connectionType: undefined,

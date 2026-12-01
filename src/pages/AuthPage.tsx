@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import { OtpInput, OtpInputStatus } from '../components/common/OtpInput';
 import { PasswordInput } from '../components/common/PasswordInput';
+import { TechDevicesBackdrop } from '../components/auth/TechDevicesBackdrop';
 import { isValidVietnamesePhone, isValidEmail } from '../utils/validators';
 import { 
   Mail, 
@@ -226,27 +227,30 @@ export const AuthPage: React.FC = () => {
   // Nếu người dùng đã đăng nhập (chờ nhịp tick xanh #403 / merge #406 hoàn tất trước khi chuyển trang)
   if (isAuthenticated && user && loginPhase !== 'ok' && loginOtpStatus !== 'success' && regOtpStatus !== 'success') {
     return (
-      <div className="max-w-md mx-auto px-4 py-16 text-center space-y-4">
-        <div className="w-16 h-16 bg-surface-soft text-success rounded-full flex items-center justify-center mx-auto border border-success/30">
-          <CheckCircle2 size={32} />
-        </div>
-        <h2 className="text-xl font-medium text-ink-deep">Bạn đã đăng nhập</h2>
-        <p className="text-xs text-steel">
-          Tài khoản: <strong className="text-charcoal">{user.fullName}</strong> ({user.phone || user.email})
-        </p>
-        <div className="flex gap-2.5 justify-center pt-2">
-          <Link to="/account" className="btn-marketing text-xs font-bold px-5 py-2.5 rounded-full shadow-xs">
-            Quản lý tài khoản
-          </Link>
-          <button 
-            onClick={() => {
-              logout();
-              showToast('Đã đăng xuất tài khoản', 'info');
-            }} 
-            className="btn-secondary text-xs font-bold px-5 py-2.5 rounded-full"
-          >
-            Đăng xuất
-          </button>
+      <div className="relative overflow-hidden min-h-[calc(100vh-140px)] flex items-center justify-center px-4 py-16">
+        <TechDevicesBackdrop />
+        <div className="relative z-10 w-full max-w-md bg-canvas/90 backdrop-blur-md border border-hairline-soft rounded-xxl p-6 sm:p-8 shadow-sticky text-center space-y-4">
+          <div className="w-16 h-16 bg-surface-soft text-success rounded-full flex items-center justify-center mx-auto border border-success/30">
+            <CheckCircle2 size={32} />
+          </div>
+          <h2 className="text-xl font-medium text-ink-deep">Bạn đã đăng nhập</h2>
+          <p className="text-xs text-steel">
+            Tài khoản: <strong className="text-charcoal">{user.fullName}</strong> ({user.phone || user.email})
+          </p>
+          <div className="flex gap-2.5 justify-center pt-2">
+            <Link to="/account" className="btn-marketing text-xs font-bold px-5 py-2.5 rounded-full shadow-xs">
+              Quản lý tài khoản
+            </Link>
+            <button 
+              onClick={() => {
+                logout();
+                showToast('Đã đăng xuất tài khoản', 'info');
+              }} 
+              className="btn-secondary text-xs font-bold px-5 py-2.5 rounded-full"
+            >
+              Đăng xuất
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -665,8 +669,9 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-md mx-auto px-4 py-12">
-      <div className="bg-canvas border border-hairline-soft rounded-xxl p-6 sm:p-8 shadow-sticky space-y-6">
+    <div className="relative overflow-hidden min-h-[calc(100vh-140px)] flex items-center justify-center px-4 py-12">
+      <TechDevicesBackdrop />
+      <div className="relative z-10 w-full max-w-md bg-canvas/90 backdrop-blur-md border border-hairline-soft rounded-xxl p-6 sm:p-8 auth-card-shell space-y-6">
         
         {/* Brand Header */}
         <div className="text-center space-y-2">
