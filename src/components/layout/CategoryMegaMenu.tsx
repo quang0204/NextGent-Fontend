@@ -145,17 +145,6 @@ export const CategoryMegaMenu: React.FC = () => {
     };
   }, [isOpen]);
 
-  const activeValidVouchers = useMemo(() => {
-    const nowMs = Date.now();
-    return validVouchers.filter((vc) => {
-      const startMs = vc.startAt ? new Date(vc.startAt).getTime() : NaN;
-      const endMs = vc.expiredAt ? new Date(vc.expiredAt).getTime() : NaN;
-      if (Number.isFinite(startMs) && nowMs < startMs) return false;
-      if (Number.isFinite(endMs) && nowMs >= endMs) return false;
-      return true;
-    });
-  }, [validVouchers]);
-
   const handleNavigate = (path: string) => {
     setIsOpen(false);
     navigate(path);
@@ -477,8 +466,8 @@ export const CategoryMegaMenu: React.FC = () => {
                       <span>Mã giảm giá hôm nay</span>
                     </h4>
                     <div className="space-y-2">
-                      {activeValidVouchers.length > 0 ? (
-                        activeValidVouchers.map((vc) => (
+                      {topVouchers.length > 0 ? (
+                        topVouchers.map((vc) => (
                           <div
                             key={vc.voucherId}
                             className="p-2.5 rounded-xl border border-dashed border-primary/40 bg-surface-soft/60 flex items-center justify-between gap-2 overflow-hidden min-w-0"
