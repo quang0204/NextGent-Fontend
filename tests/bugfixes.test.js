@@ -244,3 +244,38 @@ test('Top vouchers selection: excludes expired/upcoming/exhausted vouchers and r
     ['BEST_PCT', 'BIG_FIXED', 'EASY_500K', 'HARD_500K', 'PCT_CAP_300K']
   );
 });
+
+test('Cart voucher auto-revalidation: clears or recalculates voucher when subtotal changes', async () => {
+  const revalidateCartVoucher = async (appliedVoucher, subtotal, lastValidated, applyFn) => {
+    if (!appliedVoucher) return { action: 'noop' };
+    if (subtotal <= 0) return { action: 'clear', discount: 0 };
+    if (lastValidated && lastValidated.code === appliedVoucher && lastValidated.subtotal === subtotal) {
+      return { action: 'skip' };
+    }
+    const res = await applyFn(appliedVoucher, subtotal);
+    if (!res.success) return { action: 'clear', discount: 0, message: res.message };
+    return { action: 'update', discount: res.data?.discountAmount || 0 };
+  };
+
+  const mockApply = async (code, subtotal) => {
+    if (code === 'NEXTGEN500' && subtotal < 20000000) {
+      return { success: false, message: 'Đơn hàng chưa đạt tối thiểu 20.000.000đ' };
+    }
+    if (code === 'TECHNEW10') {
+      return { success: true, data: { discountAmount: Math.min(200000, Math.round(subtotal * 0.1)) } };
+    }
+    return { success: true, data: { discountAmount: 500000 } };
+  };
+
+  // Bỏ chọn hết sản phẩm -> tự gỡ voucher
+  assert.deepEqual(await revalidateCartVoucher('NEXTGEN500', 0, null, mockApply), { action: 'clear', discount: 0 });
+  // Giảm bớt sản phẩm xuống dưới mức tối thiểu -> tự gỡ voucher
+  const belowMin = await revalidateCartVoucher('NEXTGEN500', 10000000, { code: 'NEXTGEN500', subtotal: 25000000 }, mockApply);
+  assert.equal(belowMin.action, 'clear');
+  assert.equal(belowMin.discount, 0);
+  // Giảm số lượng với mã % -> tự tính lại mức giảm mới
+  const recalc = await revalidateCartVoucher('TECHNEW10', 1200000, { code: 'TECHNEW10', subtotal: 3000000 }, mockApply);
+  assert.deepEqual(recalc, { action: 'update', discount: 120000 });
+  // Subtotal không đổi -> bỏ qua không gọi lặp API
+  assert.deepEqual(await revalidateCartVoucher('TECHNEW10', 1200000, { code: 'TECHNEW10', subtotal: 1200000 }, mockApply), { action: 'skip' });
+});

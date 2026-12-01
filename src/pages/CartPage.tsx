@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCartStore } from '../stores/cartStore';
 import { useAuthStore } from '../stores/authStore';
@@ -58,6 +58,7 @@ export const CartPage: React.FC = () => {
   const [voucherCode, setVoucherCode] = useState('');
   const [voucherDiscount, setVoucherDiscount] = useState(0);
   const [appliedVoucher, setAppliedVoucher] = useState('');
+  const lastValidatedVoucherRef = useRef<{ code: string; subtotal: number } | null>(null);
   const [vouchers, setVouchers] = useState<Array<{
     voucherId: number;
     code: string;
@@ -115,6 +116,62 @@ export const CartPage: React.FC = () => {
   const isAllSelected =
     selectableItems.length > 0 && selectableItems.every(i => selectedItemIds.includes(i.id));
 
+  // Tự động kiểm tra và tính lại voucher đã áp khi tổng tiền sản phẩm được chọn thay đổi
+  useEffect(() => {
+    if (!appliedVoucher) {
+      lastValidatedVoucherRef.current = null;
+      return;
+    }
+
+    if (subtotal <= 0) {
+      const removedCode = appliedVoucher;
+      lastValidatedVoucherRef.current = null;
+      setVoucherDiscount(0);
+      setAppliedVoucher('');
+      setVoucherCode('');
+      showToast(`Đã gỡ mã ${removedCode} do chưa có sản phẩm nào được chọn.`, 'warning');
+      return;
+    }
+
+    if (
+      lastValidatedVoucherRef.current &&
+      lastValidatedVoucherRef.current.code === appliedVoucher &&
+      lastValidatedVoucherRef.current.subtotal === subtotal
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await promotionService.applyVoucher(appliedVoucher, subtotal);
+        if (cancelled) return;
+        if (!res.success) {
+          const removedCode = appliedVoucher;
+          lastValidatedVoucherRef.current = null;
+          setVoucherDiscount(0);
+          setAppliedVoucher('');
+          setVoucherCode('');
+          showToast(
+            res.message || `Mã ${removedCode} không còn đủ điều kiện áp dụng cho đơn hàng hiện tại.`,
+            'warning'
+          );
+          return;
+        }
+        const nextDiscount = res.data?.discountAmount || 0;
+        lastValidatedVoucherRef.current = { code: appliedVoucher, subtotal };
+        setVoucherDiscount(nextDiscount);
+      } catch {
+        // Bỏ qua lỗi mạng tạm thời; bước tiến hành thanh toán vẫn sẽ kiểm tra lại lần cuối
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [appliedVoucher, subtotal, showToast]);
+
   // API 6.6: POST /api/v1/vouchers/apply
   const applyVoucherByCode = async (codeToApply: string) => {
     const cleanCode = codeToApply.trim().toUpperCase();
@@ -126,6 +183,7 @@ export const CartPage: React.FC = () => {
     }
 
     const discount = res.data?.discountAmount || 0;
+    lastValidatedVoucherRef.current = { code: cleanCode, subtotal };
     setVoucherDiscount(discount);
     setAppliedVoucher(cleanCode);
     setVoucherCode(cleanCode);
@@ -183,6 +241,7 @@ export const CartPage: React.FC = () => {
     if (prevVoucher) {
       const vRes = await promotionService.applyVoucher(prevVoucher, latestSubtotal);
       if (!vRes.success) {
+        lastValidatedVoucherRef.current = null;
         setAppliedVoucher('');
         setVoucherCode('');
         setVoucherDiscount(0);
@@ -191,6 +250,7 @@ export const CartPage: React.FC = () => {
         voucherNotice = vRes.message || `Mã voucher ${prevVoucher} đã hết hạn hoặc tạm dừng.`;
       } else {
         const nextDiscount = vRes.data?.discountAmount || 0;
+        lastValidatedVoucherRef.current = { code: prevVoucher, subtotal: latestSubtotal };
         if (nextDiscount !== prevDiscount) {
           setVoucherDiscount(nextDiscount);
           voucherChanged = true;
