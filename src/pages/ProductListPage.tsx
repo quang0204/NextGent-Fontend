@@ -425,10 +425,10 @@ export const ProductListPage: React.FC = () => {
 
   const categoryTitle = 
     isSearchMode ? `Kết quả tìm kiếm: "${currentSearch}"` :
-    isSale ? 'Sản phẩm Khuyến mãi Flash Sale ⚡' :
-    currentCategory === 'phone' ? 'Điện thoại thông minh (Smartphone)' :
-    currentCategory === 'laptop' ? 'Laptop, Máy tính xách tay' :
-    currentCategory === 'tablet' ? 'Máy tính bảng (Tablet)' :
+    isSale ? 'Sản phẩm Khuyến mãi Flash Sale' :
+    currentCategory === 'phone' ? 'Điện thoại thông minh' :
+    currentCategory === 'laptop' ? 'Laptop' :
+    currentCategory === 'tablet' ? 'Máy tính bảng' :
     currentCategory === 'accessory' ? 'Phụ kiện di động chính hãng' :
     (selectedCategoryName || 'Tất cả sản phẩm công nghệ');
 
@@ -450,7 +450,7 @@ export const ProductListPage: React.FC = () => {
               {categoryTitle}
             </h1>
             {isSale && !isSearchMode && (
-              <span className="text-xs bg-critical text-canvas font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider animate-pulse">
+              <span className="text-xs bg-critical text-canvas font-semibold px-2.5 py-0.5 rounded-md">
                 Giảm đến 50%
               </span>
             )}

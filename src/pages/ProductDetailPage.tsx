@@ -8,6 +8,7 @@ import { Product, ProductVariant } from '../types/product';
 import { ProductReview } from '../types/review';
 import { OrderDetail, OrderItemSnapshot } from '../types/order';
 import { PriceDisplay, formatVND } from '../components/common/PriceDisplay';
+import { FlashSaleCountdown } from '../components/common/FlashSaleCountdown';
 import { RatingStars } from '../components/common/RatingStars';
 import { VariantSelector } from '../components/product/VariantSelector';
 import { ProductSpecsTable } from '../components/product/ProductSpecsTable';
@@ -116,18 +117,12 @@ export const ProductDetailPage: React.FC = () => {
   }, [id]);
 
   useEffect(() => {
-    let timer: any;
-    if (reservedOrder && holdSecondsLeft > 0) {
-      timer = setInterval(() => setHoldSecondsLeft((prev) => prev - 1), 1000);
-    }
-    return () => clearInterval(timer);
-  }, [reservedOrder, holdSecondsLeft]);
-
-  useEffect(() => {
-    if (!product?.isFlashSale) return;
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [product?.isFlashSale]);
+    if (!reservedOrder) return;
+    const timer = window.setInterval(() => {
+      setHoldSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [reservedOrder]);
 
   const currentAverageRating = useMemo(() => {
     if (reviews.length > 0) {
@@ -456,7 +451,7 @@ export const ProductDetailPage: React.FC = () => {
               size={14}
             />
             <span className="text-hairline">|</span>
-            <span>Mã SKU: <strong className="font-mono text-ink font-medium">{selectedVariant.sku}</strong></span>
+            <span>Mã sản phẩm: <strong className="font-mono text-ink font-medium">{selectedVariant.sku}</strong></span>
           </div>
         </div>
 
@@ -494,17 +489,18 @@ export const ProductDetailPage: React.FC = () => {
         <div className="lg:col-span-5 bg-canvas border border-hairline-soft rounded-xxl p-4 sm:p-6 lg:sticky lg:top-24">
           <div className="h-80 sm:h-96 flex items-center justify-center p-6 bg-surface-soft rounded-xl relative overflow-hidden">
             {product.isFlashSale && (
-              <span className="absolute top-4 left-4 z-10 bg-warning text-ink-deep text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-xs flex items-center gap-1.5">
-                <Zap size={12} className="fill-ink-deep text-ink-deep" />
+              <span className="absolute top-4 left-4 z-10 bg-amber-400 text-[#0b0f19] text-xs font-bold px-3 py-1 rounded-md flex items-center gap-1.5">
+                <Zap size={12} className="fill-[#0b0f19] text-[#0b0f19]" />
                 <span>Flash Sale</span>
               </span>
             )}
             <img
               src={activeImage || product.thumbnail}
               alt={product.name}
+              decoding="async"
               className="max-h-full max-w-full object-contain mix-blend-multiply transition-transform duration-300 hover:scale-105"
               onError={(e) => {
-                (e.target as HTMLImageElement).src = 'https://placehold.co/500x500/f1f4f7/5d6c7b?text=NextGen';
+                (e.target as HTMLImageElement).src = 'https://placehold.co/500x500/f1f4f7/5d6c7b?text=San+pham';
               }}
             />
           </div>
@@ -520,10 +516,12 @@ export const ProductDetailPage: React.FC = () => {
               >
                 <img 
                   src={img} 
-                  alt="thumb" 
+                  alt={`Ảnh thu nhỏ ${idx + 1}`}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-contain" 
                   onError={(e) => {
-                    (e.target as HTMLImageElement).src = 'https://placehold.co/100x100/f1f4f7/5d6c7b?text=NextGen';
+                    (e.target as HTMLImageElement).src = 'https://placehold.co/100x100/f1f4f7/5d6c7b?text=San+pham';
                   }}
                 />
               </button>
@@ -554,23 +552,14 @@ export const ProductDetailPage: React.FC = () => {
           
           <div className="rounded-xl border border-hairline-soft overflow-hidden">
             {product.isFlashSale && (
-              <div className="bg-[#0b0f19] dark:bg-[#111827] text-white px-4 py-2.5 flex items-center justify-between flex-wrap gap-2">
+              <div className="bg-[#0b0f19] dark:bg-[#111827] border-b border-amber-400/30 text-white px-4 py-2.5 flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 uppercase tracking-wider">
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-amber-400 text-[#0b0f19]">
                     Flash Sale
                   </span>
-                  <span className="text-xs font-bold text-white">Giờ vàng giá sốc</span>
+                  <span className="text-xs font-bold text-amber-400">Giờ vàng giá sốc</span>
                 </div>
-                <div className="flex items-center gap-2 text-xs bg-amber-400/15 border border-amber-400/40 px-3 py-1 rounded-full backdrop-blur-xs">
-                  <span className="text-amber-300 font-bold uppercase tracking-wider text-[10px]">Kết thúc sau:</span>
-                  <div className="flex items-center gap-1 font-mono font-black text-xs">
-                    <span className="bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded font-mono shadow-xs">{flashCountdown.hours}</span>
-                    <span className="text-amber-400 font-black animate-pulse">:</span>
-                    <span className="bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded font-mono shadow-xs">{flashCountdown.minutes}</span>
-                    <span className="text-amber-400 font-black animate-pulse">:</span>
-                    <span className="bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded font-mono shadow-xs">{flashCountdown.seconds}</span>
-                  </div>
-                </div>
+                <FlashSaleCountdown endAt={flashSaleEndAt} label="Kết thúc sau:" />
               </div>
             )}
             <div className="p-5 bg-surface-soft">

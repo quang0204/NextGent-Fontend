@@ -316,7 +316,7 @@ export const SupportHistoryView: React.FC = () => {
       {/* Ticket List */}
       {loading ? (
         <div className="py-12 text-center space-y-3">
-          <Clock size={24} className="animate-spin text-primary mx-auto" />
+          <Clock size={24} className="text-primary mx-auto" />
           <p className="text-xs text-steel">Đang tải lịch sử hỗ trợ của bạn...</p>
         </div>
       ) : filteredTickets.length === 0 ? (

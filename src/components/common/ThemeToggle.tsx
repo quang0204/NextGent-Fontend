@@ -21,9 +21,9 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', showLa
     >
       <div className="relative w-4 h-4 flex items-center justify-center">
         {isDark ? (
-          <Sun size={16} className="text-amber-400 group-hover:rotate-45 transition-transform duration-300" />
+          <Sun size={16} className="text-amber-400" />
         ) : (
-          <Moon size={16} className="text-steel group-hover:text-ink-deep group-hover:-rotate-12 transition-transform duration-300" />
+          <Moon size={16} className="text-steel group-hover:text-ink-deep transition-colors" />
         )}
       </div>
       {showLabel && (

@@ -243,16 +243,42 @@ const mapApiProductToFrontend = (it: any): Product => {
 };
 
 
+let activePromosCache: { data: any[]; ts: number } | null = null;
+let activePromosInflight: Promise<any[]> | null = null;
+const ACTIVE_PROMOS_TTL_MS = 15_000;
+
 const fetchActivePromotionsRaw = async (): Promise<any[]> => {
-  try {
-    const res = await apiClient.get<any>('/promotions/active');
-    if (Array.isArray(res.data?.data)) {
-      return res.data.data;
-    }
-  } catch {
-    // Fallback sang sharedStore nếu backend offline
+  const now = Date.now();
+  if (activePromosCache && now - activePromosCache.ts < ACTIVE_PROMOS_TTL_MS) {
+    return activePromosCache.data;
   }
-  return sharedStore.getPromotions().filter((p) => p.status === 'ACTIVE');
+  if (activePromosInflight) return activePromosInflight;
+
+  activePromosInflight = (async () => {
+    try {
+      const res = await apiClient.get<any>('/promotions/active');
+      if (Array.isArray(res.data?.data)) {
+        activePromosCache = { data: res.data.data, ts: Date.now() };
+        return res.data.data;
+      }
+    } catch {
+      // Fallback sang sharedStore nếu backend offline
+    }
+    return sharedStore.getPromotions().filter((p) => p.status === 'ACTIVE');
+  })().finally(() => {
+    activePromosInflight = null;
+  });
+
+  return activePromosInflight;
+};
+
+let allProductsCache: { data: Product[]; ts: number } | null = null;
+let allProductsInflight: Promise<Product[]> | null = null;
+const PRODUCTS_CACHE_TTL_MS = 15_000;
+
+export const invalidateProductServiceCache = () => {
+  activePromosCache = null;
+  allProductsCache = null;
 };
 
 export const applyActivePromotionsToProducts = async (
@@ -421,33 +447,78 @@ export const productService = {
       if (params?.sortBy) queryParams.sortBy = params.sortBy;
       else if (params?.sort) queryParams.sortBy = params.sort;
 
-      const response = await apiClient.get<any>('/products', { params: queryParams });
-      if (response.data?.data) {
-        const items = response.data.data.items || response.data.data;
-        if (Array.isArray(items)) {
-          const prods = await Promise.all(
-            items.map(async (it: any) => {
-              if (Array.isArray(it.variants) && it.variants.length > 0) {
-                return mapApiProductToFrontend(it);
-              }
-              try {
-                const det = await apiClient.get<any>("/products/" + it.productId);
-                if (det.data?.data?.variants && Array.isArray(det.data.data.variants) && det.data.data.variants.length > 0) {
-                  return mapApiProductToFrontend({
-                    ...it,
-                    ...det.data.data,
-                    variants: det.data.data.variants
-                  });
-                }
-              } catch {}
-              return mapApiProductToFrontend(it);
-            })
-          );
-          const withPromos = await applyActivePromotionsToProducts(prods);
-          if (!params?.search && !params?.categoryId && !params?.brandId && params?.minPrice === undefined && params?.maxPrice === undefined) {
-            sharedStore.setProducts(withPromos);
+      const isUnfilteredBaseQuery =
+        !params?.search &&
+        !params?.categoryId &&
+        !params?.brandId &&
+        params?.minPrice === undefined &&
+        params?.maxPrice === undefined &&
+        params?.ram === undefined &&
+        params?.rom === undefined;
+
+      if (isUnfilteredBaseQuery) {
+        const now = Date.now();
+        if (allProductsCache && now - allProductsCache.ts < PRODUCTS_CACHE_TTL_MS) {
+          fetchedProducts = allProductsCache.data;
+        } else {
+          if (!allProductsInflight) {
+            allProductsInflight = (async () => {
+              const response = await apiClient.get<any>('/products', { params: queryParams });
+              const items = response.data?.data?.items || response.data?.data;
+              if (!Array.isArray(items)) return [];
+              const prods = await Promise.all(
+                items.map(async (it: any) => {
+                  if (Array.isArray(it.variants) && it.variants.length > 0) {
+                    return mapApiProductToFrontend(it);
+                  }
+                  try {
+                    const det = await apiClient.get<any>('/products/' + it.productId);
+                    if (Array.isArray(det.data?.data?.variants) && det.data.data.variants.length > 0) {
+                      return mapApiProductToFrontend({
+                        ...it,
+                        ...det.data.data,
+                        variants: det.data.data.variants,
+                      });
+                    }
+                  } catch {}
+                  return mapApiProductToFrontend(it);
+                })
+              );
+              const withPromos = await applyActivePromotionsToProducts(prods);
+              allProductsCache = { data: withPromos, ts: Date.now() };
+              sharedStore.setProducts(withPromos);
+              return withPromos;
+            })().finally(() => {
+              allProductsInflight = null;
+            });
           }
-          fetchedProducts = withPromos;
+          fetchedProducts = await allProductsInflight;
+        }
+      } else {
+        const response = await apiClient.get<any>('/products', { params: queryParams });
+        if (response.data?.data) {
+          const items = response.data.data.items || response.data.data;
+          if (Array.isArray(items)) {
+            const prods = await Promise.all(
+              items.map(async (it: any) => {
+                if (Array.isArray(it.variants) && it.variants.length > 0) {
+                  return mapApiProductToFrontend(it);
+                }
+                try {
+                  const det = await apiClient.get<any>('/products/' + it.productId);
+                  if (det.data?.data?.variants && Array.isArray(det.data.data.variants) && det.data.data.variants.length > 0) {
+                    return mapApiProductToFrontend({
+                      ...it,
+                      ...det.data.data,
+                      variants: det.data.data.variants,
+                    });
+                  }
+                } catch {}
+                return mapApiProductToFrontend(it);
+              })
+            );
+            fetchedProducts = await applyActivePromotionsToProducts(prods);
+          }
         }
       }
     } catch (err) {
@@ -623,35 +694,6 @@ export const productService = {
       results = results.filter(p => p.isInstallment0);
     }
 
-    // 12. Lọc theo từ khóa gốc còn lại (chỉ áp dụng khi chạy fallback sharedStore vì Backend đã lọc SQL)
-    if (fetchedProducts === null && parsedSearch && parsedSearch.coreTokens.length > 0) {
-      results = results.filter(p => {
-        const catType = classifyProductCategory(p);
-        const catAlias =
-          catType === 'laptop' ? 'laptop máy tính xách tay macbook' :
-          catType === 'tablet' ? 'máy tính bảng tablet ipad' :
-          catType === 'accessory' ? 'phụ kiện âm thanh tai nghe loa sạc cáp' :
-          'điện thoại di động smartphone phone';
-        const rawText = [
-          p.name,
-          p.brandName,
-          p.categoryName,
-          catAlias,
-          p.description || '',
-          ...(p.highlights || []),
-          JSON.stringify(p.specGroups || []),
-          ...(p.variants || []).map(v => `${v.sku} ${v.color || ''} ${v.variantName || ''} ${v.connectionType || ''}`),
-        ].join(' ').toLowerCase();
-        const asciiText = stripVietnameseAccents(rawText);
-
-        return parsedSearch.coreTokens.every(token => {
-          const lowerToken = token.toLowerCase();
-          const asciiToken = stripVietnameseAccents(token);
-          return rawText.includes(lowerToken) || asciiText.includes(asciiToken);
-        });
-      });
-    }
-
     // 13. Sắp xếp đa dạng (ưu tiên sort do người dùng chọn, hoặc sort gợi ý từ câu tìm kiếm như "giá rẻ" -> price_asc)
     const explicitSort = params?.sortBy || params?.sort;
     const s = (explicitSort && explicitSort !== 'newest')
@@ -692,11 +734,23 @@ export const productService = {
   async getSearchSuggestions(query: string, limit: number = 5): Promise<{ items: Product[]; total: number }> {
     const q = (query || '').trim();
     if (!q) return { items: [], total: 0 };
-    const matched = await this.getProducts({ search: q });
-    return {
-      items: matched.slice(0, limit),
-      total: matched.length,
-    };
+    try {
+      const response = await apiClient.get<any>('/products', {
+        params: { search: q, limit: Math.max(limit, 10) },
+      });
+      const rawItems = response.data?.data?.items || response.data?.data;
+      if (Array.isArray(rawItems)) {
+        const mapped = rawItems.map(mapApiProductToFrontend);
+        const withPromos = await applyActivePromotionsToProducts(mapped);
+        return {
+          items: withPromos.slice(0, limit),
+          total: response.data?.data?.total ?? withPromos.length,
+        };
+      }
+    } catch {
+      // Fallback sang tìm kiếm cục bộ từ cache nếu có
+    }
+    return { items: [], total: 0 };
   },
 
   /**

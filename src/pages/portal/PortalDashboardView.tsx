@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { formatVND } from '../../components/common/PriceDisplay';
+import { useDebounce } from '../../hooks/useDebounce';
 import { 
   TrendingUp, 
   AlertTriangle, 
@@ -95,21 +96,27 @@ export const PortalDashboardView: React.FC = () => {
     });
   }, [top10Metric, top10Scope, top10TimeRange, top10CategoryId]);
 
+  const debouncedSlowSearchTerm = useDebounce(slowSearchTerm, 300);
+
   // Đồng bộ Báo cáo hàng bán chậm & tồn kho lâu ngày từ Backend
   useEffect(() => {
+    let active = true;
     reportService.getSlowMoving({
-      keyword: slowSearchTerm || undefined,
+      keyword: debouncedSlowSearchTerm || undefined,
       sortBy: slowSortBy,
       severity: slowSeverityFilter === 'ALL' ? undefined : (slowSeverityFilter === 'CRITICAL' ? 'CRITICAL' : undefined),
       categoryId: slowCategoryId !== 'ALL' ? Number(slowCategoryId) : undefined,
     }).then(res => {
-      if (res && Array.isArray(res.items)) {
+      if (active && res && Array.isArray(res.items)) {
         setBackendSlowMoving(res);
       }
     }).catch(() => {
       // Tự động tính toán fallback phía client nếu backend offline
     });
-  }, [slowSearchTerm, slowSortBy, slowSeverityFilter, slowCategoryId]);
+    return () => {
+      active = false;
+    };
+  }, [debouncedSlowSearchTerm, slowSortBy, slowSeverityFilter, slowCategoryId]);
 
   // Dashboard Biểu đồ doanh thu theo Ngày, Tuần, Tháng, Danh mục & Thương hiệu
   const [revenuePeriod, setRevenuePeriod] = useState<'DAY' | 'WEEK' | 'MONTH'>('DAY');
@@ -119,16 +126,20 @@ export const PortalDashboardView: React.FC = () => {
   const [hoveredPoint, setHoveredPoint] = useState<any | null>(null);
 
   useEffect(() => {
+    let active = true;
     setIsLoadingRevenue(true);
     reportService.getRevenueAnalytics(revenuePeriod)
       .then(res => {
-        if (res) setRevenueAnalytics(res);
+        if (active && res) setRevenueAnalytics(res);
       })
       .catch(() => {})
       .finally(() => {
-        setIsLoadingRevenue(false);
+        if (active) setIsLoadingRevenue(false);
       });
-  }, [revenuePeriod, orders]);
+    return () => {
+      active = false;
+    };
+  }, [revenuePeriod]);
 
   const maxTimelineRevenue = useMemo(() => {
     if (!revenueAnalytics || !revenueAnalytics.timeline || revenueAnalytics.timeline.length === 0) return 1;
@@ -628,6 +639,7 @@ export const PortalDashboardView: React.FC = () => {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const exportSlowMovingCSV = () => {
@@ -655,6 +667,7 @@ export const PortalDashboardView: React.FC = () => {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   // =========================================================================
@@ -703,27 +716,26 @@ export const PortalDashboardView: React.FC = () => {
   return (
     <div className="space-y-6">
       
-      {/* Page Header Clean SaaS Style */}
+      {/* Tiêu đề trang tối giản */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
               Tổng quan Doanh thu & Báo cáo Thống kê
             </h1>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100/80 text-blue-700 font-mono">
-              REAL-TIME
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+              Thời gian thực
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Báo cáo tài chính, xếp hạng Top 10 sản phẩm bán chạy nhất, phân tích hàng bán chậm và đề xuất chính sách xả kho.
+            Báo cáo tài chính, xếp hạng 10 sản phẩm bán chạy nhất, phân tích hàng bán chậm và đề xuất chính sách xả kho.
           </p>
         </div>
 
-        {/* Accounting Rule Pill / Modal Trigger */}
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowAccountingRuleHelp(!showAccountingRuleHelp)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 text-xs font-semibold shadow-xs transition"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 text-xs font-semibold transition"
           >
             <HelpCircle size={14} className="text-blue-600" />
             <span>Quy chuẩn hạch toán</span>
@@ -731,49 +743,48 @@ export const PortalDashboardView: React.FC = () => {
         </div>
       </div>
 
-      {/* Accounting Rule Detail Drawer / Card (Collapsible) */}
+      {/* Bảng giải thích quy chuẩn hạch toán */}
       {showAccountingRuleHelp && (
-        <div className="p-4 bg-gradient-to-r from-blue-50/90 to-indigo-50/90 border border-blue-200/80 rounded-2xl text-xs text-slate-700 animate-in fade-in duration-200 shadow-xs relative">
+        <div className="p-4 bg-blue-50/70 border border-blue-200 rounded-xl text-xs text-slate-700 relative">
           <button 
             onClick={() => setShowAccountingRuleHelp(false)}
-            className="absolute top-3 right-3 text-slate-400 hover:text-slate-700 text-xs font-bold"
+            className="absolute top-3 right-3 text-slate-400 hover:text-slate-700 text-xs font-semibold"
           >
-            ✕ Đóng
+            Đóng
           </button>
           <div className="flex items-start gap-3">
-            <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+            <div className="w-8 h-8 rounded-lg bg-primary text-white flex items-center justify-center flex-shrink-0">
               <BarChart3 size={16} />
             </div>
             <div className="space-y-1">
-              <strong className="text-slate-900 font-bold text-xs block">
+              <strong className="text-slate-900 font-semibold text-xs block">
                 Nguyên tắc hạch toán doanh thu bán lẻ:
               </strong>
               <p className="text-slate-600 leading-relaxed text-[11px]">
-                • <strong>Doanh thu bán hàng (Gross):</strong> Chỉ ghi nhận khi đơn đạt mốc <em>Hoàn tất</em> (giao thành công & đã thu tiền). Các đơn đang chờ hoặc đang giao không tính vào doanh thu thực.<br />
-                • <strong>Giảm trừ doanh thu:</strong> Khi phát sinh trả hàng hoàn tiền (biên bản hoàn tiền) trong hạn 7 ngày, hệ thống hạch toán giảm trừ tương ứng.<br />
-                • <strong>Doanh thu thuần (Net):</strong> = <em>Doanh thu hoàn tất - Giảm trừ đổi trả</em> (Phương án được 66.7% chuyên gia đồng thuận trong khảo sát đề tài).
+                • <strong>Tổng doanh thu bán hàng:</strong> Chỉ ghi nhận khi đơn đạt mốc <em>Hoàn tất</em> (giao thành công và đã thu tiền). Các đơn đang chờ hoặc đang giao không tính vào doanh thu thực.<br />
+                • <strong>Giảm trừ doanh thu:</strong> Khi phát sinh trả hàng hoàn tiền trong hạn 7 ngày, hệ thống hạch toán giảm trừ tương ứng.<br />
+                • <strong>Doanh thu thuần:</strong> = <em>Doanh thu hoàn tất - Giảm trừ đổi trả</em>.
               </p>
             </div>
           </div>
         </div>
       )}
 
-      {/* 4 Financial Metrics Cards */}
+      {/* 4 Thẻ chỉ số tài chính */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         
         {/* Doanh thu thuần */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow relative overflow-hidden group">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-50 rounded-full blur-2xl -mr-6 -mt-6 group-hover:bg-emerald-100 transition-all pointer-events-none" />
-          <div className="flex items-center justify-between text-xs text-slate-500 mb-2 relative">
-            <span className="font-semibold">Doanh thu thuần (Net)</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+        <div className="bg-white border border-slate-200/80 rounded-xl p-5">
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
+            <span className="font-semibold">Doanh thu thuần</span>
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <TrendingUp size={16} />
             </div>
           </div>
-          <div className="text-2xl font-black text-slate-900 tracking-tight relative tabular-nums">
+          <div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
             {formatVND(netRevenue)}
           </div>
-          <div className="text-[11px] font-semibold flex items-center gap-1 mt-2 relative">
+          <div className="text-[11px] font-medium flex items-center gap-1 mt-2">
             {revenueAnalytics?.monthOverMonthGrowthPercent != null ? (
               <>
                 <span
@@ -801,82 +812,76 @@ export const PortalDashboardView: React.FC = () => {
         </div>
 
         {/* Tổng doanh thu bán hàng */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow relative overflow-hidden group">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50 rounded-full blur-2xl -mr-6 -mt-6 group-hover:bg-blue-100 transition-all pointer-events-none" />
-          <div className="flex items-center justify-between text-xs text-slate-500 mb-2 relative">
-            <span className="font-semibold">Doanh thu Hoàn tất (Gross)</span>
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+        <div className="bg-white border border-slate-200/80 rounded-xl p-5">
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
+            <span className="font-semibold">Tổng doanh thu hoàn tất</span>
+            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
               <CheckCircle2 size={16} />
             </div>
           </div>
-          <div className="text-2xl font-black text-blue-700 tracking-tight relative tabular-nums">
+          <div className="text-2xl font-bold text-blue-700 tracking-tight tabular-nums">
             {formatVND(grossRevenue)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-2 relative flex items-center gap-1">
+          <div className="text-[11px] text-slate-500 mt-2 flex items-center gap-1">
             <span className="font-bold text-slate-700">{completedCount}</span> đơn hàng giao thành công
           </div>
         </div>
 
         {/* Giảm trừ do Đổi trả */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow relative overflow-hidden group">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-rose-50 rounded-full blur-2xl -mr-6 -mt-6 group-hover:bg-rose-100 transition-all pointer-events-none" />
-          <div className="flex items-center justify-between text-xs text-slate-500 mb-2 relative">
-            <span className="font-semibold">Giảm trừ đổi trả </span>
-            <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
+        <div className="bg-white border border-slate-200/80 rounded-xl p-5">
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
+            <span className="font-semibold">Giảm trừ đổi trả</span>
+            <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
               <RotateCcw size={16} />
             </div>
           </div>
-          <div className="text-2xl font-black text-rose-600 tracking-tight relative tabular-nums">
+          <div className="text-2xl font-bold text-rose-600 tracking-tight tabular-nums">
             -{formatVND(returnDeduction)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-2 relative">
+          <div className="text-[11px] text-slate-500 mt-2">
             Hoàn tiền bảo hành máy lỗi 7 ngày
           </div>
         </div>
 
         {/* Cảnh báo tồn an toàn */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow relative overflow-hidden group">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-amber-50 rounded-full blur-2xl -mr-6 -mt-6 group-hover:bg-amber-100 transition-all pointer-events-none" />
-          <div className="flex items-center justify-between text-xs text-slate-500 mb-2 relative">
+        <div className="bg-white border border-slate-200/80 rounded-xl p-5">
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
             <span className="font-semibold">Cảnh báo tồn an toàn</span>
-            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
               <AlertTriangle size={16} />
             </div>
           </div>
-          <div className="text-2xl font-black text-amber-600 tracking-tight relative tabular-nums flex items-baseline gap-1.5">
+          <div className="text-2xl font-bold text-amber-600 tracking-tight tabular-nums flex items-baseline gap-1.5">
             <span>{lowStockItems.length}</span>
-            <span className="text-xs font-semibold text-slate-400">SKU dưới ngưỡng</span>
+            <span className="text-xs font-medium text-slate-500">mã dưới ngưỡng</span>
           </div>
-          <div className="text-[11px] text-rose-600 font-semibold mt-2 relative flex items-center gap-1">
+          <div className="text-[11px] text-rose-600 font-semibold mt-2 flex items-center gap-1">
             <ShieldAlert size={12} />
-            <span>{outOfStockItems.length} SKU đã hết sạch tồn</span>
+            <span>{outOfStockItems.length} mã đã hết hàng</span>
           </div>
         </div>
 
       </div>
 
-      {/* ========================================================================= */}
-      {/* DASHBOARD BIỂU ĐỒ DOANH THU THEO NGÀY / TUẦN / THÁNG & DANH MỤC, THƯƠNG HIỆU */}
-      {/* ========================================================================= */}
-      <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs space-y-5 sm:space-y-6">
+      {/* BIỂU ĐỒ DOANH THU THEO NGÀY / TUẦN / THÁNG & DANH MỤC, THƯƠNG HIỆU */}
+      <div className="bg-white border border-slate-200/80 rounded-xl p-4 sm:p-6 space-y-5 sm:space-y-6">
         
-        {/* Header & Controls - Fully Responsive */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
           <div className="flex items-start sm:items-center gap-3">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-xs flex-shrink-0 mt-0.5 sm:mt-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-primary text-white flex items-center justify-center flex-shrink-0 mt-0.5 sm:mt-0">
               <BarChart3 size={20} />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
-                  Dashboard Biểu Đồ Doanh Thu
+                <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+                  Biểu đồ phân tích doanh thu
                 </h2>
-                <span className="text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/70 whitespace-nowrap">
-                  {revenuePeriod === 'DAY' ? 'Theo Ngày' : revenuePeriod === 'WEEK' ? 'Theo Tuần' : 'Theo Tháng'}
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/70 whitespace-nowrap">
+                  {revenuePeriod === 'DAY' ? 'Theo ngày' : revenuePeriod === 'WEEK' ? 'Theo tuần' : 'Theo tháng'}
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                Dữ liệu CSDL thời gian thực: phân tích xu hướng doanh số theo Ngày, Tuần, Tháng kết hợp cơ cấu Danh mục & Thương hiệu.
+                Phân tích xu hướng doanh số theo ngày, tuần, tháng kết hợp cơ cấu danh mục và thương hiệu.
               </p>
             </div>
           </div>
@@ -938,13 +943,13 @@ export const PortalDashboardView: React.FC = () => {
               {revenueAnalytics?.totalOrders || 0} đơn
             </span>
             <span className="text-[10px] sm:text-[11px] text-blue-600 font-medium mt-1 block">
-              Đơn hàng giao thành công (COMPLETED)
+              Đơn hàng đã hoàn thành
             </span>
           </div>
 
-          <div className="p-3.5 sm:p-4 rounded-xl bg-indigo-50/50 border border-indigo-100">
-            <span className="text-[10px] sm:text-[11px] font-bold text-indigo-800 uppercase tracking-wider block">
-              Giá trị trung bình / đơn (AOV)
+          <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <span className="text-[11px] font-semibold text-slate-700 block">
+              Giá trị trung bình mỗi đơn
             </span>
             <span className="text-lg sm:text-xl font-black text-indigo-700 mt-0.5 block tabular-nums">
               {formatVND(revenueAnalytics?.averageOrderValue || 0)}
@@ -968,12 +973,12 @@ export const PortalDashboardView: React.FC = () => {
                 </h3>
                 <p className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5">
                   {hoveredPoint ? (
-                    <span className="text-blue-600 font-extrabold flex items-center gap-1.5 animate-in fade-in">
-                      <span className="w-2 h-2 rounded-full bg-blue-600 inline-block animate-pulse" />
+                    <span className="text-blue-600 font-semibold flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" />
                       {hoveredPoint.label}: {formatVND(hoveredPoint.revenue)} ({hoveredPoint.orderCount} đơn giao thành công)
                     </span>
                   ) : (
-                    <span>Cột biểu thị doanh số thực tế từ các đơn hoàn tất (COMPLETED)</span>
+                    <span>Cột biểu thị doanh số thực tế từ các đơn đã hoàn thành</span>
                   )}
                 </p>
               </div>
@@ -1022,14 +1027,11 @@ export const PortalDashboardView: React.FC = () => {
                               : '0'}
                         </span>
 
-                        {/* Bar Pillar */}
+                        {/* Cột biểu đồ đơn sắc chuẩn */}
                         <div 
                           style={{ height: `${barHeightPct}%` }}
-                          className="w-full max-w-[28px] sm:max-w-[38px] md:max-w-[44px] bg-gradient-to-t from-blue-600 via-indigo-600 to-indigo-500 group-hover:from-blue-500 group-hover:to-indigo-400 rounded-t-md transition-all duration-300 shadow-xs relative"
-                        >
-                          {/* Shimmer top cap */}
-                          <div className="w-full h-1 bg-white/40 rounded-t-md" />
-                        </div>
+                          className="w-full max-w-[28px] sm:max-w-[38px] md:max-w-[44px] bg-primary group-hover:bg-primary-deep rounded-t-md transition-colors duration-200 relative"
+                        />
 
                         {/* Date label & order count below */}
                         <div className="mt-2 text-center w-full">
@@ -1561,26 +1563,26 @@ export const PortalDashboardView: React.FC = () => {
                             isGold ? 'bg-amber-50/20' : ''
                           }`}
                         >
-                          {/* Rank Badge */}
+                          {/* Thứ hạng */}
                           <td className="py-3 px-4 text-center">
                             {isGold && (
-                              <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-gradient-to-br from-amber-400 to-amber-500 text-white font-black text-xs shadow-xs">
-                                🥇
+                              <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-amber-500 text-white font-bold text-xs font-mono">
+                                1
                               </span>
                             )}
                             {isSilver && (
-                              <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-gradient-to-br from-slate-300 to-slate-400 text-white font-black text-xs shadow-xs">
-                                🥈
+                              <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-[#64748b] text-white font-bold text-xs font-mono">
+                                2
                               </span>
                             )}
                             {isBronze && (
-                              <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-gradient-to-br from-amber-600 to-amber-700 text-white font-black text-xs shadow-xs">
-                                🥉
+                              <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-amber-700 text-white font-bold text-xs font-mono">
+                                3
                               </span>
                             )}
                             {rank > 3 && (
-                              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-100 text-slate-600 font-bold text-xs font-mono">
-                                #{rank}
+                              <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-[#e2e8f0] text-[#334155] font-semibold text-xs font-mono">
+                                {rank}
                               </span>
                             )}
                           </td>
@@ -1683,8 +1685,8 @@ export const PortalDashboardView: React.FC = () => {
         {reportTab === 'SLOW_MOVING' && (
           <div className="space-y-5 animate-in fade-in duration-200">
             
-            {/* Banner tổng kết hàng ứ đọng vốn */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 bg-gradient-to-r from-rose-50/90 to-amber-50/90 rounded-2xl border border-rose-200/80">
+            {/* Tổng kết hàng ứ đọng vốn */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 bg-rose-50/70 rounded-xl border border-rose-200">
               <div className="space-y-1">
                 <span className="text-[11px] font-bold text-rose-800 uppercase tracking-wider block">
                   Tổng vốn tồn đọng trong kho
@@ -1961,11 +1963,11 @@ export const PortalDashboardView: React.FC = () => {
       {/* MODAL ÁP DỤNG CHÍNH SÁCH XẢ HÀNG THÔNG MINH */}
       {/* ========================================================================= */}
       {clearanceModalItem && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-elevated max-w-lg w-full border border-slate-200 overflow-hidden">
             
             {/* Modal Header */}
-            <div className="p-4 bg-gradient-to-r from-rose-50 to-orange-50 border-b border-rose-100 flex items-center justify-between">
+            <div className="p-4 bg-rose-50 border-b border-rose-100 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center">
                   <Tag size={16} />

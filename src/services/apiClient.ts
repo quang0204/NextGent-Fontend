@@ -1,4 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import { getVietnameseErrorMessage, isRawTechnicalError } from '../utils/errorMessage';
 
 // Backend context path chuẩn: http://localhost:8080/nextgen/api/v1
 export const API_BASE_URL =
@@ -157,7 +158,7 @@ apiClient.interceptors.response.use(
           processQueue(null, newAccessToken);
           return apiClient(originalRequest);
         } else {
-          throw new Error('Refresh token did not return a valid accessToken');
+          throw new Error('Phiên đăng nhập không thể gia hạn. Vui lòng đăng nhập lại.');
         }
       } catch (refreshErr: any) {
         processQueue(refreshErr, null);
@@ -171,6 +172,16 @@ apiClient.interceptors.response.use(
       } finally {
         isRefreshing = false;
       }
+    }
+
+    const errResponseData = error?.response?.data as { message?: string } | undefined;
+    if (
+      error &&
+      typeof error.message === 'string' &&
+      isRawTechnicalError(error.message) &&
+      !errResponseData?.message
+    ) {
+      error.message = getVietnameseErrorMessage(error, 'Không thể kết nối đến máy chủ. Vui lòng thử lại.');
     }
 
     return Promise.reject(error);

@@ -2,38 +2,34 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   History, 
   Search, 
-  Filter, 
   ShieldCheck, 
-  Clock, 
   User, 
-  FileText, 
-  ArrowRight,
-  Database,
-  Lock
+  Database
 } from 'lucide-react';
 import { sharedStore } from '../../services/sharedStore';
 import { auditService } from '../../services/auditService';
 import { PortalAuditLog } from '../../types/portal';
 import { PortalPagination } from '../../components/portal/PortalPagination';
+import { getAuditActionLabel, getEntityNameLabel } from '../../utils/vietnameseLabels';
 
 const AUDIT_ACTION_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: 'CONFIRM_ORDER', label: 'CONFIRM_ORDER (Xác nhận đơn hàng)' },
-  { value: 'PREPARE_ORDER', label: 'PREPARE_ORDER (Chuẩn bị hàng)' },
-  { value: 'SHIP_ORDER', label: 'SHIP_ORDER (Bàn giao vận chuyển)' },
-  { value: 'COMPLETE_ORDER', label: 'COMPLETE_ORDER (Hoàn tất đơn hàng)' },
-  { value: 'CANCEL_ORDER', label: 'CANCEL_ORDER (Hủy đơn hàng)' },
-  { value: 'INVENTORY_ADJUSTMENT', label: 'INVENTORY_ADJUSTMENT (Kiểm kê / Điều chỉnh tồn kho)' },
-  { value: 'CREATE_RETURN_REQUEST', label: 'CREATE_RETURN_REQUEST (Tạo yêu cầu đổi trả)' },
-  { value: 'RETURN_INSPECTING', label: 'RETURN_INSPECTING (Thẩm định đổi trả)' },
-  { value: 'RETURN_APPROVED', label: 'RETURN_APPROVED (Duyệt đổi trả)' },
-  { value: 'RETURN_RESTOCK', label: 'RETURN_RESTOCK (Nhập hoàn kho MB04)' },
-  { value: 'PAYMENT_REFUND', label: 'PAYMENT_REFUND (Hoàn tiền thanh toán)' },
-  { value: 'CREATE_PROMOTION', label: 'CREATE_PROMOTION (Tạo chiến dịch khuyến mãi)' },
-  { value: 'UPDATE_PROMOTION_STATUS', label: 'UPDATE_PROMOTION_STATUS (Đổi trạng thái khuyến mãi)' },
-  { value: 'CREATE_VOUCHER', label: 'CREATE_VOUCHER (Tạo mã voucher)' },
-  { value: 'TOGGLE_VOUCHER', label: 'TOGGLE_VOUCHER (Bật / Tắt voucher)' },
-  { value: 'LOCK_USER', label: 'LOCK_USER (Khóa tài khoản)' },
-  { value: 'UNLOCK_USER', label: 'UNLOCK_USER (Mở khóa tài khoản)' },
+  { value: 'CONFIRM_ORDER', label: 'Xác nhận đơn hàng' },
+  { value: 'PREPARE_ORDER', label: 'Chuẩn bị hàng' },
+  { value: 'SHIP_ORDER', label: 'Bàn giao vận chuyển' },
+  { value: 'COMPLETE_ORDER', label: 'Hoàn tất đơn hàng' },
+  { value: 'CANCEL_ORDER', label: 'Hủy đơn hàng' },
+  { value: 'INVENTORY_ADJUSTMENT', label: 'Kiểm kê / Điều chỉnh tồn kho' },
+  { value: 'CREATE_RETURN_REQUEST', label: 'Tạo yêu cầu đổi trả' },
+  { value: 'RETURN_INSPECTING', label: 'Thẩm định đổi trả' },
+  { value: 'RETURN_APPROVED', label: 'Duyệt đổi trả' },
+  { value: 'RETURN_RESTOCK', label: 'Nhập hoàn kho' },
+  { value: 'PAYMENT_REFUND', label: 'Hoàn tiền thanh toán' },
+  { value: 'CREATE_PROMOTION', label: 'Tạo chiến dịch khuyến mãi' },
+  { value: 'UPDATE_PROMOTION_STATUS', label: 'Đổi trạng thái khuyến mãi' },
+  { value: 'CREATE_VOUCHER', label: 'Tạo mã giảm giá' },
+  { value: 'TOGGLE_VOUCHER', label: 'Bật / Tắt mã giảm giá' },
+  { value: 'LOCK_USER', label: 'Khóa tài khoản' },
+  { value: 'UNLOCK_USER', label: 'Mở khóa tài khoản' },
 ];
 
 const formatAuditDateTime = (raw?: string): string => {
@@ -156,13 +152,13 @@ export const PortalAuditLogView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 w-full md:w-auto">
-          <span className="text-xs text-slate-500 font-medium">Hành vi (Action):</span>
+          <span className="text-xs text-slate-500 font-medium">Thao tác:</span>
           <select
             value={actionFilter}
             onChange={e => setActionFilter(e.target.value)}
             className="text-xs border border-slate-200 rounded-md px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none"
           >
-            <option value="ALL">Tất cả hành vi</option>
+            <option value="ALL">Tất cả thao tác</option>
             {AUDIT_ACTION_OPTIONS.map(opt => (
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
@@ -170,15 +166,15 @@ export const PortalAuditLogView: React.FC = () => {
         </div>
       </div>
 
-      {/* Audit Log Table */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-xs">
+      {/* Bảng nhật ký hệ thống */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold uppercase text-[11px] tracking-wider">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold text-xs">
               <tr>
                 <th className="py-3 px-4">Thời gian</th>
                 <th className="py-3 px-4">Tài khoản thực hiện</th>
-                <th className="py-3 px-4">Hành vi (Action)</th>
+                <th className="py-3 px-4">Thao tác</th>
                 <th className="py-3 px-4">Đối tượng</th>
                 <th className="py-3 px-4">Giá trị trước</th>
                 <th className="py-3 px-4">Giá trị mới / Diễn giải</th>
@@ -206,15 +202,15 @@ export const PortalAuditLogView: React.FC = () => {
                     </td>
 
                     <td className="py-3 px-4">
-                      <span className={`inline-block font-mono text-[10px] font-bold px-2 py-0.5 rounded border ${getActionBadgeColor(log.action)}`}>
-                        {formatActionLabel(log.action)}
+                      <span className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded border ${getActionBadgeColor(log.action)}`}>
+                        {getAuditActionLabel(log.action)}
                       </span>
                     </td>
 
                     <td className="py-3 px-4">
-                      <div className="flex items-center gap-1 text-slate-700 font-mono text-[11px]">
+                      <div className="flex items-center gap-1 text-slate-700 text-xs">
                         <Database size={12} className="text-slate-400" />
-                        <span>{log.entityName} #{log.entityId}</span>
+                        <span>{getEntityNameLabel(log.entityName)} #{log.entityId}</span>
                       </div>
                     </td>
 

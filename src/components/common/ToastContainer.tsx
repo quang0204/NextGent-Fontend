@@ -50,6 +50,7 @@ export const ToastContainer: React.FC = () => {
           </div>
           <button
             onClick={() => removeToast(toast.id)}
+            aria-label="Đóng thông báo"
             className="text-slate-400 hover:text-slate-700 p-0.5 rounded transition"
           >
             <X size={14} />

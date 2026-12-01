@@ -31,10 +31,11 @@ export const PortalPromotionsView: React.FC = () => {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [expandedPromoId, setExpandedPromoId] = useState<number | null>(1);
 
+  // Cập nhật mốc thời gian hết hạn mỗi 30 giây thay vì 1 giây để tránh render lại toàn bộ bảng & hộp thoại
   useEffect(() => {
     const timer = window.setInterval(() => {
       setNowMs(Date.now());
-    }, 1_000);
+    }, 30_000);
     return () => window.clearInterval(timer);
   }, []);
 

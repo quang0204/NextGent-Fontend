@@ -1223,24 +1223,24 @@ export const OrderTrackingPage: React.FC = () => {
               </div>
             )}
 
-            {/* Banner Thông Báo Đã Thanh Toán Thành Công */}
+            {/* Thông báo đã thanh toán thành công */}
             {(order.paymentStatus === 'PAID' || (order.status === 'COMPLETED' && order.paymentStatus !== 'REFUNDED')) && (
-              <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border-2 border-emerald-400 rounded-2xl p-5 text-emerald-950 shadow-xs animate-in zoom-in-95 duration-200">
+              <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-5 text-emerald-950">
                 <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md flex-shrink-0">
-                    <CheckCircle2 size={28} />
+                  <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0">
+                    <CheckCircle2 size={24} />
                   </div>
                   <div className="space-y-1 text-center sm:text-left flex-1">
                     <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                      <h4 className="font-black text-slate-900 text-sm uppercase tracking-tight">
+                      <h4 className="font-bold text-slate-900 text-sm">
                         Thanh toán thành công
                       </h4>
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                        ĐÃ THANH TOÁN
+                      <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                        Đã thanh toán
                       </span>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      NextGen đã xác nhận nhận đủ số tiền <strong className="font-mono text-emerald-700 font-extrabold">{formatVND(order.totalAmount)}</strong> qua hình thức {order.paymentMethod === 'COD' ? 'Tiền mặt khi nhận hàng (COD)' : 'Chuyển khoản VietQR'}. Đơn hàng hiện đang được chuyển sang bộ phận kho để chuẩn bị đóng gói và vận chuyển!
+                      NextGen đã xác nhận nhận đủ số tiền <strong className="font-mono text-emerald-700 font-bold">{formatVND(order.totalAmount)}</strong> qua hình thức {order.paymentMethod === 'COD' ? 'Thanh toán khi nhận hàng' : 'Chuyển khoản ngân hàng qua mã QR'}. Đơn hàng đang được chuyển sang bộ phận kho để chuẩn bị đóng gói và vận chuyển.
                     </p>
                   </div>
                 </div>
@@ -1259,15 +1259,15 @@ export const OrderTrackingPage: React.FC = () => {
                 : `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=BANK|${encodeURIComponent(bankName)}|${bankAccountNo}|${encodeURIComponent(transferContent)}|${amountToPay}`;
 
               return (
-                <div className="bg-gradient-to-br from-blue-50/60 to-indigo-50/40 border-2 border-blue-200 rounded-2xl p-5 text-xs space-y-4 shadow-xs animate-in fade-in duration-200">
-                  <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-blue-100">
+                <div className="bg-surface-soft border border-primary/25 rounded-xl p-5 text-xs space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-hairline-soft">
                     <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold">
+                      <div className="w-8 h-8 rounded-lg bg-primary text-white flex items-center justify-center font-bold">
                         <QrCode size={18} />
                       </div>
                       <div>
-                        <h4 className="font-extrabold text-slate-900 text-sm uppercase">
-                          Thanh toán chuyển khoản ngân hàng (VietQR)
+                        <h4 className="font-bold text-slate-900 text-sm">
+                          Thanh toán chuyển khoản ngân hàng qua mã QR
                         </h4>
                         <span className="text-[11px] text-slate-500">
                           Quét mã QR hoặc chuyển khoản chính xác theo thông tin bên dưới
@@ -1275,25 +1275,27 @@ export const OrderTrackingPage: React.FC = () => {
                       </div>
                     </div>
                     {timeLeft.isExpired ? (
-                      <span className="font-mono text-xs font-bold text-rose-700 bg-rose-100 px-3 py-1 rounded-full border border-rose-300 flex items-center gap-1.5 animate-pulse">
+                      <span className="font-mono text-xs font-semibold text-rose-700 bg-rose-100 px-3 py-1 rounded-md border border-rose-300 flex items-center gap-1.5">
                         <AlertCircle size={13} /> Mã QR đã hết hạn
                       </span>
                     ) : (
-                      <span className="font-mono text-xs font-bold text-amber-900 bg-amber-100 px-3 py-1 rounded-full border border-amber-300 flex items-center gap-1.5 shadow-xs">
-                        <Clock size={13} className="text-amber-700 animate-spin" style={{ animationDuration: '4s' }} /> 
-                        Thời gian còn lại: <strong className="font-mono text-rose-600 font-black text-sm">{String(timeLeft.minutes).padStart(2, '0')}:{String(timeLeft.seconds).padStart(2, '0')}</strong>
+                      <span className="font-mono text-xs font-semibold text-amber-900 bg-amber-100 px-3 py-1 rounded-md border border-amber-300 flex items-center gap-1.5">
+                        <Clock size={13} className="text-amber-700" /> 
+                        Thời gian còn lại: <strong className="font-mono text-rose-600 font-bold text-sm">{String(timeLeft.minutes).padStart(2, '0')}:{String(timeLeft.seconds).padStart(2, '0')}</strong>
                       </span>
                     )}
                   </div>
                   
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
                     {/* Cột Trái: Ảnh Mã QR */}
-                    <div className="sm:col-span-5 bg-white p-4 rounded-xl border border-blue-100 text-center shadow-xs flex flex-col items-center">
+                    <div className="sm:col-span-5 bg-white p-4 rounded-xl border border-hairline-soft text-center flex flex-col items-center">
                       <div className="p-2 bg-slate-50 rounded-xl border border-slate-200 inline-block relative overflow-hidden">
                         <img 
                           src={qrCodeUrl}
-                          alt="VietQR Chuyển khoản" 
-                          className={`w-40 h-40 object-contain mx-auto transition-all ${timeLeft.isExpired ? 'blur-xs opacity-25' : ''}`}
+                          alt="Mã QR chuyển khoản" 
+                          loading="lazy"
+                          decoding="async"
+                          className={`w-40 h-40 object-contain mx-auto transition-opacity ${timeLeft.isExpired ? 'opacity-25' : ''}`}
                         />
                         {timeLeft.isExpired && (
                           <div className="absolute inset-0 flex flex-col items-center justify-center p-2 text-center bg-white/85 rounded-xl">
@@ -1424,16 +1426,16 @@ export const OrderTrackingPage: React.FC = () => {
                               try {
                                 await paymentService.simulateSuccess(paymentIntent.paymentId);
                                 await fetchOrder(order.orderCode);
-                                showToast("Giả lập thanh toán thành công! Backend đã kích hoạt Saga & Outbox.", 'success');
+                                showToast('Xác nhận thanh toán thành công! Đơn hàng đang được chuyển sang bước xử lý.', 'success');
                               } catch (err: any) {
-                                showToast(err.message || "Lỗi giả lập thanh toán", 'error');
+                                showToast(err.message || 'Lỗi xác nhận thanh toán', 'error');
                               } finally {
                                 setIsNotifyingPayment(false);
                               }
                             }}
-                            className="flex-1 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition"
+                            className="flex-1 py-1.5 bg-primary hover:bg-primary-deep text-white rounded-lg text-[11px] font-semibold transition"
                           >
-                            ⚡ Demo: Quét QR & TT Thành công
+                            Xác nhận đã chuyển khoản thành công
                           </button>
                           <button
                             type="button"
@@ -1441,18 +1443,18 @@ export const OrderTrackingPage: React.FC = () => {
                             onClick={async () => {
                               setIsNotifyingPayment(true);
                               try {
-                                await paymentService.simulateFailure(paymentIntent.paymentId, "Khách hàng từ chối thanh toán QR");
+                                await paymentService.simulateFailure(paymentIntent.paymentId, 'Khách hàng hủy thanh toán chuyển khoản');
                                 await fetchOrder(order.orderCode);
-                                showToast("Đã giả lập hủy/thất bại thanh toán.", 'info');
+                                showToast('Đã ghi nhận hủy giao dịch thanh toán.', 'info');
                               } catch (err: any) {
-                                showToast(err.message || "Lỗi giả lập hủy thanh toán", 'error');
+                                showToast(err.message || 'Lỗi hủy giao dịch thanh toán', 'error');
                               } finally {
                                 setIsNotifyingPayment(false);
                               }
                             }}
-                            className="py-1.5 px-3 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-[11px] font-bold transition"
+                            className="py-1.5 px-3 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-[11px] font-semibold transition"
                           >
-                            Demo: TT Thất bại
+                            Báo thanh toán thất bại
                           </button>
                         </div>
                       )}
@@ -1579,7 +1581,7 @@ export const OrderTrackingPage: React.FC = () => {
                             )}
                           </div>
                           <div className="text-[11px] text-steel">
-                            {item.colorSnapshot}{item.romSnapshot ? ` - ${item.romSnapshot}` : ''} | SKU: <span className="font-mono">{item.skuSnapshot}</span>
+                            {item.colorSnapshot}{item.romSnapshot ? ` - ${item.romSnapshot}` : ''} | Mã sản phẩm: <span className="font-mono">{item.skuSnapshot}</span>
                           </div>
                           <div className="text-[11px] text-steel">Số lượng: x{item.quantity}</div>
                         </div>
@@ -1630,7 +1632,7 @@ export const OrderTrackingPage: React.FC = () => {
               <div className="pt-3 border-t border-hairline-soft text-right text-xs space-y-1 text-charcoal">
                 <div>Tạm tính: <strong className="text-ink-deep">{formatVND(order.subtotal)}</strong></div>
                 {order.voucherDiscount > 0 && (
-                  <div className="text-success">Giảm giá voucher: -{formatVND(order.voucherDiscount)}</div>
+                  <div className="text-success">Giảm giá từ mã ưu đãi: -{formatVND(order.voucherDiscount)}</div>
                 )}
                 <div>Phí vận chuyển: <strong className="text-ink-deep">{order.shippingFee === 0? 'Miễn phí': formatVND(order.shippingFee)}</strong></div>
                 <div className="text-base font-bold text-ink-deep pt-1.5">
@@ -1641,7 +1643,7 @@ export const OrderTrackingPage: React.FC = () => {
 
             {/* Lịch sử trạng thái */}
             <div className="pt-4 border-t border-hairline-soft">
-              <span className="font-bold text-ink-deep uppercase tracking-wider block text-[11px] mb-2.5">Nhật ký xử lý đơn hàng (Audit Trail):</span>
+              <span className="font-semibold text-ink-deep block text-xs mb-2.5">Lịch sử xử lý đơn hàng:</span>
               <div className="space-y-2 text-xs">
                 {order.statusHistory.map((h, i) => (
                   <div key={i} className="flex items-start gap-2.5 text-charcoal">

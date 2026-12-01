@@ -40,18 +40,18 @@
     scrollbar-gutter: stable;
     overflow-x: hidden;
     max-width: 100vw;
-    font-family: "Optimistic VF", Montserrat, Helvetica, Arial, "Noto Sans", sans-serif;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
 
   body {
     @apply bg-canvas text-ink antialiased;
     overflow-x: hidden;
     max-width: 100vw;
-    font-family: "Optimistic VF", Montserrat, Helvetica, Arial, "Noto Sans", sans-serif;
-    font-size: 16px;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
     font-weight: 400;
     line-height: 1.5;
-    letter-spacing: -0.16px;
+    letter-spacing: -0.01em;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -66,55 +66,51 @@
     font-family: inherit;
   }
 
-  /* DESIGN-meta.md Heading Styles with ss01, ss02 */
   h1, h2, h3, h4, h5, h6 {
-    font-feature-settings: "ss01", "ss02";
     color: rgb(var(--color-ink-deep-rgb));
+    letter-spacing: -0.02em;
   }
 
   h1 {
-    font-size: 36px;
-    font-weight: 500;
-    line-height: 1.28;
-  }
-
-  h2 {
-    font-size: 28px;
-    font-weight: 300;
-    line-height: 1.21;
-  }
-
-  h3 {
-    font-size: 24px;
-    font-weight: 500;
+    font-size: 32px;
+    font-weight: 700;
     line-height: 1.25;
   }
 
+  h2 {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  h3 {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
   h4 {
-    font-size: 18px;
-    font-weight: 700;
-    line-height: 1.44;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.45;
   }
 
   h5 {
-    font-size: 16px;
-    font-weight: 700;
-    line-height: 1.50;
-    letter-spacing: -0.16px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.45;
   }
 
   h6 {
     font-size: 14px;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.43;
-    letter-spacing: -0.14px;
   }
 
   p {
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 400;
-    line-height: 1.50;
-    letter-spacing: -0.16px;
+    line-height: 1.55;
   }
 
   label {
@@ -493,9 +489,7 @@
   background-color: rgba(5, 8, 15, 0.82) !important;
 }
 
-/* Continuous Running Marquee Banner (Ticker chạy ngang liên tục) */
-
-/* Continuous Running Marquee Banner (Ticker chạy ngang liên tục) */
+/* Thanh chạy chữ thông báo ưu đãi liên tục trên đầu trang */
 @keyframes marquee-scroll {
   0% {
     transform: translate3d(0, 0, 0);
@@ -509,12 +503,14 @@
   display: flex;
   width: max-content;
   will-change: transform;
-  animation: marquee-scroll 26s linear infinite;
+  animation: marquee-scroll 28s linear infinite;
 }
 
 .animate-marquee-smooth:hover {
   animation-play-state: paused;
 }
+
+/* Accent harmonization for Auth forms (u403, u244, u406) -> Cobalt Primary */
 
 /* Lucian UX/UI Prompt #403 · MIT License (c) 2026 Seokwoooo - Login micro-interactions */
 .u403 {
@@ -524,8 +520,8 @@
   --u403-ink-2: #57535F;
   --u403-ink-3: #666170;
   --u403-line-2: rgba(22, 21, 27, 0.17);
-  --u403-accent: #6A57F2;
-  --u403-accent-soft: rgba(106, 87, 242, 0.12);
+  --u403-accent: #0064e0;
+  --u403-accent-soft: rgba(0, 100, 224, 0.12);
   --u403-mint: #119C72;
   --u403-danger: #D93A55;
   --u403-btn-bg: #16151B;
@@ -546,8 +542,8 @@
   --u403-ink-2: rgba(226, 232, 240, 0.78);
   --u403-ink-3: rgba(226, 232, 240, 0.56);
   --u403-line-2: rgba(255, 255, 255, 0.14);
-  --u403-accent: #B7A4FF;
-  --u403-accent-soft: rgba(183, 164, 255, 0.14);
+  --u403-accent: #60a5fa;
+  --u403-accent-soft: rgba(96, 165, 250, 0.16);
   --u403-mint: #56C29B;
   --u403-danger: #E57388;
   --u403-btn-bg: #E2E8F0;
@@ -927,7 +923,7 @@
   --u244-ink-2: #57535F;
   --u244-ink-3: #666170;
   --u244-line: rgba(22, 21, 27, 0.13);
-  --u244-accent: #6A57F2;
+  --u244-accent: #0064e0;
   --u244-danger: #D93A55;
   --u244-danger-ink: #B4344B;
   --u244-mint: #119C72;
@@ -947,7 +943,7 @@
   --u244-ink-2: rgba(226, 232, 240, 0.78);
   --u244-ink-3: rgba(226, 232, 240, 0.56);
   --u244-line: rgba(255, 255, 255, 0.12);
-  --u244-accent: #B7A4FF;
+  --u244-accent: #60a5fa;
   --u244-danger: #E57388;
   --u244-danger-ink: #F2A7B5;
   --u244-mint: #56C29B;
@@ -1297,8 +1293,8 @@
   --u406-ink: #16151B;
   --u406-ink-3: #666170;
   --u406-line-2: rgba(22, 21, 27, 0.17);
-  --u406-accent: #6A57F2;
-  --u406-accent-soft: rgba(106, 87, 242, 0.12);
+  --u406-accent: #0064e0;
+  --u406-accent-soft: rgba(0, 100, 224, 0.12);
   --u406-mint: #119C72;
   --u406-danger: #D93A55;
   --u406-ok-ink: #FFFFFF;
@@ -1318,8 +1314,8 @@
   --u406-ink: #E2E8F0;
   --u406-ink-3: rgba(226, 232, 240, 0.56);
   --u406-line-2: rgba(255, 255, 255, 0.14);
-  --u406-accent: #B7A4FF;
-  --u406-accent-soft: rgba(183, 164, 255, 0.14);
+  --u406-accent: #60a5fa;
+  --u406-accent-soft: rgba(96, 165, 250, 0.16);
   --u406-mint: #56C29B;
   --u406-danger: #E57388;
   --u406-ok-ink: #0B0C12;

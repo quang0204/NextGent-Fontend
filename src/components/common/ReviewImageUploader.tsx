@@ -28,7 +28,7 @@ export const ReviewImageUploader: React.FC<ReviewImageUploaderProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
-  // Giải phóng link xem trước khi ảnh bị gỡ khỏi danh sách (xóa ảnh / reset form).
+  // Giải phóng link xem trước khi ảnh bị gỡ khỏi danh sách hoặc khi component unmount.
   const previewUrlsRef = useRef<string[]>([]);
   useEffect(() => {
     const current = images.map(img => img.previewUrl);
@@ -37,6 +37,13 @@ export const ReviewImageUploader: React.FC<ReviewImageUploaderProps> = ({
       .forEach(url => URL.revokeObjectURL(url));
     previewUrlsRef.current = current;
   }, [images]);
+
+  useEffect(() => {
+    return () => {
+      previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      previewUrlsRef.current = [];
+    };
+  }, []);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setErrorMsg(null);
@@ -119,6 +126,7 @@ export const ReviewImageUploader: React.FC<ReviewImageUploaderProps> = ({
             <img
               src={img.previewUrl}
               alt={`Ảnh đánh giá ${idx + 1}`}
+              decoding="async"
               className="w-full h-full object-cover"
             />
             {!disabled && (

@@ -44,7 +44,7 @@ export const authService = {
       throw {
         success: false,
         statusCode: error.response?.status || 500,
-        message: error.message || 'Không thể kết nối tới máy chủ Backend (http://localhost:8080/nextgen/api/v1)',
+        message: error.message || 'Không thể kết nối tới máy chủ. Vui lòng thử lại sau.',
       };
     }
   },

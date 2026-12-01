@@ -572,7 +572,7 @@ export const PortalUsersView: React.FC = () => {
                   <tr key={u.userId} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3 px-3">
                       <div className="font-bold text-slate-900 leading-snug whitespace-nowrap">{u.fullName}</div>
-                      <div className="text-[11px] text-slate-400 font-mono mt-0.5">UID: #{u.userId}</div>
+                      <div className="text-[11px] text-slate-400 font-mono mt-0.5">Mã TK: #{u.userId}</div>
                     </td>
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-1.5 text-slate-700 font-mono text-xs whitespace-nowrap">
@@ -595,18 +595,18 @@ export const PortalUsersView: React.FC = () => {
                             'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                           }`}
                         >
-                          <option value="CUSTOMER">CUSTOMER</option>
-                          <option value="STAFF">STAFF</option>
-                          <option value="ADMIN">ADMIN</option>
+                          <option value="CUSTOMER">Khách hàng</option>
+                          <option value="STAFF">Nhân viên</option>
+                          <option value="ADMIN">Quản trị viên</option>
                         </select>
                         <ChevronDown size={11} className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" />
                       </div>
                     </td>
                     <td className="py-3 px-3 text-center">
                       {u.status === 'ACTIVE' ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                          Hoạt động
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                          Đang hoạt động
                         </span>
                       ) : (
                         <div className="inline-flex flex-col items-center">

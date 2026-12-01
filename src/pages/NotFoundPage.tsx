@@ -15,7 +15,7 @@ export const NotFoundPage: React.FC = () => {
           Không tìm thấy trang yêu cầu
         </h1>
         <p className="text-xs sm:text-sm text-steel max-w-md mx-auto">
-          Địa chỉ liên kết bạn vừa truy cập không tồn tại hoặc đã được thay đổi trên hệ thống NextGen Smart Tech.
+          Địa chỉ liên kết bạn vừa truy cập không tồn tại hoặc đã được thay đổi trên hệ thống NextGen.
         </p>
       </div>
 
@@ -38,7 +38,7 @@ export const NotFoundPage: React.FC = () => {
       </div>
 
       <div className="pt-8 border-t border-hairline-soft text-xs text-steel">
-        Cần trợ giúp? Hotline chăm sóc khách hàng: <strong className="text-ink-deep font-bold">1800.6018</strong> (Miễn phí)
+        Cần trợ giúp? Tổng đài chăm sóc khách hàng: <strong className="text-ink-deep font-bold">1800.6018</strong> (Miễn phí)
       </div>
     </div>
   );

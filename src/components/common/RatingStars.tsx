@@ -7,6 +7,7 @@ interface RatingStarsProps {
   size?: number;
   hideCount?: boolean;
   showScore?: boolean;
+  compact?: boolean;
 }
 
 export const RatingStars: React.FC<RatingStarsProps> = ({
@@ -15,6 +16,7 @@ export const RatingStars: React.FC<RatingStarsProps> = ({
   size = 14,
   hideCount = false,
   showScore = true,
+  compact = false,
 }) => {
   const safeRating = typeof rating === 'number' && !isNaN(rating) ? rating : 0;
   // Có đánh giá nếu reviewCount > 0, hoặc nếu reviewCount không được truyền và safeRating > 0
@@ -60,12 +62,16 @@ export const RatingStars: React.FC<RatingStarsProps> = ({
               {safeRating.toFixed(1)}
             </span>
           )}
-          {!hideCount && reviewCount !== undefined && reviewCount > 0 && (
+          {(compact || !hideCount) && reviewCount !== undefined && (
             <span className="text-steel font-medium text-[10px] leading-none">
               ({reviewCount})
             </span>
           )}
         </>
+      ) : compact ? (
+        <span className="text-steel font-medium text-[10px] leading-none ml-0.5">
+          ({reviewCount ?? 0})
+        </span>
       ) : (
         <span className="text-steel font-normal text-[10px] leading-none ml-0.5">
           Chưa có đánh giá
