@@ -15,7 +15,6 @@ import {
   MapPin, 
   User, 
   Phone, 
-  Edit, 
   X,
   ExternalLink,
   Boxes,
@@ -34,9 +33,9 @@ export const PortalShipmentsView: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'ALL' | ShipmentStatus>('ALL');
   const [carrierFilter, setCarrierFilter] = useState<string>('ALL');
 
-  // Modal Update Status
-  const [editingShipment, setEditingShipment] = useState<PortalShipment | null>(null);
-  const [newStatus, setNewStatus] = useState<ShipmentStatus>('IN_TRANSIT');
+  // Modal nhập lý do giao thất bại & trạng thái đang xử lý nút thao tác nhanh
+  const [failingShipment, setFailingShipment] = useState<PortalShipment | null>(null);
+  const [updatingShipmentId, setUpdatingShipmentId] = useState<number | null>(null);
   const [failReason, setFailReason] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -108,78 +107,67 @@ export const PortalShipmentsView: React.FC = () => {
   const isTerminalShipment = (status: ShipmentStatus) =>
     status === 'DELIVERED' || status === 'DELIVERY_FAILED' || status === 'FAILED' || status === 'PICKUP_FAILED' || status === 'CANCELLED';
 
-  // Helper chuyển đổi trạng thái tuần tự theo đúng State Machine backend để tránh lỗi nhảy cóc (ví dụ: READY_TO_PICK -> DELIVERED)
-  const advanceShipmentToTarget = async (
+  type NextShipmentTarget = 'PICKED_UP' | 'IN_TRANSIT' | 'DELIVERED' | 'DELIVERY_FAILED';
+
+  const SHIPMENT_TARGET_LABELS: Record<NextShipmentTarget, string> = {
+    PICKED_UP: 'Đã lấy hàng',
+    IN_TRANSIT: 'Đang giao hàng',
+    DELIVERED: 'Giao thành công',
+    DELIVERY_FAILED: 'Giao thất bại',
+  };
+
+  /** Trả về danh sách trạng thái kế tiếp hợp lệ (+1 bước, không nhảy cóc, không lùi) */
+  const getNextAllowedShipmentStatuses = (status: ShipmentStatus): NextShipmentTarget[] => {
+    if (status === 'PREPARING' || status === 'WAITING_PICKUP' || status === 'PENDING') {
+      return ['PICKED_UP'];
+    }
+    if (status === 'PICKED_UP') {
+      return ['IN_TRANSIT'];
+    }
+    if (status === 'IN_TRANSIT') {
+      return ['DELIVERED', 'DELIVERY_FAILED'];
+    }
+    return [];
+  };
+
+  // Chuyển trạng thái nghiêm ngặt đúng 1 bước theo State Machine backend (không nhảy cóc, không lùi)
+  const transitionShipmentOneStep = async (
     shipment: PortalShipment,
-    target: 'PICKED_UP' | 'IN_TRANSIT' | 'DELIVERED' | 'DELIVERY_FAILED',
+    target: NextShipmentTarget,
     failReasonText?: string
   ) => {
-    const current = shipment.status;
-    const isPreparing = current === 'PREPARING' || current === 'WAITING_PICKUP' || current === 'PENDING';
-    const isPicked = current === 'PICKED_UP';
-    const isInTransit = current === 'IN_TRANSIT';
+    const allowedNext = getNextAllowedShipmentStatuses(shipment.status);
+    if (!allowedNext.includes(target)) {
+      throw new Error(
+        `Không thể chuyển vận đơn ${shipment.trackingCode} trực tiếp sang "${SHIPMENT_TARGET_LABELS[target]}". Mỗi lần chỉ được tiến lên 1 trạng thái kế tiếp.`
+      );
+    }
 
     if (target === 'PICKED_UP') {
-      if (isPreparing) {
-        await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
-          status: 'PICKED',
-          note: 'Cập nhật tiến trình: Đã lấy hàng'
-        });
-      }
+      await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
+        status: 'PICKED',
+        note: 'Cập nhật tiến trình: Đã lấy hàng'
+      });
       return;
     }
 
     if (target === 'IN_TRANSIT') {
-      if (isPreparing) {
-        await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
-          status: 'PICKED',
-          note: 'Cập nhật tiến trình: Đã lấy hàng'
-        });
-      }
-      if (isPreparing || isPicked) {
-        await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
-          status: 'IN_TRANSIT',
-          note: 'Cập nhật tiến trình: Đang giao hàng'
-        });
-      }
+      await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
+        status: 'IN_TRANSIT',
+        note: 'Cập nhật tiến trình: Đang giao hàng'
+      });
       return;
     }
 
     if (target === 'DELIVERED') {
-      if (isPreparing) {
-        await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
-          status: 'PICKED',
-          note: 'Tự động luân chuyển: Đã lấy hàng'
-        });
-      }
-      if (isPreparing || isPicked) {
-        await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
-          status: 'IN_TRANSIT',
-          note: 'Tự động luân chuyển: Đang giao hàng'
-        });
-      }
-      if (isPreparing || isPicked || isInTransit) {
-        await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
-          status: 'DELIVERED',
-          note: 'Cập nhật tiến trình: Giao thành công & Thu COD'
-        });
-      }
+      await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
+        status: 'DELIVERED',
+        note: 'Cập nhật tiến trình: Giao thành công & Thu COD'
+      });
       return;
     }
 
     if (target === 'DELIVERY_FAILED') {
-      if (isPreparing) {
-        await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
-          status: 'PICKED',
-          note: 'Tự động luân chuyển: Đã lấy hàng'
-        });
-      }
-      if (isPreparing || isPicked) {
-        await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
-          status: 'IN_TRANSIT',
-          note: 'Tự động luân chuyển: Đang giao hàng'
-        });
-      }
       await apiClient.post(`/admin/shipments/${shipment.shipmentId}/fail-delivery`, {
         failReason: failReasonText || 'Giao hàng thất bại',
         note: 'Cập nhật giao thất bại và hoàn về'
@@ -188,55 +176,26 @@ export const PortalShipmentsView: React.FC = () => {
     }
   };
 
-  const handleStartUpdate = (s: PortalShipment) => {
-    setEditingShipment(s);
-    setNewStatus(s.status);
-    setFailReason(s.failReason || '');
-  };
+  const handleQuickTransition = async (ship: PortalShipment, target: NextShipmentTarget) => {
+    if (updatingShipmentId !== null) return;
 
-  const handleSaveStatus = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingShipment) return;
-
-    if (isTerminalShipment(editingShipment.status)) {
-      showNotification(`Vận đơn ${editingShipment.trackingCode} đã ở trạng thái kết thúc.`);
-      setEditingShipment(null);
+    if (target === 'DELIVERY_FAILED') {
+      setFailingShipment(ship);
+      setFailReason(ship.failReason || '');
       return;
     }
 
-    const isFailStatus = newStatus === 'PICKUP_FAILED' || newStatus === 'DELIVERY_FAILED' || newStatus === 'FAILED';
-    if (isFailStatus && !failReason.trim()) {
-      alert('Vui lòng chọn hoặc nhập lý do thất bại để hệ thống ghi nhận đối soát!');
-      return;
-    }
-
-    if (newStatus === editingShipment.status) {
-      showNotification('Vui lòng chọn trạng thái tiến trình tiếp theo.');
-      return;
-    }
-
+    setUpdatingShipmentId(ship.shipmentId);
     try {
-      const target: 'PICKED_UP' | 'IN_TRANSIT' | 'DELIVERED' | 'DELIVERY_FAILED' =
-        isFailStatus ? 'DELIVERY_FAILED' :
-        newStatus === 'PICKED_UP' ? 'PICKED_UP' :
-        newStatus === 'IN_TRANSIT' ? 'IN_TRANSIT' :
-        newStatus === 'DELIVERED' ? 'DELIVERED' : 'PICKED_UP';
+      await transitionShipmentOneStep(ship, target);
+      showNotification(`✓ Đã cập nhật vận đơn ${ship.trackingCode} sang "${SHIPMENT_TARGET_LABELS[target]}"!`);
 
-      await advanceShipmentToTarget(editingShipment, target, isFailStatus ? failReason.trim() : undefined);
-
-      showNotification(
-        isFailStatus
-          ? `✓ Đã ghi nhận giao hàng thất bại và chuyển sang Đang hoàn về cho vận đơn ${editingShipment.trackingCode}!`
-          : `✓ Đã cập nhật vận đơn ${editingShipment.trackingCode} sang ${newStatus === 'DELIVERED' ? 'Giao thành công' : newStatus === 'IN_TRANSIT' ? 'Đang giao hàng' : 'Đã lấy hàng'}!`
-      );
-
-      // Đồng bộ local store
       sharedStore.updateShipmentStatus(
-        editingShipment.shipmentId,
-        newStatus,
-        isFailStatus ? failReason : undefined,
+        ship.shipmentId,
+        target,
+        undefined,
         'Điều phối viên giao vận',
-        editingShipment
+        ship
       );
       setShipments([...sharedStore.getShipments()]);
       setOrders([...sharedStore.getOrders()]);
@@ -244,11 +203,45 @@ export const PortalShipmentsView: React.FC = () => {
     } catch (err: any) {
       const msg = err?.response?.data?.message || err.message || 'Lỗi khi cập nhật trạng thái vận đơn';
       showNotification(`Lỗi: ${msg}`);
+    } finally {
+      setUpdatingShipmentId(null);
+    }
+  };
+
+  const handleConfirmFailDelivery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!failingShipment) return;
+
+    if (!failReason.trim()) {
+      alert('Vui lòng chọn hoặc nhập lý do thất bại để hệ thống ghi nhận đối soát!');
+      return;
     }
 
-    setShipments([...sharedStore.getShipments()]);
-    setOrders([...sharedStore.getOrders()]);
-    setEditingShipment(null);
+    setUpdatingShipmentId(failingShipment.shipmentId);
+    try {
+      await transitionShipmentOneStep(failingShipment, 'DELIVERY_FAILED', failReason.trim());
+      showNotification(
+        `✓ Đã ghi nhận giao hàng thất bại và chuyển sang Đang hoàn về cho vận đơn ${failingShipment.trackingCode}!`
+      );
+
+      sharedStore.updateShipmentStatus(
+        failingShipment.shipmentId,
+        'DELIVERY_FAILED',
+        failReason.trim(),
+        'Điều phối viên giao vận',
+        failingShipment
+      );
+      setShipments([...sharedStore.getShipments()]);
+      setOrders([...sharedStore.getOrders()]);
+      setFailingShipment(null);
+      setFailReason('');
+      await loadBackendShipments();
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err.message || 'Lỗi khi cập nhật giao hàng thất bại';
+      showNotification(`Lỗi: ${msg}`);
+    } finally {
+      setUpdatingShipmentId(null);
+    }
   };
 
   const handleToggleSelectShipment = (shipmentId: number) => {
@@ -266,19 +259,33 @@ export const PortalShipmentsView: React.FC = () => {
     }
     setIsBulkUpdating(true);
     try {
+      const selectedShipments = selectedShipmentIds
+        .map(id => shipments.find(s => s.shipmentId === id))
+        .filter((s): s is PortalShipment => Boolean(s));
+
+      const eligibleShipments = selectedShipments.filter(s =>
+        getNextAllowedShipmentStatuses(s.status).includes(bulkStatusTarget)
+      );
+      const skippedCount = selectedShipments.length - eligibleShipments.length;
+
+      if (eligibleShipments.length === 0) {
+        showNotification(
+          `Không có vận đơn nào hợp lệ để chuyển 1 bước sang "${SHIPMENT_TARGET_LABELS[bulkStatusTarget]}". Vui lòng chỉ chọn các vận đơn ở đúng bước trước đó.`
+        );
+        return;
+      }
+
       const results = await Promise.allSettled(
-        selectedShipmentIds.map(id => {
-          const ship = shipments.find(s => s.shipmentId === id);
-          if (!ship) return Promise.resolve();
-          return advanceShipmentToTarget(ship, bulkStatusTarget, isFail ? bulkFailReason.trim() : undefined);
-        })
+        eligibleShipments.map(ship =>
+          transitionShipmentOneStep(ship, bulkStatusTarget, isFail ? bulkFailReason.trim() : undefined)
+        )
       );
       let successCount = 0;
       let failCount = 0;
       results.forEach((r, idx) => {
         if (r.status === 'fulfilled') {
           successCount++;
-          const ship = shipments.find(s => s.shipmentId === selectedShipmentIds[idx]);
+          const ship = eligibleShipments[idx];
           if (ship) {
             sharedStore.updateShipmentStatus(
               ship.shipmentId,
@@ -296,9 +303,9 @@ export const PortalShipmentsView: React.FC = () => {
       if (isFail) setBulkFailReason('');
       await loadBackendShipments();
       showNotification(
-        failCount === 0
+        failCount === 0 && skippedCount === 0
           ? `✓ Đã duyệt hàng loạt ${successCount} vận đơn thành công!`
-          : `Đã cập nhật ${successCount} vận đơn, ${failCount} vận đơn gặp lỗi.`
+          : `Đã cập nhật ${successCount} vận đơn${skippedCount > 0 ? `, bỏ qua ${skippedCount} vận đơn không đúng bước kế tiếp` : ''}${failCount > 0 ? `, ${failCount} vận đơn gặp lỗi` : ''}.`
       );
     } finally {
       setIsBulkUpdating(false);
@@ -795,7 +802,7 @@ export const PortalShipmentsView: React.FC = () => {
                       </div>
                     </td>
 
-                    {/* Cột 7: Thao tác cập nhật */}
+                    {/* Cột 7: Nút thao tác trực tiếp theo đúng bước kế tiếp (+1) */}
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       {isTerminalShipment(ship.status) ? (
                         <span className="px-3 py-1.5 bg-slate-100 text-slate-500 border border-slate-200 rounded-xl font-bold text-xs inline-flex items-center gap-1.5">
@@ -803,14 +810,69 @@ export const PortalShipmentsView: React.FC = () => {
                           <span>Đã chốt</span>
                         </span>
                       ) : (
-                        <button
-                          onClick={() => handleStartUpdate(ship)}
-                          className="px-3 py-1.5 bg-blue-50 hover:bg-blue-600 hover:text-white border border-blue-200 text-blue-700 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 transition shadow-2xs"
-                          title="Cập nhật tiến trình giao nhận và tự động đồng bộ sang Đơn hàng"
-                        >
-                          <Edit size={13} />
-                          <span>Cập nhật tiến trình</span>
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {getNextAllowedShipmentStatuses(ship.status).map((nextTarget) => {
+                            const isBusy = updatingShipmentId === ship.shipmentId;
+                            if (nextTarget === 'PICKED_UP') {
+                              return (
+                                <button
+                                  key={nextTarget}
+                                  type="button"
+                                  disabled={updatingShipmentId !== null}
+                                  onClick={() => handleQuickTransition(ship, 'PICKED_UP')}
+                                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-xl font-bold text-xs inline-flex items-center gap-1.5 transition shadow-2xs"
+                                  title="Xác nhận shipper đã lấy hàng từ kho"
+                                >
+                                  <Boxes size={13} />
+                                  <span>{isBusy ? 'Đang xử lý...' : 'Đã lấy hàng'}</span>
+                                </button>
+                              );
+                            }
+                            if (nextTarget === 'IN_TRANSIT') {
+                              return (
+                                <button
+                                  key={nextTarget}
+                                  type="button"
+                                  disabled={updatingShipmentId !== null}
+                                  onClick={() => handleQuickTransition(ship, 'IN_TRANSIT')}
+                                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white rounded-xl font-bold text-xs inline-flex items-center gap-1.5 transition shadow-2xs"
+                                  title="Chuyển vận đơn sang trạng thái Đang giao hàng"
+                                >
+                                  <Truck size={13} />
+                                  <span>{isBusy ? 'Đang xử lý...' : 'Đang giao hàng'}</span>
+                                </button>
+                              );
+                            }
+                            if (nextTarget === 'DELIVERED') {
+                              return (
+                                <button
+                                  key={nextTarget}
+                                  type="button"
+                                  disabled={updatingShipmentId !== null}
+                                  onClick={() => handleQuickTransition(ship, 'DELIVERED')}
+                                  className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-xl font-bold text-xs inline-flex items-center gap-1 transition shadow-2xs"
+                                  title="Xác nhận giao thành công & hoàn tất đơn hàng"
+                                >
+                                  <CheckCircle2 size={13} />
+                                  <span>{isBusy ? 'Đang xử lý...' : 'Giao thành công'}</span>
+                                </button>
+                              );
+                            }
+                            return (
+                              <button
+                                key={nextTarget}
+                                type="button"
+                                disabled={updatingShipmentId !== null}
+                                onClick={() => handleQuickTransition(ship, 'DELIVERY_FAILED')}
+                                className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-600 disabled:opacity-60 text-rose-700 hover:text-white border border-rose-200 rounded-xl font-bold text-xs inline-flex items-center gap-1 transition shadow-2xs"
+                                title="Ghi nhận giao thất bại và chuyển hoàn về kho"
+                              >
+                                <XCircle size={13} />
+                                <span>Giao thất bại</span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       )}
                     </td>
 
@@ -832,31 +894,31 @@ export const PortalShipmentsView: React.FC = () => {
         />
       </div>
 
-      {/* 5. Modal Cập nhật tiến trình vận đơn */}
-      {editingShipment && (
+      {/* 5. Modal xác nhận lý do Giao hàng thất bại (chỉ mở khi bấm nút Giao thất bại) */}
+      {failingShipment && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <form 
-            onSubmit={handleSaveStatus} 
+            onSubmit={handleConfirmFailDelivery} 
             className="max-w-lg w-full bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 text-xs animate-in zoom-in-95 duration-150"
           >
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-200">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold">
-                  <Truck size={17} />
+                <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold">
+                  <XCircle size={17} />
                 </div>
                 <div>
                   <h4 className="font-extrabold text-slate-900 text-sm">
-                    Cập nhật tiến trình vận đơn
+                    Xác nhận Giao hàng thất bại
                   </h4>
-                  <span className="text-[11px] font-mono text-blue-600 font-bold">
-                    {editingShipment.trackingCode} (Đơn #{editingShipment.orderCode})
+                  <span className="text-[11px] font-mono text-rose-600 font-bold">
+                    {failingShipment.trackingCode} (Đơn #{failingShipment.orderCode})
                   </span>
                 </div>
               </div>
               <button 
                 type="button" 
-                onClick={() => setEditingShipment(null)} 
+                onClick={() => setFailingShipment(null)} 
                 className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition"
               >
                 <X size={17} />
@@ -867,103 +929,82 @@ export const PortalShipmentsView: React.FC = () => {
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/90 grid grid-cols-2 gap-2 text-[11px]">
               <div>
                 <span className="text-slate-400 block">Người nhận:</span>
-                <strong className="text-slate-800">{editingShipment.recipientName} ({editingShipment.recipientPhone})</strong>
+                <strong className="text-slate-800">{failingShipment.recipientName} ({failingShipment.recipientPhone})</strong>
               </div>
               <div>
                 <span className="text-slate-400 block">Hãng vận chuyển:</span>
-                <strong className="text-slate-800">{editingShipment.carrier}</strong>
+                <strong className="text-slate-800">{failingShipment.carrier}</strong>
               </div>
               <div className="col-span-2">
                 <span className="text-slate-400 block">Địa chỉ giao:</span>
-                <span className="text-slate-700 truncate block">{editingShipment.shippingAddress}</span>
+                <span className="text-slate-700 truncate block">{failingShipment.shippingAddress}</span>
               </div>
             </div>
 
-            {/* Chọn trạng thái vận đơn */}
-            <div className="space-y-1.5">
-              <label className="block text-slate-700 font-bold">
-                Chọn trạng thái vận đơn mới:
+            {/* Nhập lý do thất bại */}
+            <div className="space-y-2 bg-rose-50/60 p-3.5 rounded-xl border border-rose-200">
+              <label className="block text-rose-900 font-bold">
+                Lý do giao thất bại (*):
               </label>
-              <select
-                value={newStatus}
-                onChange={(e) => {
-                  const s = e.target.value as ShipmentStatus;
-                  setNewStatus(s);
-                }}
-                className="w-full h-10 px-3 bg-white border border-slate-300 rounded-xl text-slate-800 text-xs font-semibold focus:border-blue-600 focus:outline-none"
-              >
-                <option value="PREPARING">Đang chuẩn bị hàng</option>
-                <option value="PICKED_UP">Đã lấy hàng</option>
-                <option value="IN_TRANSIT">Đang giao hàng</option>
-                <option value="DELIVERED">Giao thành công</option>
-                <option value="DELIVERY_FAILED">Giao thất bại</option>
-              </select>
-            </div>
-
-            {/* Nhập lý do thất bại nếu chọn trạng thái fail */}
-            {(newStatus === 'DELIVERY_FAILED' || newStatus === 'FAILED' || newStatus === 'PICKUP_FAILED') && (
-              <div className="space-y-2 bg-rose-50/60 p-3.5 rounded-xl border border-rose-200">
-                <label className="block text-rose-900 font-bold">
-                  Lý do giao thất bại (fail_reason) (*):
-                </label>
-                
-                {/* Gợi ý lý do nhanh */}
-                <div className="flex flex-wrap gap-1.5 pb-1">
-                  <button
-                    type="button"
-                    onClick={() => setFailReason('Shipper đã liên hệ 3 lần trong 2 ngày nhưng số thuê bao không liên lạc được')}
-                    className="px-2 py-1 bg-white border border-rose-200 hover:bg-rose-100 text-rose-800 rounded-lg text-[10px] font-medium transition"
-                  >
-                    Không liên lạc được (3 lần)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFailReason('Khách hàng từ chối nhận máy khi shipper giao tới (Đổi ý không mua)')}
-                    className="px-2 py-1 bg-white border border-rose-200 hover:bg-rose-100 text-rose-800 rounded-lg text-[10px] font-medium transition"
-                  >
-                    Khách từ chối nhận
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFailReason('Địa chỉ người nhận không chính xác, shipper không tìm thấy nhà')}
-                    className="px-2 py-1 bg-white border border-rose-200 hover:bg-rose-100 text-rose-800 rounded-lg text-[10px] font-medium transition"
-                  >
-                    Sai địa chỉ
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFailReason('Khách hàng không chuẩn bị đủ tiền mặt thanh toán COD')}
-                    className="px-2 py-1 bg-white border border-rose-200 hover:bg-rose-100 text-rose-800 rounded-lg text-[10px] font-medium transition"
-                  >
-                    Không đủ tiền mặt
-                  </button>
-                </div>
-
-                <textarea
-                  required
-                  rows={2}
-                  placeholder="Nhập hoặc chỉnh sửa chi tiết nguyên nhân bưu tá ghi nhận..."
-                  value={failReason}
-                  onChange={(e) => setFailReason(e.target.value)}
-                  className="w-full p-2.5 bg-white border border-rose-300 rounded-xl text-slate-800 text-xs focus:border-rose-500 focus:outline-none"
-                />
+              
+              {/* Gợi ý lý do nhanh */}
+              <div className="flex flex-wrap gap-1.5 pb-1">
+                <button
+                  type="button"
+                  onClick={() => setFailReason('Shipper đã liên hệ 3 lần trong 2 ngày nhưng số thuê bao không liên lạc được')}
+                  className="px-2 py-1 bg-white border border-rose-200 hover:bg-rose-100 text-rose-800 rounded-lg text-[10px] font-medium transition"
+                >
+                  Không liên lạc được (3 lần)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFailReason('Khách hàng từ chối nhận máy khi shipper giao tới (Đổi ý không mua)')}
+                  className="px-2 py-1 bg-white border border-rose-200 hover:bg-rose-100 text-rose-800 rounded-lg text-[10px] font-medium transition"
+                >
+                  Khách từ chối nhận
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFailReason('Địa chỉ người nhận không chính xác, shipper không tìm thấy nhà')}
+                  className="px-2 py-1 bg-white border border-rose-200 hover:bg-rose-100 text-rose-800 rounded-lg text-[10px] font-medium transition"
+                >
+                  Sai địa chỉ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFailReason('Khách hàng không chuẩn bị đủ tiền mặt thanh toán COD')}
+                  className="px-2 py-1 bg-white border border-rose-200 hover:bg-rose-100 text-rose-800 rounded-lg text-[10px] font-medium transition"
+                >
+                  Không đủ tiền mặt
+                </button>
               </div>
-            )}
+
+              <textarea
+                required
+                rows={2}
+                placeholder="Nhập hoặc chỉnh sửa chi tiết nguyên nhân bưu tá ghi nhận..."
+                value={failReason}
+                onChange={(e) => setFailReason(e.target.value)}
+                className="w-full p-2.5 bg-white border border-rose-300 rounded-xl text-slate-800 text-xs focus:border-rose-500 focus:outline-none"
+              />
+            </div>
 
             {/* Modal Actions */}
             <div className="flex gap-2 justify-end pt-3 border-t border-slate-200">
               <button 
                 type="button" 
-                onClick={() => setEditingShipment(null)} 
+                onClick={() => setFailingShipment(null)} 
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition"
               >
                 Hủy bỏ
               </button>
               <button 
                 type="submit" 
-                className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-xs transition"
+                disabled={updatingShipmentId !== null}
+                className="px-5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-bold rounded-xl shadow-xs transition inline-flex items-center gap-1.5"
               >
-                Lưu & Tự động đồng bộ
+                <XCircle size={14} />
+                <span>{updatingShipmentId !== null ? 'Đang xử lý...' : 'Xác nhận Giao thất bại'}</span>
               </button>
             </div>
           </form>

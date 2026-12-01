@@ -168,6 +168,31 @@ const SHIPMENT_STATUS_MAP: Record<string, { label: string; badgeClass: string; d
   }
 };
 
+const EXTRA_HISTORY_STATUS_LABELS: Record<string, string> = {
+  PACKING: 'Đang đóng gói',
+  RETURN_REQUESTED: 'Yêu cầu đổi trả',
+  RETURNED: 'Đã hoàn hàng',
+  EXPIRED: 'Hết hạn thanh toán',
+};
+
+const getHistoryStatusLabel = (status?: string): string => {
+  if (!status) return 'Cập nhật trạng thái';
+  const key = status.trim().toUpperCase();
+  const fromPipeline = STATUS_PIPELINE.find((s) => s.key === key);
+  if (fromPipeline) return fromPipeline.label;
+  if (SHIPMENT_STATUS_MAP[key]) return SHIPMENT_STATUS_MAP[key].label;
+  if (PAYMENT_STATUS_MAP[key]) return PAYMENT_STATUS_MAP[key].label;
+  return EXTRA_HISTORY_STATUS_LABELS[key] || status;
+};
+
+const formatHistoryNote = (note?: string): string => {
+  const cleaned = cleanLogNote(note || '');
+  return cleaned.replace(
+    /\b(PENDING_PAYMENT|WAITING_CONFIRMATION|CONFIRMED|PREPARING|PICKED_UP|SHIPPING|RETURNING|COMPLETED|CANCELLED|DELIVERED|DELIVERY_FAILED|PICKUP_FAILED|IN_TRANSIT|RETURN_REQUESTED|RETURNED|REFUNDED|PACKING)\b/g,
+    (match) => getHistoryStatusLabel(match)
+  );
+};
+
 export const PortalOrdersView: React.FC = () => {
   // 1. DATA STATE
   const [orders, setOrders] = useState<OrderDetail[]>(sharedStore.getOrders());
@@ -180,6 +205,27 @@ export const PortalOrdersView: React.FC = () => {
   const [selectedPaymentStatus, setSelectedPaymentStatus] = useState<string>('ALL');
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
+
+  const todayStr = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+
+  const handleDateFromChange = (value: string) => {
+    const clamped = value && value > todayStr ? todayStr : value;
+    setDateFrom(clamped);
+    if (clamped && dateTo && clamped > dateTo) {
+      setDateTo(clamped);
+    }
+  };
+
+  const handleDateToChange = (value: string) => {
+    const clamped = value && value > todayStr ? todayStr : value;
+    setDateTo(clamped);
+    if (clamped && dateFrom && clamped < dateFrom) {
+      setDateFrom(clamped);
+    }
+  };
 
   // 3. PAGINATION STATE
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -853,7 +899,8 @@ export const PortalOrdersView: React.FC = () => {
               <input
                 type="date"
                 value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
+                max={dateTo && dateTo < todayStr ? dateTo : todayStr}
+                onChange={(e) => handleDateFromChange(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-2 text-[11px] focus:bg-white focus:outline-none focus:border-blue-500 font-medium text-slate-700"
                 title="Từ ngày"
               />
@@ -863,7 +910,9 @@ export const PortalOrdersView: React.FC = () => {
               <input
                 type="date"
                 value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
+                min={dateFrom || undefined}
+                max={todayStr}
+                onChange={(e) => handleDateToChange(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-2 text-[11px] focus:bg-white focus:outline-none focus:border-blue-500 font-medium text-slate-700"
                 title="Đến ngày"
               />
@@ -1708,6 +1757,16 @@ export const PortalOrdersView: React.FC = () => {
                             {order.shippingAddress}
                           </p>
                         </div>
+                        <div>
+                          <span className="text-[10px] text-slate-400 block">Ghi chú của khách hàng:</span>
+                          {order.note?.trim() ? (
+                            <p className="text-amber-950 text-xs mt-0.5 leading-relaxed bg-amber-50/70 p-2 rounded-xl border border-amber-200/80 whitespace-pre-line">
+                              {order.note.trim()}
+                            </p>
+                          ) : (
+                            <p className="text-slate-400 italic text-xs mt-0.5">Không có ghi chú</p>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -1806,7 +1865,7 @@ export const PortalOrdersView: React.FC = () => {
                               <span className="font-mono text-slate-400 text-[10px]">{h.time}</span>
                             </div>
                             <p className="text-slate-600 text-xs mt-0.5 bg-slate-50 p-2 rounded-xl border border-slate-100">
-                              {cleanLogNote(h.note)}
+                              {formatHistoryNote(h.note)}
                             </p>
                           </div>
                         ))}

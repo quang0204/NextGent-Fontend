@@ -192,7 +192,7 @@ export const PortalReturnRequestsView: React.FC = () => {
 
       await returnService.inspectReturn(approvingReq.returnId, {
         status: 'APPROVED',
-        inspectionResult: approvingReq.inspectionResult || 'Máy đủ điều kiện đổi trả theo chính sách 30 ngày.',
+        inspectionResult: approvingReq.inspectionResult || 'Máy đủ điều kiện đổi trả theo chính sách 7 ngày.',
         refundAmount: refundAmount,
         restockItems,
       });
@@ -306,7 +306,7 @@ export const PortalReturnRequestsView: React.FC = () => {
             <span>Quản trị Yêu cầu Đổi trả & Hoàn hàng</span>
           </h2>
           <p className="text-xs text-steel mt-0.5">
-            Quy trình tiếp nhận, kiểm định ngoại quan và phê duyệt hoàn tiền theo chính sách 30 ngày
+            Quy trình tiếp nhận, kiểm định ngoại quan và phê duyệt hoàn tiền theo chính sách 7 ngày
           </p>
         </div>
       </div>

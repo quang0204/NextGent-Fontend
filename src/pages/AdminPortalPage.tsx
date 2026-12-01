@@ -63,6 +63,24 @@ type PortalTab =
   | 'FAQS'
   | 'AUDIT';
 
+const VALID_PORTAL_TABS: readonly PortalTab[] = [
+  'DASHBOARD',
+  'ORDERS',
+  'SHIPMENTS',
+  'RETURNS',
+  'INVENTORY',
+  'PRODUCTS',
+  'CATEGORIES',
+  'BRANDS',
+  'PROMOTIONS',
+  'USERS',
+  'REVIEWS',
+  'FAQS',
+  'AUDIT',
+];
+
+const ADMIN_ONLY_TABS: readonly PortalTab[] = ['DASHBOARD', 'PROMOTIONS', 'USERS', 'AUDIT'];
+
 interface ErrorBoundaryProps {
   children: React.ReactNode;
 }
@@ -127,21 +145,34 @@ export const AdminPortalPage: React.FC = () => {
   const userRole = user?.role;
   const isAdmin = userRole === 'ADMIN';
   const isStaffOnly = userRole === 'STAFF';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const defaultTab: PortalTab = isAdmin ? 'DASHBOARD' : 'ORDERS';
 
-  // Khởi tạo tab mặc định theo vai trò: Admin -> DASHBOARD, Staff -> ORDERS
-  const [activeTab, setActiveTab] = useState<PortalTab>(() => {
-    return isAdmin ? 'DASHBOARD' : 'ORDERS';
-  });
+  // Đồng bộ activeTab với URL (?tab=...) để reload/F5 giữ nguyên trang và hỗ trợ Back/Forward
+  const rawTab = (searchParams.get('tab') || '').trim().toUpperCase() as PortalTab;
+  const isValidTab = VALID_PORTAL_TABS.includes(rawTab);
+  const activeTab: PortalTab =
+    isValidTab && !(isStaffOnly && ADMIN_ONLY_TABS.includes(rawTab))
+      ? rawTab
+      : defaultTab;
 
-  // Tự động bảo vệ: nếu tài khoản là STAFF mà activeTab trỏ vào mục chỉ dành cho ADMIN -> fallback về ORDERS
+  const setActiveTab = (tab: PortalTab) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', tab.toLowerCase());
+    setSearchParams(next);
+  };
+
+  // Chuẩn hóa URL nếu ?tab= không hợp lệ hoặc tài khoản STAFF trỏ vào mục chỉ dành cho ADMIN
   useEffect(() => {
-    if (isStaffOnly) {
-      const adminOnlyTabs: PortalTab[] = ['DASHBOARD', 'PROMOTIONS', 'USERS', 'AUDIT'];
-      if (adminOnlyTabs.includes(activeTab)) {
-        setActiveTab('ORDERS');
-      }
+    if (
+      searchParams.get('tab') &&
+      (!isValidTab || (isStaffOnly && ADMIN_ONLY_TABS.includes(rawTab)))
+    ) {
+      const next = new URLSearchParams(searchParams);
+      next.set('tab', defaultTab.toLowerCase());
+      setSearchParams(next, { replace: true });
     }
-  }, [isStaffOnly, activeTab]);
+  }, [searchParams, isValidTab, isStaffOnly, rawTab, defaultTab, setSearchParams]);
 
   // Kiểm tra lại phiên với máy chủ khi lấy tiêu điểm cửa sổ hoặc định kỳ 20 giây để phát hiện tài khoản bị khóa kịp thời.
   useEffect(() => {

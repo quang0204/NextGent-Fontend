@@ -70,6 +70,33 @@ const getInitialBuyNow = (): CartItem | null => {
   }
 };
 
+const getSelectedStorageKey = (userId: number | null) =>
+  `nextpick_selected_cart_ids_${userId ?? 'guest'}`;
+
+const loadSelectedItemIds = (userId: number | null, items: CartItem[]): string[] => {
+  try {
+    const raw = sessionStorage.getItem(getSelectedStorageKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const selectableIds = new Set(items.filter(isCartItemPurchasable).map((i) => i.id));
+    return parsed.filter((id): id is string => typeof id === 'string' && selectableIds.has(id));
+  } catch {
+    return [];
+  }
+};
+
+const saveSelectedItemIds = (userId: number | null, ids: string[]) => {
+  try {
+    const key = getSelectedStorageKey(userId);
+    if (ids.length > 0) {
+      sessionStorage.setItem(key, JSON.stringify(ids));
+    } else {
+      sessionStorage.removeItem(key);
+    }
+  } catch {}
+};
+
 const initial = getInitialItems();
 const initialBuyNow = getInitialBuyNow();
 
@@ -80,13 +107,17 @@ export const useCartStore = create<CartStore>((set, get) => ({
   items: initial.items,
   isLoading: false,
   currentUserId: initial.userId,
-  selectedItemIds: initial.items.filter(isCartItemPurchasable).map((i) => i.id),
+  selectedItemIds: loadSelectedItemIds(initial.userId, initial.items),
   buyNowItem: initialBuyNow,
 
   fetchCart: async () => {
+    const userId = get().currentUserId;
     if (!isUserAuthenticated()) {
-      const local = cartService.getLocalCartItems(get().currentUserId);
-      set({ items: local, selectedItemIds: local.filter(isCartItemPurchasable).map(i => i.id) });
+      const local = cartService.getLocalCartItems(userId);
+      const selectableIds = new Set(local.filter(isCartItemPurchasable).map((i) => i.id));
+      const retained = get().selectedItemIds.filter((id) => selectableIds.has(id));
+      saveSelectedItemIds(userId, retained);
+      set({ items: local, selectedItemIds: retained });
       return;
     }
 
@@ -95,14 +126,17 @@ export const useCartStore = create<CartStore>((set, get) => ({
       const data = await cartService.getCart();
       if (data && Array.isArray(data.items)) {
         const mapped = data.items.map(mapBackendCartItemToCartItem);
-        const selectableIds = mapped.filter(isCartItemPurchasable).map(m => m.id);
+        const selectableIds = new Set(mapped.filter(isCartItemPurchasable).map((m) => m.id));
         const currentSelected = get().selectedItemIds;
-        const retainedSelected = currentSelected.filter((id) => selectableIds.includes(id));
+        const sourceSelected =
+          currentSelected.length > 0 ? currentSelected : loadSelectedItemIds(userId, mapped);
+        const retainedSelected = sourceSelected.filter((id) => selectableIds.has(id));
 
-        set({ 
-          items: mapped, 
-          selectedItemIds: currentSelected.length > 0 ? retainedSelected : selectableIds,
-          isLoading: false 
+        saveSelectedItemIds(userId, retainedSelected);
+        set({
+          items: mapped,
+          selectedItemIds: retainedSelected,
+          isLoading: false
         });
         return;
       }
@@ -113,12 +147,13 @@ export const useCartStore = create<CartStore>((set, get) => ({
   },
 
   switchUser: (newUserId: number | null) => {
-    set({ currentUserId: newUserId });
     if (newUserId && isUserAuthenticated()) {
+      set({ currentUserId: newUserId, selectedItemIds: [] });
       get().fetchCart();
     } else {
       const items = cartService.getLocalCartItems(newUserId);
-      set({ items, selectedItemIds: items.filter(isCartItemPurchasable).map((i) => i.id) });
+      const selected = loadSelectedItemIds(newUserId, items);
+      set({ currentUserId: newUserId, items, selectedItemIds: selected });
     }
   },
 
@@ -183,7 +218,6 @@ export const useCartStore = create<CartStore>((set, get) => ({
     const state = get();
     const existingIdx = state.items.findIndex((i) => i.variantId === newItem.variantId);
     let updated: CartItem[];
-    let updatedSelected = [...state.selectedItemIds];
 
     if (existingIdx > -1) {
       const currentItem = state.items[existingIdx];
@@ -201,9 +235,6 @@ export const useCartStore = create<CartStore>((set, get) => ({
         ...currentItem,
         quantity: newTotalQty
       };
-      if (!updatedSelected.includes(currentItem.id)) {
-        updatedSelected.push(currentItem.id);
-      }
     } else {
       if (newItem.quantity > newItem.availableQty) {
         return {
@@ -212,13 +243,10 @@ export const useCartStore = create<CartStore>((set, get) => ({
         };
       }
       updated = [...state.items, newItem];
-      if (!updatedSelected.includes(newItem.id)) {
-        updatedSelected.push(newItem.id);
-      }
     }
 
     cartService.saveLocalCartItems(updated, state.currentUserId);
-    set({ items: updated, selectedItemIds: updatedSelected });
+    set({ items: updated });
     return result;
   },
 
@@ -240,6 +268,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
     const updated = get().items.filter((i) => i.id !== id);
     const newSelected = get().selectedItemIds.filter((itemId) => itemId !== id);
     cartService.saveLocalCartItems(updated, get().currentUserId);
+    saveSelectedItemIds(get().currentUserId, newSelected);
     set({ items: updated, selectedItemIds: newSelected });
   },
 
@@ -348,6 +377,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
       }
     }
     cartService.clearLocalCart(get().currentUserId);
+    saveSelectedItemIds(get().currentUserId, []);
     set({ items: [], selectedItemIds: [] });
   },
 
@@ -370,21 +400,26 @@ export const useCartStore = create<CartStore>((set, get) => ({
       const newSelected = isSelected
         ? state.selectedItemIds.filter((itemId) => itemId !== id)
         : [...state.selectedItemIds, id];
+      saveSelectedItemIds(state.currentUserId, newSelected);
       return { selectedItemIds: newSelected };
     });
   },
 
   selectAllItems: () => {
-    set((state) => ({
-      selectedItemIds: state.items.filter(isCartItemPurchasable).map((i) => i.id)
-    }));
+    set((state) => {
+      const allIds = state.items.filter(isCartItemPurchasable).map((i) => i.id);
+      saveSelectedItemIds(state.currentUserId, allIds);
+      return { selectedItemIds: allIds };
+    });
   },
 
   deselectAllItems: () => {
+    saveSelectedItemIds(get().currentUserId, []);
     set({ selectedItemIds: [] });
   },
 
   setSelectedItemIds: (ids: string[]) => {
+    saveSelectedItemIds(get().currentUserId, ids);
     set({ selectedItemIds: ids });
   },
 

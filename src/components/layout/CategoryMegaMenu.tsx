@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { productService } from '../../services/productService';
 import { categoryService, CategoryItem } from '../../services/categoryService';
-import { promotionService, ActivePromotion, ValidVoucherItem } from '../../services/promotionService';
+import { promotionService, ActivePromotion, ValidVoucherItem, selectTopBestVouchers } from '../../services/promotionService';
 import { formatVND } from '../common/PriceDisplay';
 import { Product, Brand } from '../../types/product';
 import { resolveBrandLogo } from '../../utils/brandUtils';
@@ -201,6 +201,8 @@ export const CategoryMegaMenu: React.FC = () => {
     }
     return `Giảm ${formatVND(vc.discountValue)}`;
   };
+
+  const topVouchers = useMemo(() => selectTopBestVouchers(validVouchers, 5), [validVouchers, isOpen]);
 
   const activeRootIcon = activeRootCat ? getCategoryIcon(activeRootCat) : LayoutGrid;
   const ActiveRootIcon = activeRootIcon;

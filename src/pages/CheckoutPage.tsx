@@ -50,12 +50,11 @@ export const CheckoutPage: React.FC = () => {
   const { showToast } = useToastStore();
   const [isSavingAddress, setIsSavingAddress] = useState(false);
 
-  // Xác định danh sách sản phẩm cần thanh toán (loại bỏ item hết hàng hoặc tạm ẩn)
-  const purchasableItems = items.filter(isCartItemPurchasable);
+  // Chỉ thanh toán các sản phẩm đã được chọn trong giỏ hàng (hoặc sản phẩm Mua ngay), không tự chọn hết giỏ
   const selectedPurchasable = getSelectedItems().filter(isCartItemPurchasable);
   const checkoutItems = isBuyNow
     ? (buyNowItem && isCartItemPurchasable(buyNowItem) ? [buyNowItem] : [])
-    : (selectedPurchasable.length > 0 ? selectedPurchasable : purchasableItems);
+    : selectedPurchasable;
 
   const addresses = user?.addresses || [];
   const hasAddresses = addresses.length > 0;
