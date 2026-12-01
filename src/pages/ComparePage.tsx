@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useCompareStore } from '../stores/compareStore';
 import { productService } from '../services/productService';
@@ -52,6 +52,21 @@ export const ComparePage: React.FC = () => {
   // Modal thêm sản phẩm cùng danh mục
   const [showAddModal, setShowAddModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showStickyCompare, setShowStickyCompare] = useState(false);
+  const compareHeaderRowRef = useRef<HTMLTableRowElement>(null);
+
+  useEffect(() => {
+    const target = compareHeaderRowRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShowStickyCompare(!entry.isIntersecting && entry.boundingClientRect.top < 64);
+      },
+      { threshold: 0, rootMargin: '-64px 0px 0px 0px' }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [products.length, isLoading]);
 
   useEffect(() => {
     let isMounted = true;
@@ -195,6 +210,17 @@ export const ComparePage: React.FC = () => {
     return match?.value?.trim() || '—';
   };
 
+  const bestSalePrice = useMemo(() => {
+    if (products.length < 2) return null;
+    const prices = products
+      .map((p) => activeVariants.get(p.productId)?.salePrice || 0)
+      .filter((price) => price > 0);
+    if (prices.length < 2) return null;
+    const min = Math.min(...prices);
+    const max = Math.max(...prices);
+    return min < max ? min : null;
+  }, [products, activeVariants]);
+
   // Danh sách sản phẩm gợi ý thêm vào bảng so sánh (bắt buộc cùng danh mục cha, không áp dụng cho phụ kiện)
   const candidateProducts = useMemo(() => {
     return allProducts.filter((p) => {
@@ -324,12 +350,54 @@ export const ComparePage: React.FC = () => {
         </div>
       </div>
 
+      {/* Sticky Compare Header Bar */}
+      <div
+        className={`fixed top-16 inset-x-0 z-30 bg-canvas/90 backdrop-blur-lg border-b border-hairline-soft shadow-summary transition-all duration-200 ${
+          showStickyCompare
+            ? 'translate-y-0 opacity-100'
+            : '-translate-y-3 opacity-0 pointer-events-none'
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center gap-3 overflow-x-auto no-scrollbar">
+          <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-steel flex-shrink-0 pr-2 border-r border-hairline-soft">
+            <Scale size={13} className="text-primary" />
+            Đang so sánh
+          </span>
+          <div className="grid grid-flow-col auto-cols-fr gap-3 flex-1 min-w-[460px]">
+            {products.map((p) => {
+              const curVar = activeVariants.get(p.productId) || p.variants?.[0];
+              return (
+                <Link
+                  key={p.productId}
+                  to={`/product/${p.productId}`}
+                  className="flex items-center gap-2.5 p-1.5 rounded-xl bg-surface-soft/70 hover:bg-surface-soft border border-hairline-soft transition-colors min-w-0 group"
+                >
+                  <img
+                    src={curVar?.imageUrl || p.thumbnail}
+                    alt={p.name}
+                    className="w-9 h-9 rounded-lg object-contain bg-canvas p-0.5 flex-shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-ink-deep truncate group-hover:text-primary transition-colors">
+                      {p.name}
+                    </div>
+                    <div className="text-[11px] font-bold text-primary tabular-nums">
+                      {formatVND(curVar?.salePrice || 0)}
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
       {/* Main Compare Matrix */}
       <div className="bg-canvas border border-hairline-soft rounded-xxl shadow-sticky overflow-hidden overflow-x-auto">
         <table className="w-full text-left text-xs border-collapse min-w-[720px]">
           <tbody>
             {/* Row 1: Header / Product Cards & Variant Selector */}
-            <tr className="border-b border-hairline-soft bg-surface-soft/40">
+            <tr ref={compareHeaderRowRef} className="border-b border-hairline-soft bg-surface-soft/40">
               <td className="p-5 w-56 font-bold text-steel uppercase tracking-wider text-[11px] align-top">
                 Sản phẩm so sánh
               </td>
@@ -486,9 +554,18 @@ export const ComparePage: React.FC = () => {
               </td>
               {products.map((p) => {
                 const curVar = activeVariants.get(p.productId);
+                const sale = curVar?.salePrice || 0;
+                const isBestPrice = bestSalePrice !== null && sale === bestSalePrice;
                 return (
-                  <td key={p.productId} className="p-4 border-l border-hairline-soft font-bold text-ink-deep text-sm">
-                    {formatVND(curVar?.salePrice || 0)}
+                  <td key={p.productId} className="p-4 border-l border-hairline-soft font-bold text-ink-deep text-sm tabular-nums">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span>{formatVND(sale)}</span>
+                      {isBestPrice && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/25">
+                          Giá tốt nhất
+                        </span>
+                      )}
+                    </div>
                   </td>
                 );
               })}

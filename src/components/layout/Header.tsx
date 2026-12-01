@@ -74,6 +74,18 @@ export const Header: React.FC = () => {
   }, [searchTerm]);
 
   const totalCartCount = useCartStore((state) => state.getTotalCount());
+  const prevCartCountRef = useRef(totalCartCount);
+  const [cartPop, setCartPop] = useState(false);
+
+  useEffect(() => {
+    if (totalCartCount > prevCartCountRef.current) {
+      setCartPop(true);
+      const t = window.setTimeout(() => setCartPop(false), 420);
+      prevCartCountRef.current = totalCartCount;
+      return () => window.clearTimeout(t);
+    }
+    prevCartCountRef.current = totalCartCount;
+  }, [totalCartCount]);
   const wishlistCount = useWishlistStore((state) => state.getCount());
   const compareCount = useCompareStore((state) => state.productIds.length);
   const { user, isAuthenticated, logout } = useAuthStore();
@@ -109,6 +121,8 @@ export const Header: React.FC = () => {
           <img
             src="/logo.png"
             alt="NextGen"
+            width={40}
+            height={40}
             decoding="async"
             className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg object-contain border border-hairline-soft"
           />
@@ -148,6 +162,7 @@ export const Header: React.FC = () => {
             <button
               type="button"
               onClick={handleClearSearch}
+              aria-label="Xóa tìm kiếm"
               title="Xóa tìm kiếm"
               className="absolute right-20 top-1/2 -translate-y-1/2 p-1 text-steel hover:text-ink rounded-full hover:bg-hairline-soft/50 transition-colors"
             >
@@ -156,6 +171,7 @@ export const Header: React.FC = () => {
           )}
           <button
             type="submit"
+            aria-label="Tìm kiếm sản phẩm"
             title="Tìm kiếm sản phẩm"
             className="absolute right-1 top-1/2 -translate-y-1/2 bg-ink-button hover:bg-charcoal text-on-ink-button text-xs font-bold px-2.5 sm:px-3.5 py-1.5 rounded-full transition-colors flex items-center justify-center gap-1"
           >
@@ -386,7 +402,11 @@ export const Header: React.FC = () => {
             <div className="relative">
               <ShoppingBag size={17} />
               {totalCartCount > 0 && (
-                <span className="absolute -top-2 -right-2 bg-warning text-ink-deep text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
+                <span
+                  className={`absolute -top-2 -right-2 bg-warning text-ink-deep text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center transition-transform duration-300 ease-out ${
+                    cartPop ? 'scale-125 ring-2 ring-warning/50' : 'scale-100'
+                  }`}
+                >
                   {totalCartCount}
                 </span>
               )}
