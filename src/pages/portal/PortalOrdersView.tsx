@@ -110,8 +110,12 @@ const STATUS_PIPELINE: { key: OrderStatus; label: string; badgeClass: string; de
 const PAYMENT_STATUS_MAP: Record<string, { label: string; badgeClass: string }> = {
   PAID: { label: 'Đã thanh toán', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   PENDING: { label: 'Đã báo CK (Chờ duyệt)', badgeClass: 'bg-amber-100 text-amber-800 border-amber-300 font-bold' },
+  CUSTOMER_NOTIFIED: { label: 'Đã báo CK (Chờ duyệt)', badgeClass: 'bg-amber-100 text-amber-800 border-amber-300 font-bold' },
   UNPAID: { label: 'Chưa thanh toán', badgeClass: 'bg-slate-100 text-slate-600 border-slate-200' },
-  REFUNDED: { label: 'Đã hoàn tiền', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' }
+  REFUND_PENDING: { label: 'Chờ hoàn tiền', badgeClass: 'bg-orange-100 text-orange-800 border-orange-300 font-bold' },
+  REFUNDED: { label: 'Đã hoàn tiền', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' },
+  PARTIALLY_REFUNDED: { label: 'Hoàn tiền 1 phần', badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  CANCELLED: { label: 'Đã hủy TT', badgeClass: 'bg-slate-100 text-slate-500 border-slate-200' }
 };
 
 // Helper hiển thị trạng thái vận chuyển
@@ -243,6 +247,12 @@ export const PortalOrdersView: React.FC = () => {
   const [cancelModal, setCancelModal] = useState<OrderDetail | null>(null);
   const [cancelReason, setCancelReason] = useState<string>('Khách hàng thay đổi nhu cầu mua sắm');
   const [customCancelReason, setCustomCancelReason] = useState<string>('');
+
+  // Refund resolution dialog (REFUND_PENDING -> REFUNDED / CANCELLED)
+  const [refundModal, setRefundModal] = useState<OrderDetail | null>(null);
+  const [refundTxRef, setRefundTxRef] = useState<string>('');
+  const [refundNote, setRefundNote] = useState<string>('');
+  const [refundSubmitting, setRefundSubmitting] = useState<boolean>(false);
 
   // Restock Modal
   const [mb04Modal, setMb04Modal] = useState<OrderDetail | null>(null);
@@ -561,7 +571,12 @@ export const PortalOrdersView: React.FC = () => {
       const ok = await orderService.cancelOrder(cancelModal.orderCode, finalReason, 'Quản trị viên (Admin)');
       if (ok) {
         sharedStore.cancelOrder(cancelModal.orderId, finalReason, 'Quản trị viên (Admin)');
-        setBulkActionFeedback(`✓ Đã hủy đơn hàng #${cancelModal.orderCode} và giải phóng tồn kho thành công!`);
+        const isPaid = cancelModal.paymentStatus === 'PAID' || cancelModal.paymentStatus === 'CUSTOMER_NOTIFIED';
+        setBulkActionFeedback(
+          isPaid
+            ? `✓ Đã hủy đơn #${cancelModal.orderCode}, giải phóng kho và tạo yêu cầu hoàn tiền (Chờ hoàn tiền)!`
+            : `✓ Đã hủy đơn hàng #${cancelModal.orderCode} và giải phóng tồn kho thành công!`
+        );
         setTimeout(() => setBulkActionFeedback(null), 3500);
         loadAdminOrders();
       } else {
@@ -572,6 +587,35 @@ export const PortalOrdersView: React.FC = () => {
     } finally {
       setCancelModal(null);
       setCustomCancelReason('');
+    }
+  };
+
+  // Xử lý hoàn tiền cho đơn hủy QR ở trạng thái REFUND_PENDING
+  const handleResolveRefund = async (approved: boolean) => {
+    if (!refundModal || refundSubmitting) return;
+    setRefundSubmitting(true);
+    try {
+      const res = await orderService.adminResolveRefund(refundModal.orderId, {
+        approved,
+        transactionRef: refundTxRef.trim() || undefined,
+        note: refundNote.trim() || undefined,
+      });
+      if (!res.success) {
+        alert(res.message || 'Xử lý hoàn tiền thất bại.');
+        return;
+      }
+      setBulkActionFeedback(
+        `✓ ${res.message || (approved ? `Đã xác nhận hoàn tiền đơn #${refundModal.orderCode}!` : `Đã đóng yêu cầu hoàn tiền đơn #${refundModal.orderCode}!`)}`
+      );
+      setTimeout(() => setBulkActionFeedback(null), 4000);
+      setRefundModal(null);
+      setRefundTxRef('');
+      setRefundNote('');
+      loadAdminOrders();
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi xử lý hoàn tiền.');
+    } finally {
+      setRefundSubmitting(false);
     }
   };
 
@@ -1203,8 +1247,8 @@ export const PortalOrdersView: React.FC = () => {
                             <Eye size={15} />
                           </button>
 
-                          {/* Nút Xác nhận TT: CHỈ hiển thị khi khách ĐÃ bấm "Tôi đã chuyển khoản" (paymentStatus === 'PENDING') */}
-                          {(order.paymentStatus === 'PENDING' && (order.status === 'PENDING_PAYMENT' || order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER')) && (
+                          {/* Nút Xác nhận TT: CHỈ hiển thị khi khách ĐÃ bấm "Tôi đã chuyển khoản" (PENDING / CUSTOMER_NOTIFIED) */}
+                          {((order.paymentStatus === 'PENDING' || order.paymentStatus === 'CUSTOMER_NOTIFIED') && (order.status === 'PENDING_PAYMENT' || order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER')) && (
                             <button
                               onClick={() => handleAdminConfirmPayment(order)}
                               className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-xs transition animate-pulse"
@@ -1285,15 +1329,43 @@ export const PortalOrdersView: React.FC = () => {
                             </>
                           )}
 
-                          {/* 4. PREPARING: Đang chuẩn bị hàng -> Đã đẩy sang bảng vận đơn */}
+                          {/* 4. PREPARING: Đang chuẩn bị hàng -> Đã đẩy sang bảng vận đơn (vẫn cho hủy trước khi bàn giao shipper lấy hàng) */}
                           {effectiveStatus === 'PREPARING' && (
-                            <span 
-                              className="px-2 py-0.5 bg-purple-50 border border-purple-200 text-purple-700 rounded-md text-[10px] font-bold inline-flex items-center gap-1 shadow-2xs"
-                              title={`Đang chuẩn bị hàng. Đã đẩy sang Bảng Vận đơn (${order.trackingCode || shipmentRecord?.trackingCode || 'Đã cấp VĐ'}).`}
+                            <>
+                              <span 
+                                className="px-2 py-0.5 bg-purple-50 border border-purple-200 text-purple-700 rounded-md text-[10px] font-bold inline-flex items-center gap-1 shadow-2xs"
+                                title={`Đang chuẩn bị hàng. Đã đẩy sang Bảng Vận đơn (${order.trackingCode || shipmentRecord?.trackingCode || 'Đã cấp VĐ'}).`}
+                              >
+                                <Boxes size={11} className="text-purple-600" />
+                                <span>Đã đẩy Vận đơn</span>
+                              </span>
+                              <button
+                                onClick={() => {
+                                  setCancelModal(order);
+                                  setCancelReason('Khách hàng yêu cầu hủy đơn trước khi xuất kho');
+                                }}
+                                className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                                title="Hủy đơn hàng (chưa xuất kho / chưa bàn giao shipper)"
+                              >
+                                <XCircle size={15} />
+                              </button>
+                            </>
+                          )}
+
+                          {/* Nút xử lý hoàn tiền cho đơn hủy QR đang ở trạng thái REFUND_PENDING */}
+                          {order.paymentStatus === 'REFUND_PENDING' && (
+                            <button
+                              onClick={() => {
+                                setRefundModal(order);
+                                setRefundTxRef('');
+                                setRefundNote('');
+                              }}
+                              className="px-2.5 py-1 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-xs transition"
+                              title="Xác nhận đã chuyển khoản hoàn tiền hoặc đóng yêu cầu nếu chưa nhận tiền"
                             >
-                              <Boxes size={11} className="text-purple-600" />
-                              <span>Đã đẩy Vận đơn</span>
-                            </span>
+                              <RotateCcw size={12} />
+                              <span>Hoàn tiền</span>
+                            </button>
                           )}
 
                           {/* 4.5. PICKED_UP: Đã lấy hàng -> Cập nhật từ Bảng Vận đơn */}
@@ -2166,6 +2238,78 @@ export const PortalOrdersView: React.FC = () => {
                 className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl shadow-xs transition"
               >
                 Xác nhận hủy đơn & Hoàn kho
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5.5 DIALOG XỬ LÝ HOÀN TIỀN ĐƠN HỦY (REFUND_PENDING -> REFUNDED / CANCELLED) */}
+      {refundModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 text-xs animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 text-orange-600">
+              <RotateCcw size={18} />
+              <h3 className="text-sm font-black text-slate-900 uppercase">
+                Xử lý hoàn tiền #{refundModal.orderCode}
+              </h3>
+            </div>
+
+            <div className="p-3 bg-orange-50 border border-orange-200 rounded-xl text-orange-950 text-[11px] space-y-1">
+              <div>Số tiền cần hoàn: <strong className="text-rose-700">{formatVND(refundModal.totalAmount)}</strong></div>
+              <div>Khách hàng: <strong>{refundModal.recipientName}</strong> ({refundModal.recipientPhone})</div>
+              {refundModal.refundBankName || refundModal.refundAccountNumber ? (
+                <div className="pt-1 border-t border-orange-200 font-mono text-[11px]">
+                  <div>Ngân hàng: <strong>{refundModal.refundBankName || '—'}</strong></div>
+                  <div>Số TK: <strong>{refundModal.refundAccountNumber || '—'}</strong></div>
+                  <div>Chủ TK: <strong>{refundModal.refundAccountHolder || '—'}</strong></div>
+                </div>
+              ) : (
+                <div className="text-amber-800 italic">Khách chưa cung cấp STK — đối soát hoàn về tài khoản nguồn đã chuyển khoản.</div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <label className="block font-bold text-slate-700">Mã giao dịch hoàn tiền (tùy chọn):</label>
+              <input
+                type="text"
+                placeholder="VD: FT261201... (để trống hệ thống tự sinh)"
+                value={refundTxRef}
+                onChange={(e) => setRefundTxRef(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs font-mono focus:bg-white focus:outline-none focus:border-blue-500"
+              />
+              <label className="block font-bold text-slate-700">Ghi chú kế toán:</label>
+              <textarea
+                rows={2}
+                placeholder="VD: Đã chuyển khoản hoàn tiền qua Vietcombank..."
+                value={refundNote}
+                onChange={(e) => setRefundNote(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 text-xs focus:bg-white focus:outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-2 justify-end pt-2 border-t border-slate-100">
+              <button
+                disabled={refundSubmitting}
+                onClick={() => setRefundModal(null)}
+                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition"
+              >
+                Đóng
+              </button>
+              <button
+                disabled={refundSubmitting}
+                onClick={() => handleResolveRefund(false)}
+                className="px-3 py-2 bg-slate-600 hover:bg-slate-700 text-white font-bold rounded-xl transition"
+                title="Dùng khi đối soát sao kê không thấy tiền khách chuyển vào"
+              >
+                Chưa nhận tiền (Đóng)
+              </button>
+              <button
+                disabled={refundSubmitting}
+                onClick={() => handleResolveRefund(true)}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-xs transition"
+              >
+                Xác nhận đã hoàn tiền
               </button>
             </div>
           </div>

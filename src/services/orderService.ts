@@ -43,6 +43,11 @@ const mapBackendOrderToFrontend = (o: any, existing?: OrderDetail): OrderDetail 
   carrier: o.carrier || existing?.carrier,
   trackingCode: o.trackingCode || existing?.trackingCode,
   cancelReason: o.cancelReason || existing?.cancelReason,
+  refundBankName: o.refundBankName || existing?.refundBankName,
+  refundAccountNumber: o.refundAccountNumber || existing?.refundAccountNumber,
+  refundAccountHolder: o.refundAccountHolder || existing?.refundAccountHolder,
+  refundTransactionRef: o.refundTransactionRef || existing?.refundTransactionRef,
+  refundedAt: o.refundedAt || existing?.refundedAt,
   returnId: o.returnId ?? existing?.returnId,
   returnStatus: o.returnStatus || existing?.returnStatus,
   returnReason: o.returnReason || existing?.returnReason,
@@ -170,13 +175,23 @@ export const orderService = {
    * API 8.4: POST /api/v1/orders/{orderCode}/cancel
    * Khách hàng hủy đơn & Giải phóng kho tự động
    */
-  async cancelOrder(orderIdOrCode: number | string, reason: string, _performedBy = 'Khách hàng'): Promise<boolean> {
+  async cancelOrder(
+    orderIdOrCode: number | string,
+    reason: string,
+    _performedBy = 'Khách hàng',
+    bankInfo?: { bankName?: string; accountNumber?: string; accountHolder?: string }
+  ): Promise<boolean> {
     const clean = String(orderIdOrCode).trim().replace(/^#/, '');
 
     try {
-      const res = await apiClient.post<{ success: boolean; message: string }>(`/orders/${encodeURIComponent(clean)}/cancel`, {
-        reason
-      });
+      const payload: Record<string, any> = { reason };
+      if (bankInfo && (bankInfo.bankName || bankInfo.accountNumber || bankInfo.accountHolder)) {
+        payload.bankInfo = bankInfo;
+      }
+      const res = await apiClient.post<{ success: boolean; message: string }>(
+        `/orders/${encodeURIComponent(clean)}/cancel`,
+        payload
+      );
       return res.data?.success ?? true;
     } catch (err: any) {
       console.error('[orderService.cancelOrder] Backend failed', err);
@@ -463,6 +478,29 @@ export const orderService = {
       return {
         success: false,
         message: err.response?.data?.message || 'Không kết nối được máy chủ để xác nhận thanh toán. Vui lòng thử lại!'
+      };
+    }
+  },
+
+  /**
+   * API 8.10: POST /api/v1/admin/orders/{id}/resolve-refund
+   * Admin / Staff xử lý hoàn tiền cho đơn đã hủy (REFUND_PENDING -> REFUNDED / CANCELLED)
+   */
+  async adminResolveRefund(
+    orderId: number,
+    payload: { approved: boolean; transactionRef?: string; note?: string }
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    try {
+      const res = await apiClient.post<{ success: boolean; data: any; message?: string }>(
+        `/admin/orders/${orderId}/resolve-refund`,
+        payload
+      );
+      return res.data;
+    } catch (err: any) {
+      console.error('[orderService.adminResolveRefund] failed', err);
+      return {
+        success: false,
+        message: err.response?.data?.message || 'Lỗi khi xử lý hoàn tiền từ máy chủ'
       };
     }
   },

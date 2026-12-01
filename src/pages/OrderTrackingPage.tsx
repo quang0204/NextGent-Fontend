@@ -81,7 +81,7 @@ export const resolveOrderReturnState = (ord: OrderDetail, returnRequests?: any[]
 };
 
 export const checkIsReturnOrder = (ord: OrderDetail, returnRequests?: any[]) => {
-  if (ord.paymentStatus === 'REFUNDED' || ord.paymentStatus === 'PARTIALLY_REFUNDED') return true;
+  if (ord.status !== 'CANCELLED' && (ord.paymentStatus === 'REFUNDED' || ord.paymentStatus === 'PARTIALLY_REFUNDED')) return true;
   const retInfo = resolveOrderReturnState(ord, returnRequests);
   if (retInfo.returnStatus) return true;
   const isFailedDelivery = 
@@ -425,6 +425,9 @@ export const OrderTrackingPage: React.FC = () => {
   // Modal hủy đơn
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState('Đổi ý không có nhu cầu mua nữa');
+  const [cancelBankName, setCancelBankName] = useState('');
+  const [cancelAccountNumber, setCancelAccountNumber] = useState('');
+  const [cancelAccountHolder, setCancelAccountHolder] = useState('');
 
   // Modal yêu cầu Đổi trả trong 7 ngày
   interface ReturnItemSelection {
@@ -844,14 +847,60 @@ export const OrderTrackingPage: React.FC = () => {
 
   const handleConfirmCancel = async () => {
     if (!order) return;
-    const success = await orderService.cancelOrder(order.orderCode, cancelReason);
-    if (success) {
-      showToast("Hủy đơn hàng thành công! Số lượng sản phẩm đã được giải phóng và hoàn lại tồn kho bán lẻ.", 'success');
-      setShowCancelModal(false);
-      fetchOrder(order.orderCode);
-      loadAllOrders();
-    } else {
-      showToast("Đơn hàng không ở trạng thái cho phép tự hủy (chỉ hủy được khi Chờ thanh toán hoặc Chờ xác nhận).", 'warning');
+    const isPaidQr =
+      order.paymentStatus === 'PAID' || order.paymentStatus === 'CUSTOMER_NOTIFIED';
+    const bankInfo =
+      cancelBankName.trim() || cancelAccountNumber.trim() || cancelAccountHolder.trim()
+        ? {
+            bankName: cancelBankName.trim(),
+            accountNumber: cancelAccountNumber.trim(),
+            accountHolder: cancelAccountHolder.trim(),
+          }
+        : undefined;
+
+    if (
+      order.paymentStatus === 'PAID' &&
+      (!bankInfo?.bankName || !bankInfo?.accountNumber || !bankInfo?.accountHolder)
+    ) {
+      showToast(
+        'Đơn hàng đã thanh toán QR. Vui lòng nhập đầy đủ thông tin tài khoản ngân hàng để shop chuyển khoản hoàn tiền!',
+        'warning'
+      );
+      return;
+    }
+
+    try {
+      const success = await orderService.cancelOrder(
+        order.orderCode,
+        cancelReason,
+        'Khách hàng',
+        bankInfo
+      );
+      if (success) {
+        showToast(
+          isPaidQr
+            ? 'Đã hủy đơn hàng & tạo yêu cầu hoàn tiền (Chờ hoàn tiền). Tồn kho đã được giải phóng.'
+            : 'Hủy đơn hàng thành công! Số lượng sản phẩm đã được giải phóng và hoàn lại tồn kho bán lẻ.',
+          'success'
+        );
+        setShowCancelModal(false);
+        setCancelBankName('');
+        setCancelAccountNumber('');
+        setCancelAccountHolder('');
+        fetchOrder(order.orderCode);
+        loadAllOrders();
+      } else {
+        showToast(
+          'Không thể hủy đơn hàng sau khi đã bàn giao vận chuyển (đã lấy hàng / đang giao / đã giao).',
+          'warning'
+        );
+      }
+    } catch (err: any) {
+      showToast(
+        err?.message ||
+          'Không thể hủy đơn hàng sau khi đã bàn giao vận chuyển (đã lấy hàng / đang giao / đã giao).',
+        'warning'
+      );
     }
   };
 
@@ -931,7 +980,12 @@ export const OrderTrackingPage: React.FC = () => {
   };
 
   const currentStepIdx = order? getStepIndex(order.status): 0;
-  const isCancellable = order && (order.status === 'PENDING_PAYMENT' || order.status === 'WAITING_CONFIRMATION');
+  const isCancellable =
+    order &&
+    (order.status === 'PENDING_PAYMENT' ||
+      order.status === 'WAITING_CONFIRMATION' ||
+      order.status === 'CONFIRMED' ||
+      order.status === 'PREPARING');
   const currentReturnState = order ? resolveOrderReturnState(order) : undefined;
   const hasBlockingReturn = currentReturnState?.returnStatus && currentReturnState.returnStatus !== 'REJECTED';
   const isReturnEligible = order && order.status === 'COMPLETED' && order.paymentStatus !== 'REFUNDED' && !hasBlockingReturn;
@@ -1188,9 +1242,35 @@ export const OrderTrackingPage: React.FC = () => {
                       </span>
                     </div>
                     <p className="text-xs text-rose-800 dark:text-rose-300 leading-relaxed">
-                      Lý do: <span className="font-semibold text-rose-950 dark:text-rose-100">{order.cancelReason || 'Hết hạn thời gian thanh toán qua mã QR (15 phút)'}</span>.
+                      Lý do: <span className="font-semibold text-rose-950 dark:text-rose-100">{order.cancelReason || 'Hết hạn thời gian thanh toán qua mã QR (30 phút)'}</span>.
                       <strong className="block text-emerald-800 dark:text-emerald-400 font-extrabold mt-1">✓ Toàn bộ số lượng sản phẩm giữ chỗ đã được giải phóng và hoàn trả lại tồn kho khả dụng.</strong>
                     </p>
+                    {order.paymentStatus === 'REFUND_PENDING' && (
+                      <div className="mt-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-[11px] space-y-1">
+                        <div className="font-bold flex items-center gap-1.5">
+                          <Clock size={13} /> Trạng thái hoàn tiền: ĐANG CHỜ HOÀN TIỀN ({formatVND(order.totalAmount)})
+                        </div>
+                        <p>Yêu cầu hoàn tiền đã được ghi nhận riêng biệt. Kế toán sẽ đối soát và chuyển khoản hoàn lại cho bạn.</p>
+                        {(order.refundBankName || order.refundAccountNumber) && (
+                          <div className="font-mono text-[10px] pt-0.5">
+                            TK nhận hoàn: <strong>{order.refundBankName}</strong> - <strong>{order.refundAccountNumber}</strong> ({order.refundAccountHolder})
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {order.paymentStatus === 'REFUNDED' && (
+                      <div className="mt-2 p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-[11px] space-y-1">
+                        <div className="font-bold flex items-center gap-1.5">
+                          <CheckCircle2 size={13} /> Trạng thái hoàn tiền: ĐÃ HOÀN TIỀN THÀNH CÔNG ({formatVND(order.totalAmount)})
+                        </div>
+                        {order.refundTransactionRef && (
+                          <div className="font-mono text-[10px]">
+                            Mã GD hoàn: <strong>{order.refundTransactionRef}</strong>
+                            {order.refundedAt ? ` • ${new Date(order.refundedAt).toLocaleString('vi-VN')}` : ''}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1506,8 +1586,12 @@ export const OrderTrackingPage: React.FC = () => {
                 <span className="font-bold text-ink-deep uppercase tracking-wider block text-[11px]">Thanh toán & Giao vận:</span>
                 <div>Hình thức: <strong className="text-ink-deep">{order.paymentMethod === 'COD'? 'Thanh toán tiền mặt khi nhận hàng (COD)': 'Chuyển khoản VietQR'}</strong></div>
                 <div>Trạng thái TT: {order.paymentStatus === 'REFUNDED' ? (
-                  <span className="inline-flex items-center gap-1 font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-md border border-rose-300 dark:border-rose-800 text-xs">
+                  <span className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-300 dark:border-emerald-800 text-xs">
                     <CheckCircle2 size={12} /> Đã hoàn tiền
+                  </span>
+                ) : order.paymentStatus === 'REFUND_PENDING' ? (
+                  <span className="inline-flex items-center gap-1 font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-800 text-xs">
+                    <Clock size={12} /> Đang chờ hoàn tiền
                   </span>
                 ) : order.paymentStatus === 'PARTIALLY_REFUNDED' ? (
                   <span className="inline-flex items-center gap-1 font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-md border border-indigo-300 dark:border-indigo-800 text-xs">
@@ -1517,9 +1601,13 @@ export const OrderTrackingPage: React.FC = () => {
                   <span className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-300 dark:border-emerald-800 text-xs">
                     <CheckCircle2 size={12} /> Đã thanh toán (Thành công)
                   </span>
-                ) : order.paymentStatus === 'PENDING' ? (
+                ) : (order.paymentStatus === 'PENDING' || order.paymentStatus === 'CUSTOMER_NOTIFIED') ? (
                   <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-800 text-xs">
                     <Clock size={12} /> Đang chờ đối soát (Đã chuyển khoản)
+                  </span>
+                ) : order.paymentStatus === 'CANCELLED' ? (
+                  <span className="inline-flex items-center gap-1 font-bold text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 text-xs">
+                    <XCircle size={12} /> Đã hủy thanh toán
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-md border border-rose-300 dark:border-rose-800 text-xs">
@@ -2041,6 +2129,37 @@ export const OrderTrackingPage: React.FC = () => {
             <p className="text-steel leading-relaxed">
               Bạn có chắc chắn muốn hủy đơn hàng này không? Sau khi hủy, suất sản phẩm đang được <strong>giữ chỗ trong kho sẽ được giải phóng</strong> và hoàn lại cho khách hàng khác mua.
             </p>
+
+            {(order?.paymentStatus === 'PAID' || order?.paymentStatus === 'CUSTOMER_NOTIFIED') && (
+              <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-xl space-y-2.5 text-[11px] text-amber-900 dark:text-amber-200">
+                <p className="font-semibold leading-relaxed">
+                  Đơn hàng đã thanh toán QR ({formatVND(order.totalAmount)}). Sau khi hủy đơn, hệ thống sẽ tạo <strong>yêu cầu hoàn tiền riêng (Chờ hoàn tiền)</strong> để kế toán đối soát và chuyển khoản lại cho bạn.
+                </p>
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    placeholder="Tên ngân hàng nhận hoàn (VD: Vietcombank, MB Bank...)"
+                    value={cancelBankName}
+                    onChange={(e) => setCancelBankName(e.target.value)}
+                    className="w-full h-9 px-3 bg-canvas border border-hairline rounded-lg text-ink text-xs focus:border-fb-blue focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Số tài khoản nhận hoàn tiền"
+                    value={cancelAccountNumber}
+                    onChange={(e) => setCancelAccountNumber(e.target.value)}
+                    className="w-full h-9 px-3 bg-canvas border border-hairline rounded-lg text-ink text-xs focus:border-fb-blue focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Tên chủ tài khoản (VIẾT HOA KHÔNG DẤU)"
+                    value={cancelAccountHolder}
+                    onChange={(e) => setCancelAccountHolder(e.target.value)}
+                    className="w-full h-9 px-3 bg-canvas border border-hairline rounded-lg text-ink text-xs focus:border-fb-blue focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block font-medium text-charcoal mb-1.5">Lý do hủy đơn:</label>

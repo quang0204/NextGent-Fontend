@@ -39,7 +39,17 @@ export interface OrderDetail {
   shippingAddress: string;
   note?: string;
   paymentMethod: 'COD' | 'SIMULATED_TRANSFER' | 'BANK_TRANSFER' | string;
-  paymentStatus: 'UNPAID' | 'PAID' | 'REFUNDED' | 'PENDING' | 'PARTIALLY_PAID' | string;
+  paymentStatus:
+    | 'UNPAID'
+    | 'PAID'
+    | 'CUSTOMER_NOTIFIED'
+    | 'REFUND_PENDING'
+    | 'REFUNDED'
+    | 'PARTIALLY_REFUNDED'
+    | 'CANCELLED'
+    | 'PENDING'
+    | 'PARTIALLY_PAID'
+    | string;
   paymentDeadline?: string;
   shippingFee: number;
   subtotal: number;
@@ -48,6 +58,11 @@ export interface OrderDetail {
   carrier?: string;
   trackingCode?: string;
   cancelReason?: string;
+  refundBankName?: string;
+  refundAccountNumber?: string;
+  refundAccountHolder?: string;
+  refundTransactionRef?: string;
+  refundedAt?: string;
   returnId?: number;
   returnStatus?: 'PENDING' | 'INSPECTING' | 'APPROVED' | 'REJECTED' | 'REFUNDED' | string;
   returnReason?: string;
