@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useNotificationStore } from '../stores/notificationStore';
 import { useAuthStore } from '../stores/authStore';
+import { useStorefrontRevalidate } from '../hooks/useStorefrontRevalidate';
 import { NotificationType } from '../types/notification';
 
 export const NotificationsPage: React.FC = () => {
@@ -51,6 +52,17 @@ export const NotificationsPage: React.FC = () => {
       window.removeEventListener('storage', handleUpdate);
     };
   }, [isAuthenticated, effectiveUserId]);
+
+  useStorefrontRevalidate({
+    enabled: Boolean(isAuthenticated && effectiveUserId),
+    cooldownMs: 5000,
+    intervalMs: 30000,
+    onRevalidate: () => {
+      if (effectiveUserId) {
+        return loadNotifications(effectiveUserId);
+      }
+    },
+  });
 
   const formatNotifDate = (dateStr: string) => {
     try {

@@ -8,6 +8,7 @@ import { productService } from '../services/productService';
 import { reviewService } from '../services/feedbackService';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
+import { useStorefrontRevalidate } from '../hooks/useStorefrontRevalidate';
 import { OrderDetail, OrderStatus, OrderItemSnapshot } from '../types/order';
 import { formatVND } from '../components/common/PriceDisplay';
 import {
@@ -584,6 +585,21 @@ export const OrderTrackingPage: React.FC = () => {
     }
   }, [urlCode]);
 
+  useStorefrontRevalidate({
+    enabled: true,
+    paused: Boolean(showCancelModal || showReturnModal || reviewModalItem),
+    cooldownMs: 5000,
+    onRevalidate: async () => {
+      await loadAllOrders();
+      if (order?.orderCode) {
+        const fresh = await orderService.trackOrder(order.orderCode, order.recipientPhone);
+        if (fresh) {
+          setOrder(fresh);
+        }
+      }
+    },
+  });
+
   // Lắng nghe cập nhật tiến trình đơn hàng theo thời gian thực (tự động cập nhật không cần F5)
   useEffect(() => {
     const handleOrderProgressSync = () => {
@@ -608,29 +624,69 @@ export const OrderTrackingPage: React.FC = () => {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isNotifyingPayment, setIsNotifyingPayment] = useState(false);
 
-  // Countdown timer cho QR chuyển khoản (15 phút)
+  // Countdown timer cho QR chuyển khoản (theo remainingSeconds từ Server + đồng hồ đơn điệu performance.now)
   const [timeLeft, setTimeLeft] = useState<{ minutes: number; seconds: number; isExpired: boolean }>({
-    minutes: 15,
+    minutes: 30,
     seconds: 0,
     isExpired: false,
   });
+  const qrCountdownAnchorRef = useRef<{
+    key: string;
+    baseRemainingSeconds: number;
+    capturedAtMonoMs: number;
+  } | null>(null);
+  const expiredSyncTriggeredRef = useRef<string | null>(null);
 
-  // Tính toán đếm ngược thời gian hết hạn mã QR
+  // Tính toán đếm ngược thời gian hết hạn mã QR (miễn nhiễm với việc chỉnh giờ máy khách)
   useEffect(() => {
-    if (!order || order.paymentStatus === 'PAID') return;
-    const isTransfer = order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER' || order.status === 'PENDING_PAYMENT';
-    if (!isTransfer) return;
+    if (!order || order.paymentStatus === 'PAID' || order.paymentStatus === 'CUSTOMER_NOTIFIED') return;
+    const isTransfer =
+      order.paymentMethod === 'BANK_TRANSFER' ||
+      order.paymentMethod === 'SIMULATED_TRANSFER' ||
+      order.status === 'PENDING_PAYMENT';
+    if (!isTransfer || order.status !== 'PENDING_PAYMENT') return;
 
-    const calculateTime = () => {
-      let deadlineMs = 0;
-      if (order.paymentDeadline) {
-        deadlineMs = new Date(order.paymentDeadline).getTime();
+    const serverRemaining =
+      typeof order.remainingSeconds === 'number'
+        ? order.remainingSeconds
+        : typeof paymentIntent?.remainingSeconds === 'number'
+        ? paymentIntent.remainingSeconds
+        : null;
+
+    const anchorKey = `${order.orderCode}|${serverRemaining ?? 'fallback'}|${order.paymentDeadline || paymentIntent?.paymentDeadline || ''}`;
+    if (!qrCountdownAnchorRef.current || qrCountdownAnchorRef.current.key !== anchorKey) {
+      let initialSeconds = 0;
+      if (serverRemaining !== null && !Number.isNaN(serverRemaining)) {
+        initialSeconds = Math.max(0, Math.floor(serverRemaining));
       } else {
-        const createdMs = order.createdAt ? new Date(order.createdAt).getTime() : Date.now();
-        deadlineMs = createdMs + 30 * 60 * 1000;
+        const rawDeadline = order.paymentDeadline || paymentIntent?.paymentDeadline || paymentIntent?.expiresAt;
+        let deadlineMs = 0;
+        if (rawDeadline) {
+          deadlineMs = new Date(rawDeadline).getTime();
+        } else {
+          const createdMs = order.createdAt ? new Date(order.createdAt).getTime() : Date.now();
+          deadlineMs = createdMs + 30 * 60 * 1000;
+        }
+        const serverNowMs = paymentIntent?.serverTime ? new Date(paymentIntent.serverTime).getTime() : Date.now();
+        initialSeconds = Math.max(0, Math.floor((deadlineMs - serverNowMs) / 1000));
       }
 
-      const diffSec = Math.floor((deadlineMs - Date.now()) / 1000);
+      qrCountdownAnchorRef.current = {
+        key: anchorKey,
+        baseRemainingSeconds: initialSeconds,
+        capturedAtMonoMs: typeof performance !== 'undefined' ? performance.now() : Date.now(),
+      };
+      if (initialSeconds > 0) {
+        expiredSyncTriggeredRef.current = null;
+      }
+    }
+
+    const calculateTime = () => {
+      const anchor = qrCountdownAnchorRef.current;
+      if (!anchor) return;
+      const nowMono = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const elapsedSec = Math.max(0, Math.floor((nowMono - anchor.capturedAtMonoMs) / 1000));
+      const diffSec = Math.max(0, anchor.baseRemainingSeconds - elapsedSec);
       if (diffSec <= 0) {
         setTimeLeft({ minutes: 0, seconds: 0, isExpired: true });
       } else {
@@ -645,34 +701,34 @@ export const OrderTrackingPage: React.FC = () => {
     calculateTime();
     const timer = setInterval(calculateTime, 1000);
     return () => clearInterval(timer);
-  }, [order?.paymentDeadline, order?.createdAt, order?.paymentStatus, order?.paymentMethod, order?.status]);
+  }, [
+    order?.orderCode,
+    order?.remainingSeconds,
+    order?.paymentDeadline,
+    order?.createdAt,
+    order?.paymentStatus,
+    order?.paymentMethod,
+    order?.status,
+    paymentIntent?.remainingSeconds,
+    paymentIntent?.paymentDeadline,
+    paymentIntent?.expiresAt,
+    paymentIntent?.serverTime,
+  ]);
 
-  // Tự động hủy đơn hàng và nhả tồn kho khi QR hết hiệu lực (30 phút)
+  // Khi bộ đếm về 0, hỏi lại Server để xác nhận hết hạn theo giờ Server (tuyệt đối KHÔNG tự hủy từ client)
   useEffect(() => {
-    if (timeLeft.isExpired && order && order.status === 'PENDING_PAYMENT' && order.paymentStatus !== 'PAID') {
-      const cancelReasonText = 'Mã QR hết hiệu lực thanh toán (Quá thời hạn giữ chỗ 30 phút) - Hệ thống tự động hủy đơn và nhả tồn kho';
-      
-      // 1. Gọi backend hủy đơn và nhả tồn kho
-      orderService.cancelOrder(order.orderCode, cancelReasonText, 'Hệ thống tự động').catch(() => {});
-      
-      // 2. Cập nhật sharedStore để hoàn trả tồn kho ngay lập tức
-      sharedStore.cancelOrder(order.orderId, cancelReasonText, 'Hệ thống tự động');
-      
-      // 3. Cập nhật state order của trang hiện tại
-      const updated = sharedStore.getOrderById(order.orderId);
-      if (updated) {
-        setOrder(updated);
-      } else {
-        setOrder(prev => prev ? {
-          ...prev,
-          status: 'CANCELLED',
-          cancelReason: cancelReasonText
-        } : null);
-      }
-
-      showToast('Đơn hàng đã tự động bị hủy do hết hạn thanh toán QR. Toàn bộ tồn kho giữ chỗ đã được giải phóng!', 'warning');
+    if (
+      timeLeft.isExpired &&
+      order &&
+      order.status === 'PENDING_PAYMENT' &&
+      order.paymentStatus !== 'PAID' &&
+      order.paymentStatus !== 'CUSTOMER_NOTIFIED' &&
+      expiredSyncTriggeredRef.current !== order.orderCode
+    ) {
+      expiredSyncTriggeredRef.current = order.orderCode;
+      fetchOrder(order.orderCode);
     }
-  }, [timeLeft.isExpired, order?.orderId, order?.status, order?.paymentStatus]);
+  }, [timeLeft.isExpired, order?.orderCode, order?.status, order?.paymentStatus]);
 
   // Tự động đồng bộ khi Admin xác nhận thanh toán (qua sharedStore hoặc Polling API)
   useEffect(() => {
@@ -689,16 +745,20 @@ export const OrderTrackingPage: React.FC = () => {
       }
     });
 
-    // 2. Định kỳ kiểm tra backend mỗi 3 giây nếu đơn hàng chưa thanh toán
+    // 2. Định kỳ kiểm tra backend mỗi 3 giây khi tab đang mở nếu đơn hàng chuyển khoản chưa hoàn tất thanh toán
     let pollInterval: any = null;
     if (order.paymentStatus !== 'PAID' && (order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER' || order.status === 'PENDING_PAYMENT')) {
       pollInterval = setInterval(async () => {
+        if (document.visibilityState !== 'visible') return;
         try {
-          const fresh = await orderService.trackOrder(order.orderCode);
-          if (fresh && fresh.paymentStatus === 'PAID') {
+          const fresh = await orderService.trackOrder(order.orderCode, order.recipientPhone);
+          if (!fresh) return;
+          if (fresh.paymentStatus === 'PAID') {
             setOrder(fresh);
             sharedStore.updateOrderPaymentStatus(fresh.orderId, 'PAID');
             showToast('Đơn hàng đã được xác nhận thanh toán thành công!', 'success');
+          } else if (fresh.status !== order.status || fresh.paymentStatus !== order.paymentStatus) {
+            setOrder(fresh);
           }
         } catch (_) {}
       }, 3000);
@@ -720,8 +780,8 @@ export const OrderTrackingPage: React.FC = () => {
   // API 10.1: POST /api/v1/payments/create-intent khi đơn chuyển khoản chưa thanh toán
   useEffect(() => {
     const isTransfer = order && (order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER');
-    const isNotPaid = order && order.paymentStatus !== 'PAID';
-    if (isTransfer && isNotPaid) {
+    const isNotPaid = order && order.paymentStatus !== 'PAID' && order.paymentStatus !== 'CUSTOMER_NOTIFIED';
+    if (isTransfer && order.status === 'PENDING_PAYMENT' && isNotPaid) {
       paymentService.createPaymentIntent({
         orderId: order.orderId,
         paymentMethod: 'BANK_TRANSFER',
@@ -1380,20 +1440,17 @@ export const OrderTrackingPage: React.FC = () => {
                         {timeLeft.isExpired && (
                           <div className="absolute inset-0 flex flex-col items-center justify-center p-2 text-center bg-white/85 rounded-xl">
                             <AlertCircle size={26} className="text-rose-600 mb-1" />
-                            <span className="text-[11px] font-bold text-rose-700 leading-tight">Mã QR đã hết hạn</span>
+                            <span className="text-[11px] font-bold text-rose-700 leading-tight">Mã QR đã hết hạn theo giờ hệ thống</span>
                             <button
                               type="button"
                               onClick={() => {
-                                const newDeadline = new Date(Date.now() + 15 * 60 * 1000).toISOString();
                                 if (order) {
-                                  (order as any).paymentDeadline = newDeadline;
-                                  sharedStore.updateOrderPaymentStatus(order.orderId, order.paymentStatus);
-                                  setTimeLeft({ minutes: 15, seconds: 0, isExpired: false });
+                                  fetchOrder(order.orderCode);
                                 }
                               }}
                               className="mt-2 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-bold shadow-xs transition"
                             >
-                              Gia hạn mã QR
+                              Kiểm tra trạng thái đơn
                             </button>
                           </div>
                         )}
@@ -1467,7 +1524,7 @@ export const OrderTrackingPage: React.FC = () => {
                         </button>
                       </div>
 
-                      {order.paymentStatus === 'PENDING' ? (
+                      {(order.paymentStatus === 'PENDING' || order.paymentStatus === 'CUSTOMER_NOTIFIED') ? (
                         <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-center font-bold text-xs flex items-center justify-center gap-2">
                           <CheckCircle size={15} className="text-emerald-600" />
                           <span>Quý khách đã gửi xác nhận chuyển khoản! Đang chờ nhân viên đối soát sao kê.</span>

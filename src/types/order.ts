@@ -51,6 +51,7 @@ export interface OrderDetail {
     | 'PARTIALLY_PAID'
     | string;
   paymentDeadline?: string;
+  remainingSeconds?: number;
   shippingFee: number;
   subtotal: number;
   voucherDiscount: number;
@@ -98,6 +99,7 @@ export interface OrderResponse {
   status: OrderStatus;
   totalAmount: number;
   paymentDeadline?: string;
+  remainingSeconds?: number;
   createdAt: string;
 }
 

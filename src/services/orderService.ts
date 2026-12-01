@@ -36,6 +36,11 @@ const mapBackendOrderToFrontend = (o: any, existing?: OrderDetail): OrderDetail 
     note: o.note ?? existing?.note,
     paymentMethod: o.paymentMethod || existing?.paymentMethod || 'COD',
     paymentStatus,
+    paymentDeadline: o.paymentDeadline ?? existing?.paymentDeadline,
+    remainingSeconds:
+      typeof o.remainingSeconds === 'number'
+        ? o.remainingSeconds
+        : existing?.remainingSeconds,
   shippingFee: o.shippingFee ?? existing?.shippingFee ?? 0,
   subtotal: o.subtotal ?? existing?.subtotal ?? o.totalAmount ?? 0,
   voucherDiscount: o.voucherDiscount ?? existing?.voucherDiscount ?? 0,
@@ -113,6 +118,7 @@ export const orderService = {
         status: (d.status as OrderStatus) || 'WAITING_CONFIRMATION',
         totalAmount: d.totalAmount,
         paymentDeadline: d.paymentDeadline,
+        remainingSeconds: typeof d.remainingSeconds === 'number' ? d.remainingSeconds : undefined,
         createdAt: d.createdAt || new Date().toISOString(),
       };
     } catch (err: any) {

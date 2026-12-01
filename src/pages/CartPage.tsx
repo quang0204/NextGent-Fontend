@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useCartStore } from '../stores/cartStore';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
+import { useStorefrontRevalidate } from '../hooks/useStorefrontRevalidate';
 import { formatVND } from '../components/common/PriceDisplay';
 import { getEffectiveCartStock, isCartItemOutOfStock, isCartItemPurchasable } from '../types/cart';
 import { sharedStore } from '../services/sharedStore';
@@ -108,6 +109,13 @@ export const CartPage: React.FC = () => {
   useEffect(() => {
     refreshValidVouchers();
   }, []);
+
+  // Tự đồng bộ lại giỏ hàng, tồn kho & voucher khi khách quay lại tab
+  useStorefrontRevalidate({
+    enabled: Boolean(isAuthenticated && localStorage.getItem('access_token')),
+    cooldownMs: 5000,
+    onRevalidate: () => Promise.all([fetchCart(), refreshValidVouchers()]),
+  });
 
   const subtotal = getSelectedTotalAmount();
   const selectedCount = getSelectedCount();

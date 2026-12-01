@@ -23,6 +23,9 @@ export interface PaymentIntentData {
   qrContent?: string;
   message?: string;
   expiresAt?: string;
+  paymentDeadline?: string;
+  remainingSeconds?: number;
+  serverTime?: string;
   createdAt: string;
 }
 

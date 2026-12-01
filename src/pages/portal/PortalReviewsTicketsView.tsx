@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { 
   MessageSquare, 
   HelpCircle, 
@@ -19,6 +19,7 @@ import {
 import { sharedStore } from '../../services/sharedStore';
 import { reviewService, ticketService } from '../../services/feedbackService';
 import { useDebounce } from '../../hooks/useDebounce';
+import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 
 import { ProductReview } from '../../types/review';
 import { PortalSupportTicket } from '../../types/portal';
@@ -98,6 +99,30 @@ export const PortalReviewsTicketsView: React.FC = () => {
       active = false;
     };
   }, [ratingFilter, debouncedReviewSearch]);
+
+  const loadAdminReviewsAndTickets = useCallback(async () => {
+    await Promise.allSettled([
+      reviewService.getAdminReviews({
+        rating: ratingFilter !== 'ALL' ? ratingFilter : undefined,
+        search: debouncedReviewSearch.trim() || undefined,
+      }).then(res => {
+        if (res?.items) {
+          setReviews(res.items.map(r => ({ ...r, status: (r.status === 'HIDDEN' ? 'HIDDEN' : 'PUBLISHED') as any })));
+        }
+      }),
+      ticketService.getAdminTickets().then(res => {
+        if (res?.items) {
+          setTickets(res.items);
+        }
+      }),
+    ]);
+  }, [ratingFilter, debouncedReviewSearch]);
+
+  usePortalAutoRefresh({
+    domains: ['REVIEWS'],
+    onRefresh: loadAdminReviewsAndTickets,
+    paused: Boolean(replyingReviewId !== null || selectedTicket),
+  });
 
   // API 12.5: Load Admin Tickets
   useEffect(() => {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { sharedStore } from '../../services/sharedStore';
 import { apiClient } from '../../services/apiClient';
+import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 import { PortalShipment, ShipmentStatus } from '../../types/portal';
 import { OrderDetail } from '../../types/order';
 import { formatVND } from '../../components/common/PriceDisplay';
@@ -98,6 +99,12 @@ export const PortalShipmentsView: React.FC = () => {
     });
     return () => unsub();
   }, [loadBackendShipments]);
+
+  usePortalAutoRefresh({
+    domains: ['SHIPMENTS', 'ORDERS'],
+    onRefresh: loadBackendShipments,
+    paused: Boolean(failingShipment || updatingShipmentId !== null),
+  });
 
   const showNotification = (msg: string) => {
     setToastMessage(msg);

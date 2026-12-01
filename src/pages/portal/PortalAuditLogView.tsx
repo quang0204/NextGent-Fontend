@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   History, 
   Search, 
@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { sharedStore } from '../../services/sharedStore';
 import { auditService } from '../../services/auditService';
+import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 import { PortalAuditLog } from '../../types/portal';
 import { PortalPagination } from '../../components/portal/PortalPagination';
 import { getAuditActionLabel, getEntityNameLabel } from '../../utils/vietnameseLabels';
@@ -52,15 +53,28 @@ export const PortalAuditLogView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [actionFilter, setActionFilter] = useState<string>('ALL');
 
-  useEffect(() => {
-    auditService.getAdminAuditLogs({
-      page: 1,
-      size: 100,
-      action: actionFilter !== 'ALL' ? actionFilter : undefined,
-    }).then(res => {
+  const loadAuditLogs = useCallback(async () => {
+    try {
+      const res = await auditService.getAdminAuditLogs({
+        page: 1,
+        size: 100,
+        action: actionFilter !== 'ALL' ? actionFilter : undefined,
+      });
       setLogs(res?.items || []);
-    }).catch(() => {});
+    } catch {
+      // ignore transient error
+    }
   }, [actionFilter]);
+
+  useEffect(() => {
+    loadAuditLogs();
+  }, [loadAuditLogs]);
+
+  usePortalAutoRefresh({
+    domains: ['ORDERS', 'SHIPMENTS', 'RETURNS', 'INVENTORY', 'REVIEWS'],
+    onRefresh: loadAuditLogs,
+    liveFallbackIntervalMs: 30000,
+  });
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);

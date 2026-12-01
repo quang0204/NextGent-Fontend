@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { sharedStore } from '../../services/sharedStore';
 import { inventoryService } from '../../services/inventoryService';
 import { useDebounce } from '../../hooks/useDebounce';
+import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 import { getInventoryTxnLabel } from '../../utils/vietnameseLabels';
 import { 
   PortalInventoryItem, 
@@ -82,6 +83,16 @@ export const PortalInventoryView: React.FC = () => {
       loadTransactions();
     }
   }, [activeTab, loadTransactions]);
+
+  usePortalAutoRefresh({
+    domains: ['INVENTORY', 'ORDERS', 'RETURNS'],
+    onRefresh: async () => {
+      await loadInventories();
+      if (activeTab === 'movements') {
+        await loadTransactions();
+      }
+    },
+  });
 
   useEffect(() => {
     const unsubscribe = sharedStore.subscribe(() => {

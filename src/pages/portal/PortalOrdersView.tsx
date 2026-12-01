@@ -6,6 +6,7 @@ import { orderService } from '../../services/orderService';
 import { getOrderStatusLabel, getOrderFormTypeLabel, getReturnStatusLabel } from '../../utils/vietnameseLabels';
 import { paymentService } from '../../services/paymentService';
 import { returnService } from '../../services/returnService';
+import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 import { OrderDetail, OrderStatus, OrderItemSnapshot } from '../../types/order';
 import { PortalShipment, PortalReturnRequest } from '../../types/portal';
 import { formatVND } from '../../components/common/PriceDisplay';
@@ -273,7 +274,7 @@ export const PortalOrdersView: React.FC = () => {
         status: 'ALL',
         paymentStatus: 'ALL',
       });
-      if (res?.content && res.content.length > 0) {
+      if (res?.content) {
         sharedStore.syncExternalOrders(res.content);
         setOrders([...sharedStore.getOrders()]);
       }
@@ -285,6 +286,12 @@ export const PortalOrdersView: React.FC = () => {
   useEffect(() => {
     loadAdminOrders();
   }, [loadAdminOrders]);
+
+  usePortalAutoRefresh({
+    domains: ['ORDERS', 'SHIPMENTS', 'RETURNS'],
+    onRefresh: loadAdminOrders,
+    paused: Boolean(cancelModal || refundModal || mb04Modal || viewFormModal || viewDetailModal),
+  });
 
   // Subscribe changes from shared store
   useEffect(() => {

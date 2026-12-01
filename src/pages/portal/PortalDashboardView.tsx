@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { formatVND } from '../../components/common/PriceDisplay';
 import { useDebounce } from '../../hooks/useDebounce';
+import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 import { 
   TrendingUp, 
   AlertTriangle, 
@@ -163,14 +164,13 @@ export const PortalDashboardView: React.FC = () => {
   const [clearancePolicyType, setClearancePolicyType] = useState<'FLASH_SALE' | 'VOUCHER' | 'COMBO'>('FLASH_SALE');
   const [clearanceNote, setClearanceNote] = useState('');
 
-  // 1. Tải dữ liệu ban đầu từ Backend API
-  useEffect(() => {
-    paymentService.getPaymentSummary().then(res => {
-      if (res) setPaymentSummary(res);
-    }).catch(() => {});
-
-    orderService.getAdminOrders({ page: 1, size: 100, status: 'ALL' })
-      .then(res => {
+  // 1. Tải dữ liệu ban đầu & đồng bộ realtime từ Backend API
+  const loadDashboardCore = useCallback(async () => {
+    await Promise.allSettled([
+      paymentService.getPaymentSummary().then(res => {
+        if (res) setPaymentSummary(res);
+      }),
+      orderService.getAdminOrders({ page: 1, size: 100, status: 'ALL' }).then(res => {
         if (res?.content) {
           setOrders(res.content);
           sharedStore.syncExternalOrders(res.content);
@@ -181,33 +181,47 @@ export const PortalDashboardView: React.FC = () => {
         if (typeof res?.totalElements === 'number') {
           setTotalBackendOrders(res.totalElements);
         }
-      })
-      .catch(() => {});
-
-    categoryService.getCategories(false)
-      .then(res => {
+      }),
+      categoryService.getCategories(false).then(res => {
         if (Array.isArray(res?.data)) {
           setCategories(res.data);
         }
-      })
-      .catch(() => {});
-
-    inventoryService.getInventories({ page: 1, size: 100 })
-      .then(res => {
+      }),
+      inventoryService.getInventories({ page: 1, size: 100 }).then(res => {
         if (res?.content && res.content.length > 0) {
           setInventories(res.content);
         }
-      })
-      .catch(() => {});
-
-    productService.getProducts()
-      .then(res => {
+      }),
+      productService.getProducts().then(res => {
         if (Array.isArray(res) && res.length > 0) {
           setProducts(res);
         }
-      })
-      .catch(() => {});
-  }, []);
+      }),
+      reportService.getTopSelling({
+        metric: top10Metric,
+        scope: top10Scope,
+        timeRange: top10TimeRange,
+        categoryId: top10CategoryId !== 'ALL' ? Number(top10CategoryId) : undefined,
+        limit: 10
+      }).then(res => {
+        if (Array.isArray(res)) setBackendTop10(res);
+      }),
+      reportService.getRevenueAnalytics(revenuePeriod).then(res => {
+        if (res) setRevenueAnalytics(res);
+      }),
+    ]);
+  }, [top10Metric, top10Scope, top10TimeRange, top10CategoryId, revenuePeriod]);
+
+  useEffect(() => {
+    loadDashboardCore();
+  }, [loadDashboardCore]);
+
+  usePortalAutoRefresh({
+    domains: ['ORDERS', 'SHIPMENTS', 'RETURNS', 'INVENTORY'],
+    onRefresh: loadDashboardCore,
+    paused: Boolean(clearanceModalItem),
+    liveFallbackIntervalMs: 30000,
+  });
 
   // 2. Lắng nghe cập nhật Single Source of Truth
   useEffect(() => {

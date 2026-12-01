@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, Package, Tag, Info, ChevronRight } from 'lucide-react';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useAuthStore } from '../../stores/authStore';
+import { useStorefrontRevalidate } from '../../hooks/useStorefrontRevalidate';
 import { NotificationItem, NotificationType } from '../../types/notification';
 
 export const NotificationBell: React.FC = () => {
@@ -46,16 +47,17 @@ export const NotificationBell: React.FC = () => {
     };
   }, [isAuthenticated, effectiveUserId]);
 
-  // Định kỳ cập nhật thông báo mới khi tab đang hiển thị
-  useEffect(() => {
-    if (!isAuthenticated || !effectiveUserId) return;
-    const interval = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        loadNotifications(effectiveUserId);
+  // Đồng bộ thông báo khi quay lại tab (focus/visibility) và định kỳ 30 giây khi tab đang mở
+  useStorefrontRevalidate({
+    enabled: Boolean(isAuthenticated && effectiveUserId),
+    cooldownMs: 5000,
+    intervalMs: 30000,
+    onRevalidate: () => {
+      if (effectiveUserId) {
+        return loadNotifications(effectiveUserId);
       }
-    }, 30000);
-    return () => clearInterval(interval);
-  }, [isAuthenticated, effectiveUserId, loadNotifications]);
+    },
+  });
 
   // Click outside listener
   useEffect(() => {

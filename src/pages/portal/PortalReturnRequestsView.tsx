@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { sharedStore } from '../../services/sharedStore';
 import { returnService } from '../../services/returnService';
 import { useDebounce } from '../../hooks/useDebounce';
+import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 import { orderService } from '../../services/orderService';
 import { PortalReturnRequest, ReturnRequestStatus } from '../../types/portal';
 import { formatVND } from '../../components/common/PriceDisplay';
@@ -73,6 +74,12 @@ export const PortalReturnRequestsView: React.FC = () => {
   useEffect(() => {
     loadAdminReturns();
   }, [loadAdminReturns]);
+
+  usePortalAutoRefresh({
+    domains: ['RETURNS', 'ORDERS'],
+    onRefresh: loadAdminReturns,
+    paused: Boolean(inspectingReq || approvingReq || rejectingReq || isSubmitting),
+  });
 
   const showNotification = (msg: string) => {
     setToastMessage(msg);

@@ -20,10 +20,13 @@ import {
   Award,
   HelpCircle,
   AlertTriangle,
+  RefreshCw,
+  BellRing,
   LucideIcon
 } from 'lucide-react';
 
 import { sharedStore } from '../services/sharedStore';
+import { portalRealtime, PortalConnectionState, PortalRealtimeEvent } from '../services/portalRealtime';
 import { useAuthStore } from '../stores/authStore';
 import { ThemeToggle } from '../components/common/ThemeToggle';
 
@@ -160,6 +163,60 @@ export const AdminPortalPage: React.FC = () => {
     const next = new URLSearchParams(searchParams);
     next.set('tab', tab.toLowerCase());
     setSearchParams(next);
+    setUnreadByTab((prev) => {
+      if (!prev[tab]) return prev;
+      const copy = { ...prev };
+      delete copy[tab];
+      return copy;
+    });
+  };
+
+  // Realtime SSE state & thông báo sự kiện mới cho Portal
+  const [sseState, setSseState] = useState<PortalConnectionState>(() => portalRealtime.getState());
+  const [realtimeBanner, setRealtimeBanner] = useState<PortalRealtimeEvent | null>(null);
+  const [unreadByTab, setUnreadByTab] = useState<Partial<Record<PortalTab, number>>>({});
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticated || !token || (userRole !== 'ADMIN' && userRole !== 'STAFF')) {
+      portalRealtime.stop();
+      return;
+    }
+
+    portalRealtime.start();
+    const unsubState = portalRealtime.subscribeState(setSseState);
+    let hideTimer: number | null = null;
+    const unsubEvents = portalRealtime.subscribeEvents((evt) => {
+      setRealtimeBanner(evt);
+      if (hideTimer !== null) window.clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(() => setRealtimeBanner(null), 5000);
+
+      const targetTab = (evt.domain as PortalTab) || 'ORDERS';
+      if (targetTab !== activeTab && VALID_PORTAL_TABS.includes(targetTab)) {
+        setUnreadByTab((prev) => ({
+          ...prev,
+          [targetTab]: (prev[targetTab] || 0) + 1,
+        }));
+      }
+    });
+
+    return () => {
+      unsubState();
+      unsubEvents();
+      if (hideTimer !== null) window.clearTimeout(hideTimer);
+    };
+  }, [isAuthenticated, token, userRole, activeTab]);
+
+  useEffect(() => {
+    return () => {
+      portalRealtime.stop();
+    };
+  }, []);
+
+  const handleManualPortalRefresh = () => {
+    setIsManualRefreshing(true);
+    portalRealtime.triggerManualRefresh();
+    window.setTimeout(() => setIsManualRefreshing(false), 600);
   };
 
   // Chuẩn hóa URL nếu ?tab= không hợp lệ hoặc tài khoản STAFF trỏ vào mục chỉ dành cho ADMIN
@@ -297,6 +354,45 @@ export const AdminPortalPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-4">
+            {/* Trạng thái đồng bộ Realtime SSE & nút Làm mới nhanh */}
+            <div className="hidden md:flex items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                  sseState === 'LIVE'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                    : sseState === 'RECONNECTING'
+                    ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                }`}
+                title={
+                  sseState === 'LIVE'
+                    ? 'Kết nối Realtime SSE đang hoạt động: dữ liệu tự cập nhật ngay khi có thay đổi'
+                    : 'Đang kết nối lại SSE (dự phòng tự làm mới mỗi 10 giây)'
+                }
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    sseState === 'LIVE'
+                      ? 'bg-emerald-500 animate-pulse'
+                      : sseState === 'RECONNECTING'
+                      ? 'bg-amber-500 animate-ping'
+                      : 'bg-slate-400'
+                  }`}
+                />
+                <span>{sseState === 'LIVE' ? 'Realtime' : sseState === 'RECONNECTING' ? 'Đang nối lại...' : 'Đồng bộ tự động'}</span>
+              </span>
+
+              <button
+                type="button"
+                onClick={handleManualPortalRefresh}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-charcoal hover:text-primary bg-surface-soft hover:bg-canvas border border-hairline-soft rounded-lg transition cursor-pointer"
+                title="Làm mới dữ liệu tab hiện tại ngay lập tức (không cần F5)"
+              >
+                <RefreshCw size={13} className={isManualRefreshing ? 'animate-spin text-primary' : ''} />
+                <span>Làm mới</span>
+              </button>
+            </div>
+
             {/* RBAC Role Indicator Badge */}
             <div className="hidden sm:flex items-center gap-2 bg-surface-soft border border-hairline-soft px-3 py-1.5 rounded-lg text-xs">
               <ShieldCheck size={14} className={userRole === 'ADMIN'? 'text-attention': 'text-primary'} />
@@ -372,13 +468,22 @@ export const AdminPortalPage: React.FC = () => {
                             <span className="truncate">{item.label}</span>
                           </div>
 
-                          {item.badge && (
-                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold flex-shrink-0 ${
-                              isActive? 'bg-white/20 text-white': 'bg-surface-soft dark:bg-[#1f2b3e] text-steel dark:text-slate-300 group-hover:bg-hairline-soft'
-                            }`}>
-                              {item.badge}
-                            </span>
-                          )}
+                          {(() => {
+                            const unreadCount = unreadByTab[item.id] || 0;
+                            const badgeText = unreadCount > 0 ? `+${unreadCount}` : item.badge;
+                            if (!badgeText) return null;
+                            return (
+                              <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold flex-shrink-0 ${
+                                unreadCount > 0
+                                  ? 'bg-rose-500 text-white animate-pulse'
+                                  : isActive
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-surface-soft dark:bg-[#1f2b3e] text-steel dark:text-slate-300 group-hover:bg-hairline-soft'
+                              }`}>
+                                {badgeText}
+                              </span>
+                            );
+                          })()}
                         </button>
                       );
                     })}
@@ -462,6 +567,40 @@ export const AdminPortalPage: React.FC = () => {
 
         {/* Dynamic Content Panel */}
         <main className="flex-1 min-w-0">
+          {realtimeBanner && (
+            <div className="mb-4 px-4 py-2.5 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 rounded-xl flex items-center justify-between gap-3 text-xs text-blue-950 dark:text-blue-100 shadow-xs animate-in fade-in duration-200">
+              <div className="flex items-center gap-2 min-w-0">
+                <BellRing size={15} className="text-blue-600 dark:text-blue-400 flex-shrink-0 animate-bounce" />
+                <span className="font-semibold truncate">
+                  {realtimeBanner.message || `Có cập nhật mới từ hệ thống (${realtimeBanner.domain})`}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {VALID_PORTAL_TABS.includes(realtimeBanner.domain as PortalTab) &&
+                  realtimeBanner.domain !== activeTab &&
+                  !(isStaffOnly && ADMIN_ONLY_TABS.includes(realtimeBanner.domain as PortalTab)) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(realtimeBanner.domain as PortalTab);
+                        setRealtimeBanner(null);
+                      }}
+                      className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-[11px] transition"
+                    >
+                      Xem ngay
+                    </button>
+                  )}
+                <button
+                  type="button"
+                  onClick={() => setRealtimeBanner(null)}
+                  className="p-1 text-blue-500 hover:text-blue-800 rounded"
+                  aria-label="Đóng thông báo"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+          )}
           <PortalErrorBoundary key={activeTab}>
             <Suspense fallback={<PortalTabLoadingFallback />}>
               {activeTab === 'DASHBOARD' && isAdmin && <PortalDashboardView />}

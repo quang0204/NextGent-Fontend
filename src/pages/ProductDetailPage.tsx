@@ -4,6 +4,7 @@ import { productService } from '../services/productService';
 import { promotionService, getCountdownParts } from '../services/promotionService';
 import { orderService } from '../services/orderService';
 import { sharedStore } from '../services/sharedStore';
+import { useStorefrontRevalidate } from '../hooks/useStorefrontRevalidate';
 import { Product, ProductVariant } from '../types/product';
 import { ProductReview } from '../types/review';
 import { OrderDetail, OrderItemSnapshot } from '../types/order';
@@ -134,6 +135,34 @@ export const ProductDetailPage: React.FC = () => {
     });
     return () => unsub();
   }, [id]);
+
+  // Tự đồng bộ lại giá/tồn kho/đánh giá khi khách quay lại tab sản phẩm (tạm hoãn nếu đang viết đánh giá)
+  useStorefrontRevalidate({
+    enabled: Boolean(id),
+    paused: Boolean(showReviewForm || reviewComment.trim()),
+    cooldownMs: 10000,
+    onRevalidate: async () => {
+      const prodId = id ? parseInt(id, 10) : 1;
+      const [data, revs, activePromos] = await Promise.all([
+        productService.getProductById(prodId),
+        productService.getReviews(prodId),
+        promotionService.getActivePromotions().catch(() => []),
+      ]);
+      const matchedPromo = activePromos.find(pr => pr.variants?.some(v => Number(v.productId) === prodId));
+      setFlashSaleEndAt(matchedPromo?.endAt || null);
+      if (data) {
+        setProduct(data);
+        setSelectedVariant(prev =>
+          prev
+            ? data.variants.find(v => v.variantId === prev.variantId) || data.variants[0]
+            : data.variants[0]
+        );
+      }
+      setReviews(
+        revs.filter(r => r.status !== 'HIDDEN' && !sharedStore.isReviewHidden(r.reviewId))
+      );
+    },
+  });
 
   useEffect(() => {
     if (!reservedOrder) return;
