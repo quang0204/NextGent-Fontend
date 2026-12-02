@@ -31,9 +31,7 @@ import {
   Cpu,
   Laptop,
   Flame,
-  Star,
-  Pause,
-  Play
+  Star
 } from 'lucide-react';
 
 const SECTION_META_BY_KEY: Record<string, { title: string; subtitle: string; ctaText: string }> = {
@@ -129,7 +127,6 @@ export const HomePage: React.FC = () => {
   const flashSaleSliderRef = useRef<HTMLDivElement>(null);
   const [isFlashSalePaused, setIsFlashSalePaused] = useState(false);
   const [isFlashSaleFocused, setIsFlashSaleFocused] = useState(false);
-  const [isFlashSaleManuallyPaused, setIsFlashSaleManuallyPaused] = useState(false);
   const [isFlashSaleInView, setIsFlashSaleInView] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -229,10 +226,9 @@ export const HomePage: React.FC = () => {
   const [currentBannerSlide, setCurrentBannerSlide] = useState(0);
   const [isBannerHovered, setIsBannerHovered] = useState(false);
   const [isBannerFocused, setIsBannerFocused] = useState(false);
-  const [isBannerManuallyPaused, setIsBannerManuallyPaused] = useState(false);
 
   const isBannerAutoPaused =
-    isBannerHovered || isBannerFocused || isBannerManuallyPaused || prefersReducedMotion;
+    isBannerHovered || isBannerFocused || prefersReducedMotion;
 
   useEffect(() => {
     if (isBannerAutoPaused || banners.length <= 1) return;
@@ -344,7 +340,6 @@ export const HomePage: React.FC = () => {
       !isFlashSaleInView ||
       isFlashSalePaused ||
       isFlashSaleFocused ||
-      isFlashSaleManuallyPaused ||
       prefersReducedMotion ||
       flashSaleProducts.length <= 1
     ) {
@@ -368,7 +363,6 @@ export const HomePage: React.FC = () => {
     isFlashSaleInView,
     isFlashSalePaused,
     isFlashSaleFocused,
-    isFlashSaleManuallyPaused,
     prefersReducedMotion,
     flashSaleProducts.length,
   ]);
@@ -508,23 +502,6 @@ export const HomePage: React.FC = () => {
             })}
           </div>
 
-          {/* Nút Tạm dừng / Tiếp tục trình chiếu banner */}
-          {banners.length > 1 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setIsBannerManuallyPaused((prev) => !prev);
-              }}
-              aria-label={isBannerManuallyPaused ? 'Tiếp tục trình chiếu banner' : 'Tạm dừng trình chiếu banner'}
-              aria-pressed={isBannerManuallyPaused}
-              className="absolute top-3 left-3 sm:top-4 sm:left-4 w-8 h-8 rounded-full bg-black/55 hover:bg-black/75 text-white border border-white/15 flex items-center justify-center transition-colors z-20 cursor-pointer"
-            >
-              {isBannerManuallyPaused ? <Play size={14} /> : <Pause size={14} />}
-            </button>
-          )}
-
           {/* Nút điều hướng trước / sau */}
           <button
             type="button"
@@ -602,17 +579,6 @@ export const HomePage: React.FC = () => {
 
               <div className="flex items-center gap-3 self-start sm:self-auto">
                 <FlashSaleCountdown endAt={flashSaleEndAt} />
-                {flashSaleProducts.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setIsFlashSaleManuallyPaused((prev) => !prev)}
-                    aria-label={isFlashSaleManuallyPaused ? 'Tiếp tục trượt Flash Sale' : 'Tạm dừng trượt Flash Sale'}
-                    aria-pressed={isFlashSaleManuallyPaused}
-                    className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/15 flex items-center justify-center transition-colors cursor-pointer"
-                  >
-                    {isFlashSaleManuallyPaused ? <Play size={14} /> : <Pause size={14} />}
-                  </button>
-                )}
               </div>
             </div>
 

@@ -7,7 +7,6 @@ import {
   AlertTriangle, 
   CheckCircle2, 
   RotateCcw, 
-  ArrowUpRight,
   Package,
   Clock,
   Truck,
@@ -93,7 +92,7 @@ export const PortalDashboardView: React.FC = () => {
   const debouncedSlowSearchTerm = useDebounce(slowSearchTerm, 300);
 
   // Dashboard Biểu đồ doanh thu theo Ngày, Tuần, Tháng, Danh mục & Thương hiệu
-  const [revenuePeriod, setRevenuePeriod] = useState<'DAY' | 'WEEK' | 'MONTH'>('DAY');
+  const [revenuePeriod, setRevenuePeriod] = useState<'DAY' | 'WEEK' | 'MONTH'>('MONTH');
   const [breakdownTab, setBreakdownTab] = useState<'CATEGORY' | 'BRAND'>('CATEGORY');
   const [revenueAnalytics, setRevenueAnalytics] = useState<RevenueAnalyticsResponse | null>(null);
   const [isLoadingRevenue, setIsLoadingRevenue] = useState(false);
@@ -155,11 +154,12 @@ export const PortalDashboardView: React.FC = () => {
     };
   }, [debouncedSlowSearchTerm, slowSortBy, slowSeverityFilter, slowCategoryId, refreshTrigger]);
 
-  const maxTimelineRevenue = useMemo(() => {
-    if (!revenueAnalytics || !revenueAnalytics.timeline || revenueAnalytics.timeline.length === 0) return 1;
-    const maxVal = Math.max(...revenueAnalytics.timeline.map(t => Number(t.revenue) || 0));
-    return maxVal > 0 ? maxVal : 1;
+  const peakTimelineRevenue = useMemo(() => {
+    if (!revenueAnalytics || !revenueAnalytics.timeline || revenueAnalytics.timeline.length === 0) return 0;
+    return Math.max(...revenueAnalytics.timeline.map(t => Number(t.revenue) || 0), 0);
   }, [revenueAnalytics]);
+
+  const maxTimelineRevenue = peakTimelineRevenue > 0 ? peakTimelineRevenue : 1;
 
   // Modal áp dụng chính sách xả hàng
   const [clearanceModalItem, setClearanceModalItem] = useState<{
@@ -239,8 +239,10 @@ export const PortalDashboardView: React.FC = () => {
 
   // NGUYÊN TẮC HẠCH TOÁN DOANH THU CHUẨN KHOÁ LUẬN:
   const completedOrders = orders.filter(o => o.status === 'COMPLETED');
-  // Doanh thu Hoàn tất (Gross) tính chuẩn xác từ các đơn hàng giao thành công (COMPLETED)
-  const grossRevenue = revenueAnalytics?.totalRevenue ?? completedOrders.reduce((sum, o) => sum + Number((o as any).finalAmount ?? o.totalAmount ?? 0), 0);
+  // Doanh thu Hoàn tất (Gross) tính chuẩn xác toàn thời gian từ các đơn hàng giao thành công (COMPLETED) trong CSDL
+  const grossRevenue =
+    revenueAnalytics?.allTimeTotalRevenue ??
+    completedOrders.reduce((sum, o) => sum + Number((o as any).finalAmount ?? o.totalAmount ?? 0), 0);
   const returnDeduction = paymentSummary?.totalRefunded ?? 0; 
   const netRevenue = Math.max(0, grossRevenue - returnDeduction);
 
@@ -250,7 +252,7 @@ export const PortalDashboardView: React.FC = () => {
   // Thống kê phân loại đơn hàng (ưu tiên số liệu tổng hợp toàn CSDL từ pipelineSummary)
   const completedCount = pipelineSummary
     ? Number(pipelineSummary.completed || 0)
-    : (revenueAnalytics?.totalOrders ?? completedOrders.length);
+    : (revenueAnalytics?.allTimeTotalOrders ?? revenueAnalytics?.totalOrders ?? completedOrders.length);
   const shippingCount = pipelineSummary
     ? Number(pipelineSummary.shipping || 0)
     : orders.filter(o => o.status === 'SHIPPING').length;
@@ -857,29 +859,9 @@ export const PortalDashboardView: React.FC = () => {
             {formatVND(netRevenue)}
           </div>
           <div className="text-[11px] font-medium flex items-center gap-1 mt-2">
-            {revenueAnalytics?.monthOverMonthGrowthPercent != null ? (
-              <>
-                <span
-                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] border ${
-                    revenueAnalytics.monthOverMonthGrowthPercent >= 0
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                      : 'bg-rose-50 border-rose-200 text-rose-700'
-                  }`}
-                >
-                  <ArrowUpRight
-                    size={11}
-                    className={revenueAnalytics.monthOverMonthGrowthPercent < 0 ? 'rotate-90' : ''}
-                  />
-                  {revenueAnalytics.monthOverMonthGrowthPercent >= 0 ? '+' : ''}
-                  {revenueAnalytics.monthOverMonthGrowthPercent}%
-                </span>
-                <span className="text-slate-400 font-normal">so với tháng trước</span>
-              </>
-            ) : (
-              <span className="text-slate-400 font-normal">
-                Doanh thu thực nhận sau giảm trừ đổi trả
-              </span>
-            )}
+            <span className="text-slate-400 font-normal">
+              Doanh thu thực nhận sau giảm trừ đổi trả
+            </span>
           </div>
         </div>
 
@@ -1055,7 +1037,7 @@ export const PortalDashboardView: React.FC = () => {
                 </p>
               </div>
               <span className="text-[10px] font-mono text-slate-500 bg-white/80 px-2 py-0.5 rounded border border-slate-200/60 self-start sm:self-auto">
-                Đỉnh: {formatVND(maxTimelineRevenue)}
+                Đỉnh: {formatVND(peakTimelineRevenue)}
               </span>
             </div>
 
