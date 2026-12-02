@@ -1,9 +1,9 @@
-import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { getVietnameseErrorMessage, isRawTechnicalError } from '../utils/errorMessage';
 
 // Backend context path chuẩn: http://localhost:8080/nextgen/api/v1
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/nextgen/api/v1';
+  import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8080/nextgen/api/v1';
 
 export function getStoredUser(): { userId?: number; fullName?: string; phone?: string; email?: string; role?: string } {
   if (typeof window === 'undefined') return {};
@@ -52,9 +52,10 @@ export const refreshAccessToken = async (): Promise<string> => {
     return refreshPromise;
   }
 
+  const tokenBeforeRefresh = localStorage.getItem('access_token');
   const legacyRefreshToken = localStorage.getItem('refresh_token');
   const hasSession = Boolean(
-    localStorage.getItem('access_token') ||
+    tokenBeforeRefresh ||
       legacyRefreshToken ||
       localStorage.getItem('nextpick_user_v2')
   );
@@ -65,7 +66,7 @@ export const refreshAccessToken = async (): Promise<string> => {
 
   refreshPromise = (async () => {
     try {
-      if (import.meta.env.DEV) {
+      if (import.meta.env?.DEV) {
         console.log(`[API REFRESH] 🔄 Đang làm mới Access Token từ ${API_BASE_URL}/auth/refresh-token`);
       }
       const refreshResponse = await axios.post(
@@ -92,6 +93,10 @@ export const refreshAccessToken = async (): Promise<string> => {
         refreshData?.error === 'USER_LOCKED'
           ? (refreshData?.reason || refreshData?.message)
           : undefined;
+      const currentToken = localStorage.getItem('access_token');
+      if (!lockReason && currentToken && currentToken !== tokenBeforeRefresh) {
+        return currentToken;
+      }
       clearSessionAndNotify(lockReason);
       throw refreshErr;
     } finally {

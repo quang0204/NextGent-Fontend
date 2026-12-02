@@ -763,8 +763,9 @@ export const PortalUsersView: React.FC = () => {
               </button>
               <button
                 type="button"
+                disabled={isSubmittingLock}
                 onClick={handleConfirmLockToggle}
-                className={`px-4 py-2 text-xs font-semibold text-white rounded-xl shadow-sm transition ${
+                className={`px-4 py-2 text-xs font-semibold text-white rounded-xl shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed ${
                   selectedUserForLock.status === 'ACTIVE'? 'bg-rose-600 hover:bg-rose-700': 'bg-emerald-600 hover:bg-emerald-700'
                 }`}
               >
@@ -842,8 +843,8 @@ export const PortalUsersView: React.FC = () => {
                 </label>
                 <PasswordInput
                   required
-                  minLength={6}
-                  placeholder="Nhập mật khẩu cho tài khoản, tối thiểu 6 ký tự..."
+                  minLength={8}
+                  placeholder="Tối thiểu 8 ký tự gồm chữ hoa, thường, số, ký tự đặc biệt..."
                   value={newPassword}
                   onChange={e => setNewPassword(e.target.value)}
                   className="!h-10 !py-2 !px-3.5 !border-slate-300 !rounded-xl focus:!ring-1 focus:!ring-blue-500 focus:!border-blue-500 text-xs"

@@ -240,13 +240,6 @@ export function formatFullAddress(
   const parts = [detail?.trim(), ward?.trim(), district?.trim(), province?.trim()]
     .filter(Boolean) as string[];
 
-  const unique: string[] = [];
-  parts.forEach((part) => {
-    if (part && !unique.includes(part)) {
-      unique.push(part);
-    }
-  });
-
-  return unique.join(', ');
+  return parts.join(', ');
 }
 

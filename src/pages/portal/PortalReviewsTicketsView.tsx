@@ -76,19 +76,16 @@ export const PortalReviewsTicketsView: React.FC = () => {
   });
   const [ticketStatusFilter, setTicketStatusFilter] = useState<'ALL' | 'WAITING' | 'RESOLVED' | 'REJECTED'>('ALL');
   const [ticketPage, setTicketPage] = useState(1);
-  const [ticketPageSize, setTicketPageSize] = useState(8);
+  const [ticketPageSize, setTicketPageSize] = useState(10);
   const [selectedTicket, setSelectedTicket] = useState<PortalSupportTicket | null>(null);
   const [ticketReplyText, setTicketReplyText] = useState('');
   const [isUpdatingTicket, setIsUpdatingTicket] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const debouncedReviewSearch = useDebounce(reviewSearch, 300);
   const prevReviewFiltersRef = useRef({ ratingFilter, debouncedReviewSearch });
 
-  const isServerPaginatedTickets =
-    ticketStatusFilter === 'ALL' || ticketStatusFilter === 'RESOLVED';
-  const fetchTicketPage = isServerPaginatedTickets ? ticketPage : 1;
-  const fetchTicketSize = isServerPaginatedTickets ? ticketPageSize : 100;
-  const fetchTicketStatus = ticketStatusFilter === 'RESOLVED' ? 'RESOLVED' : undefined;
+  const fetchTicketStatus = ticketStatusFilter !== 'ALL' ? ticketStatusFilter : undefined;
 
   // API 12.3: Tải danh sách đánh giá quản trị (phân trang server + debounce tìm kiếm)
   useEffect(() => {
@@ -112,19 +109,24 @@ export const PortalReviewsTicketsView: React.FC = () => {
       if (active && Array.isArray(res?.items)) {
         setReviews(mapModeratedReviews(res.items));
         setReviewTotalItems(res.pageInfo?.totalElements ?? res.items.length);
+        setLoadError(null);
       }
-    }).catch(() => {});
+    }).catch((err: any) => {
+      if (active) {
+        setLoadError(err?.response?.data?.message || err?.message || 'Không thể tải danh sách đánh giá.');
+      }
+    });
     return () => {
       active = false;
     };
   }, [reviewPage, reviewPageSize, ratingFilter, debouncedReviewSearch]);
 
-  // API 12.5: Tải danh sách phiếu hỗ trợ quản trị (tránh gửi status WAITING/REJECTED không hợp lệ lên BE)
+  // API 12.5: Tải danh sách phiếu hỗ trợ quản trị (phân trang server-side cho tất cả trạng thái)
   useEffect(() => {
     let active = true;
     ticketService.getAdminTickets({
-      page: fetchTicketPage,
-      size: fetchTicketSize,
+      page: ticketPage,
+      size: ticketPageSize,
       status: fetchTicketStatus,
     }).then(res => {
       if (active && Array.isArray(res?.items)) {
@@ -133,15 +135,20 @@ export const PortalReviewsTicketsView: React.FC = () => {
         if (res.statusCounts) {
           setTicketStatusCounts(res.statusCounts);
         }
+        setLoadError(null);
       }
-    }).catch(() => {});
+    }).catch((err: any) => {
+      if (active) {
+        setLoadError(err?.response?.data?.message || err?.message || 'Không thể tải danh sách phiếu hỗ trợ.');
+      }
+    });
     return () => {
       active = false;
     };
-  }, [fetchTicketPage, fetchTicketSize, fetchTicketStatus, ticketStatusFilter]);
+  }, [ticketPage, ticketPageSize, fetchTicketStatus]);
 
   const loadAdminReviewsAndTickets = useCallback(async () => {
-    await Promise.allSettled([
+    const results = await Promise.allSettled([
       reviewService.getAdminReviews({
         page: reviewPage,
         size: reviewPageSize,
@@ -154,8 +161,8 @@ export const PortalReviewsTicketsView: React.FC = () => {
         }
       }),
       ticketService.getAdminTickets({
-        page: fetchTicketPage,
-        size: fetchTicketSize,
+        page: ticketPage,
+        size: ticketPageSize,
         status: fetchTicketStatus,
       }).then(res => {
         if (Array.isArray(res?.items)) {
@@ -167,13 +174,21 @@ export const PortalReviewsTicketsView: React.FC = () => {
         }
       }),
     ]);
+
+    const rejected = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (rejected) {
+      const err: any = rejected.reason;
+      setLoadError(err?.response?.data?.message || err?.message || 'Không thể tải dữ liệu đánh giá & phiếu hỗ trợ.');
+    } else {
+      setLoadError(null);
+    }
   }, [
     reviewPage,
     reviewPageSize,
     ratingFilter,
     debouncedReviewSearch,
-    fetchTicketPage,
-    fetchTicketSize,
+    ticketPage,
+    ticketPageSize,
     fetchTicketStatus,
   ]);
 
@@ -261,37 +276,11 @@ export const PortalReviewsTicketsView: React.FC = () => {
     }
   };
 
-  const filteredTickets = useMemo(() => {
-    if (isServerPaginatedTickets) {
-      return tickets;
-    }
-    return tickets.filter(t => {
-      if (ticketStatusFilter === 'WAITING') return isTicketWaiting(t.status);
-      if (ticketStatusFilter === 'REJECTED') return isTicketRejected(t.status);
-      return true;
-    });
-  }, [tickets, isServerPaginatedTickets, ticketStatusFilter]);
-
-  const displayedTickets = useMemo(() => {
-    if (isServerPaginatedTickets) {
-      return tickets;
-    }
-    const start = (ticketPage - 1) * ticketPageSize;
-    return filteredTickets.slice(start, start + ticketPageSize);
-  }, [tickets, isServerPaginatedTickets, filteredTickets, ticketPage, ticketPageSize]);
-
-  const effectiveTicketTotal = isServerPaginatedTickets
-    ? ticketTotalItems
-    : filteredTickets.length;
+  const displayedTickets = tickets;
+  const effectiveTicketTotal = ticketTotalItems;
 
   const waitingTicketsCount =
     (ticketStatusCounts?.OPEN || 0) + (ticketStatusCounts?.IN_PROGRESS || 0);
-
-  useEffect(() => {
-    if (!isServerPaginatedTickets && ticketPage > 1 && (ticketPage - 1) * ticketPageSize >= filteredTickets.length) {
-      setTicketPage(Math.max(1, Math.ceil(filteredTickets.length / ticketPageSize)));
-    }
-  }, [isServerPaginatedTickets, ticketPage, ticketPageSize, filteredTickets.length]);
 
   return (
     <div className="space-y-6">
@@ -300,6 +289,20 @@ export const PortalReviewsTicketsView: React.FC = () => {
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs px-4 py-3 rounded-lg flex items-center gap-2 shadow-sm animate-fade-in">
           <CheckCircle size={16} className="text-emerald-600 flex-shrink-0" />
           <span>{toastMsg}</span>
+        </div>
+      )}
+
+      {/* Error Banner */}
+      {loadError && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-800 text-xs px-4 py-3 rounded-lg flex flex-wrap items-center justify-between gap-3">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={loadAdminReviewsAndTickets}
+            className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold transition"
+          >
+            Thử lại
+          </button>
         </div>
       )}
 

@@ -502,7 +502,7 @@ const mapProductDtosToFrontend = async (
   );
 };
 
-const MAX_CATALOG_PAGES = 5;
+const MAX_CATALOG_PAGES = 20;
 const CATALOG_PAGE_BATCH_SIZE = 3;
 
 const fetchAllProductPages = async (
@@ -941,16 +941,23 @@ export const productService = {
     const s = (explicitSort && explicitSort !== 'newest')
       ? explicitSort
       : (parsedSearch?.suggestedSort || explicitSort || 'newest');
+    const getMinSalePrice = (p: Product) => {
+      const prices = p.variants
+        .map((v) => (v.salePrice > 0 ? v.salePrice : v.listPrice || 0))
+        .filter((price) => price > 0);
+      return prices.length > 0 ? Math.min(...prices) : p.variants[0]?.salePrice || 0;
+    };
     switch (s) {
       case 'price_asc':
-        results.sort((a, b) => (a.variants[0]?.salePrice || 0) - (b.variants[0]?.salePrice || 0));
+        results.sort((a, b) => getMinSalePrice(a) - getMinSalePrice(b));
         break;
       case 'price_desc':
-        results.sort((a, b) => (b.variants[0]?.salePrice || 0) - (a.variants[0]?.salePrice || 0));
+        results.sort((a, b) => getMinSalePrice(b) - getMinSalePrice(a));
         break;
       case 'best_seller':
         results.sort((a, b) => (b.soldCount || 0) - (a.soldCount || 0));
         break;
+      case 'rating':
       case 'rating_desc':
         results.sort((a, b) => (b.rating || 0) - (a.rating || 0));
         break;
@@ -1346,7 +1353,8 @@ export const productService = {
       if (res.data?.success && res.data?.data) {
         const compareData = res.data.data;
         const rawProducts = compareData.products || [];
-        const products = rawProducts.map(mapApiProductToFrontend);
+        const mappedProducts = rawProducts.map(mapApiProductToFrontend);
+        const products = await applyActivePromotionsToProducts(mappedProducts);
         return {
           rootCategory: compareData.rootCategory,
           products,

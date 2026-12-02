@@ -1,39 +1,87 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useWishlistStore } from '../stores/wishlistStore';
-import { productService } from '../services/productService';
+import { wishlistService, WishlistItem } from '../services/wishlistService';
 import { Product } from '../types/product';
 import { ProductCard } from '../components/product/ProductCard';
-import { Heart, ArrowLeft, Trash2 } from 'lucide-react';
+import { Heart, ArrowLeft } from 'lucide-react';
+
+const mapWishlistItemToProduct = (item: WishlistItem): Product => {
+  const salePrice = Number(item.priceFrom || item.basePrice || 0);
+  const listPrice = Number(item.basePrice || item.priceFrom || 0);
+  return {
+    productId: item.productId,
+    name: item.productName,
+    brandName: '',
+    categoryName: '',
+    status: item.status || 'ACTIVE',
+    isInstallment0: false,
+    warrantyPolicy: '',
+    thumbnail: item.thumbnailUrl || item.images?.[0] || '',
+    gallery: item.images || [],
+    variants: [
+      {
+        variantId: item.productId,
+        productId: item.productId,
+        sku: '',
+        color: '',
+        listPrice,
+        salePrice,
+        onHandQty: 1,
+        reservedQty: 0,
+        availableQty: 1,
+        imageUrl: item.thumbnailUrl || item.images?.[0] || '',
+      },
+    ],
+    rating: 0,
+    reviewCount: 0,
+    specGroups: [],
+    highlights: item.specs || [],
+  };
+};
 
 export const WishlistPage: React.FC = () => {
-  const { productIds, toggleWishlist, syncWithBackend } = useWishlistStore();
-  const [allProducts, setAllProducts] = useState<Product[]>([]);
+  const { productIds, syncWithBackend } = useWishlistStore();
+  const [wishlistProducts, setWishlistProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    syncWithBackend();
-  }, [syncWithBackend]);
-
-  useEffect(() => {
     let isMounted = true;
-    const loadCatalog = async () => {
+    const loadWishlist = async () => {
       setIsLoading(true);
-      const all = await productService.getProducts();
-      if (isMounted) {
-        setAllProducts(all);
-        setIsLoading(false);
+      const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
+      if (!token) {
+        if (isMounted) {
+          setWishlistProducts([]);
+          setIsLoading(false);
+        }
+        return;
+      }
+      try {
+        await syncWithBackend();
+        const res = await wishlistService.getWishlist({ page: 1, size: 100 });
+        if (isMounted) {
+          setWishlistProducts((res.items || []).map(mapWishlistItemToProduct));
+        }
+      } catch {
+        if (isMounted) {
+          setWishlistProducts([]);
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
       }
     };
-    loadCatalog();
+    loadWishlist();
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [syncWithBackend]);
 
   const products = useMemo(
-    () => allProducts.filter((p) => productIds.includes(p.productId)),
-    [allProducts, productIds]
+    () => wishlistProducts.filter((p) => productIds.includes(p.productId)),
+    [wishlistProducts, productIds]
   );
 
   if (productIds.length === 0) {

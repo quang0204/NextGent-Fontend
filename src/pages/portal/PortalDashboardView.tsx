@@ -54,6 +54,33 @@ import { OrderDetail, OrderPipelineSummary } from '../../types/order';
 import { PortalInventoryItem } from '../../types/portal';
 import { useToastStore } from '../../stores/toastStore';
 
+const formatLocalIsoDate = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const getPaymentSummaryRange = (period: 'DAY' | 'WEEK' | 'MONTH') => {
+  const now = new Date();
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let label = '6 tháng gần nhất';
+  if (period === 'DAY') {
+    from.setDate(from.getDate() - 6);
+    label = '7 ngày gần nhất';
+  } else if (period === 'WEEK') {
+    from.setDate(from.getDate() - 27);
+    label = '4 tuần gần nhất';
+  } else {
+    from.setMonth(from.getMonth() - 6);
+  }
+  return {
+    fromDate: formatLocalIsoDate(from),
+    toDate: formatLocalIsoDate(now),
+    label,
+  };
+};
+
 export const PortalDashboardView: React.FC = () => {
   const [orders, setOrders] = useState<OrderDetail[]>([]);
   const [inventories, setInventories] = useState<PortalInventoryItem[]>([]);
@@ -96,7 +123,13 @@ export const PortalDashboardView: React.FC = () => {
   const [breakdownTab, setBreakdownTab] = useState<'CATEGORY' | 'BRAND'>('CATEGORY');
   const [revenueAnalytics, setRevenueAnalytics] = useState<RevenueAnalyticsResponse | null>(null);
   const [isLoadingRevenue, setIsLoadingRevenue] = useState(false);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [hoveredPoint, setHoveredPoint] = useState<any | null>(null);
+
+  const paymentSummaryRange = useMemo(
+    () => getPaymentSummaryRange(revenuePeriod),
+    [revenuePeriod]
+  );
 
   // Đồng bộ Báo cáo Top 10 từ Backend (độc lập với bộ lọc khác)
   useEffect(() => {
@@ -119,22 +152,48 @@ export const PortalDashboardView: React.FC = () => {
     };
   }, [top10Metric, top10Scope, top10TimeRange, top10CategoryId, refreshTrigger]);
 
-  // Đồng bộ Doanh thu theo kỳ từ Backend (độc lập với bộ lọc khác)
+  // Đồng bộ Doanh thu theo kỳ & Đối soát hoàn tiền theo cùng kỳ từ Backend
   useEffect(() => {
     let active = true;
     setIsLoadingRevenue(true);
-    reportService.getRevenueAnalytics(revenuePeriod)
-      .then(res => {
-        if (active && res) setRevenueAnalytics(res);
+    Promise.allSettled([
+      reportService.getRevenueAnalytics(revenuePeriod),
+      paymentService.getPaymentSummary({
+        fromDate: paymentSummaryRange.fromDate,
+        toDate: paymentSummaryRange.toDate,
+      }),
+    ])
+      .then(([revResult, payResult]) => {
+        if (!active) return;
+        if (revResult.status === 'fulfilled' && revResult.value) {
+          setRevenueAnalytics(revResult.value);
+        }
+        if (payResult.status === 'fulfilled' && payResult.value) {
+          setPaymentSummary(payResult.value);
+        }
+        const firstErr =
+          revResult.status === 'rejected'
+            ? revResult.reason
+            : payResult.status === 'rejected'
+              ? payResult.reason
+              : null;
+        if (firstErr) {
+          const msg =
+            firstErr?.response?.data?.message ||
+            firstErr?.message ||
+            'Không thể tải dữ liệu phân tích doanh thu từ máy chủ.';
+          setDashboardError(msg);
+        } else {
+          setDashboardError(null);
+        }
       })
-      .catch(() => {})
       .finally(() => {
         if (active) setIsLoadingRevenue(false);
       });
     return () => {
       active = false;
     };
-  }, [revenuePeriod, refreshTrigger]);
+  }, [revenuePeriod, paymentSummaryRange, refreshTrigger]);
 
   // Đồng bộ Báo cáo Hàng bán chậm từ Backend (độc lập với bộ lọc khác)
   useEffect(() => {
@@ -182,10 +241,7 @@ export const PortalDashboardView: React.FC = () => {
 
   // 1. Tải dữ liệu cốt lõi từ Backend API (tách biệt khỏi các báo cáo có bộ lọc riêng)
   const loadDashboardCore = useCallback(async () => {
-    await Promise.allSettled([
-      paymentService.getPaymentSummary().then(res => {
-        if (res) setPaymentSummary(res);
-      }),
+    const results = await Promise.allSettled([
       orderService.getAdminOrders({ page: 1, size: 100, status: 'ALL' }).then(res => {
         if (res?.content) {
           setOrders(res.content);
@@ -219,6 +275,13 @@ export const PortalDashboardView: React.FC = () => {
         }
       }),
     ]);
+
+    const rejected = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (rejected) {
+      const err: any = rejected.reason;
+      const msg = err?.response?.data?.message || err?.message || 'Không thể tải đầy đủ dữ liệu bảng điều khiển.';
+      setDashboardError(msg);
+    }
   }, []);
 
   const handleRefreshAll = useCallback(async () => {
@@ -817,6 +880,23 @@ export const PortalDashboardView: React.FC = () => {
         </div>
       </div>
 
+      {/* Cảnh báo lỗi tải dữ liệu Dashboard */}
+      {dashboardError && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={16} className="text-rose-600 flex-shrink-0" />
+            <span>{dashboardError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleRefreshAll}
+            className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold transition"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
       {/* Bảng giải thích quy chuẩn hạch toán */}
       {showAccountingRuleHelp && (
         <div className="p-4 bg-blue-50/70 border border-blue-200 rounded-xl text-xs text-slate-700 relative">
@@ -893,7 +973,7 @@ export const PortalDashboardView: React.FC = () => {
             -{formatVND(returnDeduction)}
           </div>
           <div className="text-[11px] text-slate-500 mt-2">
-            Hoàn tiền bảo hành máy lỗi 7 ngày
+            Hoàn tiền trong kỳ ({paymentSummaryRange.label})
           </div>
         </div>
 

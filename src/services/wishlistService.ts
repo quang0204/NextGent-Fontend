@@ -38,7 +38,12 @@ export const wishlistService = {
    * API 13.1: GET /api/v1/wishlists
    * Lấy danh sách sản phẩm yêu thích (Client - Auth)
    */
-  async getWishlist(page: number = 1, size: number = 10): Promise<WishlistResponse> {
+  async getWishlist(
+    pageOrParams: number | { page?: number; size?: number } = 1,
+    sizeArg: number = 10
+  ): Promise<WishlistResponse> {
+    const page = typeof pageOrParams === 'object' ? (pageOrParams.page ?? 1) : pageOrParams;
+    const size = typeof pageOrParams === 'object' ? (pageOrParams.size ?? 10) : sizeArg;
     const res = await apiClient.get<{
       success: boolean;
       data: WishlistResponse;

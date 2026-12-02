@@ -70,11 +70,20 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, co
   const handleFavoriteClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    toggleWishlist(product.productId);
-    showToast(
-      isFavorited ? `Đã bỏ "${product.name}" khỏi danh sách yêu thích` : `Đã lưu "${product.name}" vào danh sách yêu thích!`,
-      'info'
-    );
+    const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
+    if (!token) {
+      toggleWishlist(product.productId);
+      return;
+    }
+    const nextIsFavorited = toggleWishlist(product.productId);
+    if (nextIsFavorited !== isFavorited) {
+      showToast(
+        nextIsFavorited
+          ? `Đã lưu "${product.name}" vào danh sách yêu thích!`
+          : `Đã bỏ "${product.name}" khỏi danh sách yêu thích`,
+        'info'
+      );
+    }
   };
 
   return (

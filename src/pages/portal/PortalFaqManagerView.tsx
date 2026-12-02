@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import { sharedStore } from '../../services/sharedStore';
+import React, { useState, useEffect, useCallback } from 'react';
 import { faqService } from '../../services/feedbackService';
 import { PortalFaqItem } from '../../types/portal';
 import { useToastStore } from '../../stores/toastStore';
@@ -37,7 +36,7 @@ const formatFaqTopic = (raw?: string): string => {
 };
 
 export const PortalFaqManagerView: React.FC = () => {
-  const [faqs, setFaqs] = useState<PortalFaqItem[]>(sharedStore.getFaqs());
+  const [faqs, setFaqs] = useState<PortalFaqItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [topicFilter, setTopicFilter] = useState('ALL');
 
@@ -50,22 +49,21 @@ export const PortalFaqManagerView: React.FC = () => {
   const [isVisible, setIsVisible] = useState(true);
   const [formError, setFormError] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadFaqs = () => {
-    faqService.getAdminFaqs().then(items => {
+  const loadFaqs = useCallback(async () => {
+    try {
+      setLoadError(null);
+      const items = await faqService.getAdminFaqs();
       setFaqs(items);
-    }).catch(() => {
-      faqService.getFaqs().then(groups => {
-        if (groups && groups.length > 0) {
-          setFaqs(groups.flatMap(g => g.items));
-        }
-      }).catch(() => {});
-    });
-  };
+    } catch (err: any) {
+      setLoadError(err?.response?.data?.message || err?.message || 'Không thể tải danh sách FAQ từ máy chủ.');
+    }
+  }, []);
 
   useEffect(() => {
     loadFaqs();
-  }, []);
+  }, [loadFaqs]);
 
   const showNotification = (msg: string) => {
     setToastMessage(msg);
@@ -236,6 +234,22 @@ export const PortalFaqManagerView: React.FC = () => {
         <div className="p-3 bg-success/10 border border-success/30 text-success rounded-xl text-xs flex items-center gap-2">
           <CheckCircle size={15} />
           <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {loadError && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={15} className="text-rose-600 flex-shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={loadFaqs}
+            className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold transition"
+          >
+            Thử lại
+          </button>
         </div>
       )}
 

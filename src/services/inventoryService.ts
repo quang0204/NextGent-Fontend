@@ -94,63 +94,23 @@ export const inventoryService = {
     const status = params?.status || 'ALL';
     const lowStockOnly = params?.lowStockOnly ?? false;
 
-    try {
-      const res = await apiClient.get<{
-        success: boolean;
-        data: InventoryPageResponse;
-      }>('/admin/inventories', {
-        params: {
-          page,
-          size,
-          ...(keyword ? { keyword } : {}),
-          status,
-          lowStockOnly,
-        },
-      });
-
-      if (res.data?.data?.content) {
-        return res.data.data;
-      }
-    } catch (error) {
-      console.warn('[inventoryService.getInventories] Backend failed or offline, fallback to sharedStore', error);
-    }
-
-    // Fallback sang sharedStore
-    const all = sharedStore.getInventories();
-    const filtered = all.filter((item) => {
-      const matchKeyword = !keyword ||
-        (item.productName || '').toLowerCase().includes(keyword.toLowerCase()) ||
-        (item.sku || '').toLowerCase().includes(keyword.toLowerCase()) ||
-        (item.color || '').toLowerCase().includes(keyword.toLowerCase());
-
-      const matchStatus = !status || status === 'ALL' || item.status === status;
-      const matchLowStock = lowStockOnly ? item.availableQty <= item.minThreshold : true;
-
-      return matchKeyword && matchStatus && matchLowStock;
+    const res = await apiClient.get<{
+      success: boolean;
+      data: InventoryPageResponse;
+    }>('/admin/inventories', {
+      params: {
+        page,
+        size,
+        ...(keyword ? { keyword } : {}),
+        status,
+        lowStockOnly,
+      },
     });
 
-    const start = (page - 1) * size;
-    const paginated = filtered.slice(start, start + size);
-
-    const totalOnHand = all.reduce((sum, i) => sum + i.onHandQty, 0);
-    const totalReserved = all.reduce((sum, i) => sum + i.reservedQty, 0);
-    const totalAvailable = all.reduce((sum, i) => sum + i.availableQty, 0);
-    const lowStockCount = all.filter((i) => i.availableQty <= i.minThreshold).length;
-
-    return {
-      content: paginated,
-      page,
-      size,
-      totalElements: filtered.length,
-      totalPages: Math.ceil(filtered.length / size) || 1,
-      hasNext: page * size < filtered.length,
-      summary: {
-        totalOnHand,
-        totalReserved,
-        totalAvailable,
-        lowStockCount,
-      },
-    };
+    if (res.data?.data?.content) {
+      return res.data.data;
+    }
+    throw new Error('Dữ liệu danh sách tồn kho từ máy chủ không hợp lệ.');
   },
 
   /**
@@ -221,50 +181,24 @@ export const inventoryService = {
     const page = params?.page || 1;
     const size = params?.size || 10;
 
-    try {
-      const res = await apiClient.get<{
-        success: boolean;
-        data: InventoryTransactionsResponse;
-      }>('/admin/inventories/transactions', {
-        params: {
-          page,
-          size,
-          ...(params?.formCode ? { formCode: params.formCode } : {}),
-          ...(params?.txnType ? { txnType: params.txnType } : {}),
-          ...(params?.startDate ? { startDate: params.startDate } : {}),
-          ...(params?.endDate ? { endDate: params.endDate } : {}),
-        },
-      });
-
-      if (res.data?.data?.content) {
-        return res.data.data;
-      }
-    } catch (error) {
-      console.warn('[inventoryService.getTransactions] Backend failed or offline, fallback to sharedStore', error);
-    }
-
-    // Fallback sang sharedStore
-    const all = sharedStore.getMovements();
-    const isAdjustQuery = params?.txnType === 'ADJUST' || params?.txnType === 'ADJUSTMENT';
-    const filtered = all.filter((m) => {
-      const matchForm = !params?.formCode || m.formCode.toLowerCase().includes(params.formCode.toLowerCase());
-      const matchType =
-        !params?.txnType ||
-        params.txnType === 'ALL' ||
-        m.txnType === params.txnType ||
-        (isAdjustQuery && (m.txnType === 'ADJUST' || m.txnType === 'ADJUSTMENT'));
-      return matchForm && matchType;
+    const res = await apiClient.get<{
+      success: boolean;
+      data: InventoryTransactionsResponse;
+    }>('/admin/inventories/transactions', {
+      params: {
+        page,
+        size,
+        ...(params?.formCode ? { formCode: params.formCode } : {}),
+        ...(params?.txnType ? { txnType: params.txnType } : {}),
+        ...(params?.startDate ? { startDate: params.startDate } : {}),
+        ...(params?.endDate ? { endDate: params.endDate } : {}),
+      },
     });
 
-    const start = (page - 1) * size;
-    return {
-      content: filtered.slice(start, start + size),
-      page,
-      size,
-      totalElements: filtered.length,
-      totalPages: Math.ceil(filtered.length / size) || 1,
-      hasNext: page * size < filtered.length,
-    };
+    if (res.data?.data?.content) {
+      return res.data.data;
+    }
+    throw new Error('Dữ liệu biến động kho từ máy chủ không hợp lệ.');
   },
 
   /**
@@ -275,49 +209,16 @@ export const inventoryService = {
     const page = params?.page || 1;
     const size = params?.size || 10;
 
-    try {
-      const res = await apiClient.get<{
-        success: boolean;
-        data: LowStockPageResponse;
-      }>('/admin/inventories/low-stock', {
-        params: { page, size },
-      });
-
-      if (res.data?.data?.content) {
-        return res.data.data;
-      }
-    } catch (error) {
-      console.warn('[inventoryService.getLowStock] Backend failed or offline, fallback to sharedStore', error);
-    }
-
-    // Fallback sang sharedStore
-    const all = sharedStore.getInventories().filter((i) => i.availableQty <= i.minThreshold);
-    const mapped: LowStockAlertItem[] = all.map((i) => {
-      const deficit = Math.max(0, i.minThreshold - i.availableQty);
-      return {
-        variantId: i.variantId,
-        productId: i.productId,
-        productName: i.productName,
-        sku: i.sku,
-        color: i.color,
-        onHandQty: i.onHandQty,
-        reservedQty: i.reservedQty,
-        availableQty: i.availableQty,
-        minThreshold: i.minThreshold,
-        deficit,
-        status: i.status,
-        recommendImportQty: Math.max(10, deficit + 15),
-      };
+    const res = await apiClient.get<{
+      success: boolean;
+      data: LowStockPageResponse;
+    }>('/admin/inventories/low-stock', {
+      params: { page, size },
     });
 
-    const start = (page - 1) * size;
-    return {
-      content: mapped.slice(start, start + size),
-      page,
-      size,
-      totalElements: mapped.length,
-      totalPages: Math.ceil(mapped.length / size) || 1,
-      hasNext: page * size < mapped.length,
-    };
+    if (res.data?.data?.content) {
+      return res.data.data;
+    }
+    throw new Error('Dữ liệu cảnh báo tồn kho từ máy chủ không hợp lệ.');
   },
 };

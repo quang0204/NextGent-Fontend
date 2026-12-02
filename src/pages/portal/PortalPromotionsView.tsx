@@ -242,6 +242,14 @@ export const PortalPromotionsView: React.FC = () => {
   const handleTogglePromotion = async (id: number) => {
     const target = promotions.find(p => p.promotionId === id);
     if (!target) return;
+    if (target.status === 'UPCOMING') {
+      const confirmed = await confirmAction({
+        title: 'Kích hoạt chiến dịch ngay',
+        message: 'Chiến dịch sẽ bắt đầu ngay lập tức và cập nhật thời gian bắt đầu về thời điểm hiện tại.',
+        confirmText: 'Kích hoạt ngay',
+      });
+      if (!confirmed) return;
+    }
     const nextStatus = target.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
     const res = await promotionService.updatePromotionStatus(id, nextStatus);
     if (!res.success) {
@@ -386,10 +394,16 @@ export const PortalPromotionsView: React.FC = () => {
                           className={`text-xs font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 transition ${
                             isActive? 'bg-surface-soft hover:bg-critical/10 text-charcoal hover:text-critical border border-hairline-soft': 'bg-success text-on-primary hover:bg-success/90'
                           }`}
-                          title={isActive? 'Tạm dừng chiến dịch này': 'Kích hoạt chiến dịch này'}
+                          title={
+                            isActive
+                              ? 'Tạm dừng chiến dịch này'
+                              : isUpcoming
+                                ? 'Chiến dịch sẽ bắt đầu ngay lập tức'
+                                : 'Kích hoạt chiến dịch này'
+                          }
                         >
                           <Power size={13} />
-                          <span>{isActive? 'Tạm dừng': 'Kích hoạt'}</span>
+                          <span>{isActive ? 'Tạm dừng' : isUpcoming ? 'Kích hoạt ngay' : 'Kích hoạt'}</span>
                         </button>
                       )}
 

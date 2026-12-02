@@ -179,7 +179,7 @@ export const orderService = {
    * API 8.1: POST /api/v1/orders
    * Đặt hàng Checkout (Tạo Phiếu MB01 & Giữ Chỗ Tồn Kho)
    */
-  async createOrder(payload: CreateOrderPayload, _userRole = 'CUSTOMER', _userName = 'Khách hàng', idempotencyKey?: string): Promise<OrderResponse> {
+  async createOrder(payload: CreateOrderPayload & { buyNow?: boolean }, _userRole = 'CUSTOMER', _userName = 'Khách hàng', idempotencyKey?: string): Promise<OrderResponse> {
     try {
       const normalizedPayload = {
         ...payload,
@@ -361,6 +361,8 @@ export const orderService = {
     status?: string;
     paymentStatus?: string;
     search?: string;
+    fromDate?: string;
+    toDate?: string;
   }): Promise<AdminOrdersPageResponse> {
     const MAX_AUTO_PAGES = 10;
     const PAGE_BATCH_SIZE = 3;
@@ -370,6 +372,8 @@ export const orderService = {
     const status = params?.status || 'ALL';
     const paymentStatus = params?.paymentStatus || 'ALL';
     const search = params?.search?.trim() || undefined;
+    const fromDate = params?.fromDate?.trim() || undefined;
+    const toDate = params?.toDate?.trim() || undefined;
 
     const mapAdminDto = (o: BackendOrderDto): OrderDetail => {
       const mapped = mapBackendOrderToFrontend(o);
@@ -403,6 +407,8 @@ export const orderService = {
           status: status === 'ALL' ? undefined : status,
           paymentStatus: paymentStatus === 'ALL' ? undefined : paymentStatus,
           search,
+          fromDate,
+          toDate,
         }
       });
       return res.data?.data;
@@ -560,13 +566,17 @@ export const orderService = {
   /**
    * API 9.1: Tra cứu hành trình vận chuyển Public theo Mã vận đơn hoặc Mã đơn hàng
    */
-  async trackOrder(orderCode: string, _phone?: string): Promise<OrderDetail | null> {
+  async trackOrder(orderCode: string, phone?: string): Promise<OrderDetail | null> {
     const clean = orderCode.trim().replace(/^#/, '');
+    const cleanPhone = phone?.trim() || undefined;
+    let isForbidden = false;
+    let forbiddenMessage = '';
 
     // 1. Thử gọi API 9.1: GET /api/v1/shipments/track/{trackingCode}
     try {
       const trackRes = await apiClient.get<ApiEnvelope<BackendShipmentTrackDto>>(
-        `/shipments/track/${encodeURIComponent(clean)}`
+        `/shipments/track/${encodeURIComponent(clean)}`,
+        { params: cleanPhone ? { phone: cleanPhone } : undefined }
       );
       if (trackRes.data?.data) {
         const d = trackRes.data.data;
@@ -653,7 +663,12 @@ export const orderService = {
         };
         return mappedOrder;
       }
-    } catch {
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { status?: number; data?: { message?: string } } };
+      if (axiosErr?.response?.status === 403) {
+        isForbidden = true;
+        forbiddenMessage = axiosErr.response.data?.message || 'Vui lòng nhập số điện thoại (hoặc 4 số cuối) để tra cứu đơn hàng này.';
+      }
       // Fallback API 8.3
     }
 
@@ -667,6 +682,12 @@ export const orderService = {
       } catch {
         // Ignored
       }
+    }
+
+    if (isForbidden) {
+      const err = new Error(forbiddenMessage) as Error & { status?: number };
+      err.status = 403;
+      throw err;
     }
 
     return null;

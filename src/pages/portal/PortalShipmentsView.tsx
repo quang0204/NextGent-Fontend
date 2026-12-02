@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { shipmentService } from '../../services/shipmentService';
+import { useDebounce } from '../../hooks/useDebounce';
 import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 import { PortalShipment, ShipmentStatus } from '../../types/portal';
 import { formatVND } from '../../components/common/PriceDisplay';
@@ -29,8 +30,12 @@ import {
 export const PortalShipmentsView: React.FC = () => {
   const [shipments, setShipments] = useState<PortalShipment[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearch = useDebounce(searchTerm, 300);
   const [statusFilter, setStatusFilter] = useState<'ALL' | ShipmentStatus>('ALL');
   const [carrierFilter, setCarrierFilter] = useState<string>('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalElements, setTotalElements] = useState(0);
 
   // Modal nhập lý do giao thất bại & trạng thái đang xử lý nút thao tác nhanh
   const [failingShipment, setFailingShipment] = useState<PortalShipment | null>(null);
@@ -43,18 +48,25 @@ export const PortalShipmentsView: React.FC = () => {
   const [bulkFailReason, setBulkFailReason] = useState('');
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
 
-  // API 9.2: Tải danh sách vận đơn thực tế từ Backend (tuân thủ ALLOWED_PAGE_SIZES <= 100)
+  // API 9.2: Tải danh sách vận đơn phân trang phía máy chủ
   const loadBackendShipments = useCallback(async () => {
     try {
       setLoadError(null);
-      const backendItems = await shipmentService.getAllAdminShipments({ status: 'ALL', maxPages: 10 });
-      setShipments(backendItems);
+      const res = await shipmentService.getAdminShipments({
+        page: currentPage,
+        size: pageSize,
+        status: statusFilter,
+        carrier: carrierFilter !== 'ALL' ? carrierFilter : undefined,
+        search: debouncedSearch.trim() || undefined,
+      });
+      setShipments(res.content);
+      setTotalElements(res.totalElements);
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'Không thể tải danh sách vận đơn từ máy chủ';
       setLoadError(msg);
       console.warn('[PortalShipmentsView] loadBackendShipments error:', msg);
     }
-  }, []);
+  }, [currentPage, pageSize, statusFilter, carrierFilter, debouncedSearch]);
 
   useEffect(() => {
     loadBackendShipments();
@@ -252,53 +264,25 @@ export const PortalShipmentsView: React.FC = () => {
   const carriers = Array.from(new Set(shipments.map(s => s.carrier).filter(Boolean)));
 
   // Thống kê nhanh KPI vận đơn (Tiến trình: Đang chuẩn bị hàng -> Đã lấy hàng -> Đang giao hàng -> Giao thành công / Giao thất bại)
-  const totalCount = shipments.length;
+  const totalCount = totalElements || shipments.length;
   const preparingCount = shipments.filter(s => s.status === 'PREPARING' || s.status === 'WAITING_PICKUP' || s.status === 'PENDING').length;
   const pickedUpCount = shipments.filter(s => s.status === 'PICKED_UP').length;
   const inTransitCount = shipments.filter(s => s.status === 'IN_TRANSIT').length;
   const deliveredCount = shipments.filter(s => s.status === 'DELIVERED').length;
   const failedCount = shipments.filter(s => s.status === 'DELIVERY_FAILED' || s.status === 'FAILED' || s.status === 'PICKUP_FAILED').length;
 
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-
-  const filtered = useMemo(() => {
-    const list = shipments.filter(s => {
-      const matchSearch = 
-        (s.orderCode || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (s.trackingCode || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (s.recipientName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (s.recipientPhone || '').includes(searchTerm);
-      if (!matchSearch) return false;
-      if (statusFilter !== 'ALL') {
-        if (statusFilter === 'PREPARING') {
-          if (s.status !== 'PREPARING' && s.status !== 'WAITING_PICKUP' && s.status !== 'PENDING') return false;
-        } else if (statusFilter === 'DELIVERY_FAILED') {
-          if (s.status !== 'DELIVERY_FAILED' && s.status !== 'FAILED' && s.status !== 'PICKUP_FAILED') return false;
-        } else if (s.status !== statusFilter) {
-          return false;
-        }
-      }
-      if (carrierFilter !== 'ALL' && s.carrier !== carrierFilter) return false;
-      return true;
-    });
-
-    return list.sort((a, b) => {
+  const paginatedShipments = useMemo(() => {
+    return [...shipments].sort((a, b) => {
       const timeA = new Date(a.updatedAt || 0).getTime() || 0;
       const timeB = new Date(b.updatedAt || 0).getTime() || 0;
       if (timeB !== timeA) return timeB - timeA;
       return (Number(b.shipmentId) || 0) - (Number(a.shipmentId) || 0);
     });
-  }, [shipments, searchTerm, statusFilter, carrierFilter]);
-
-  const paginatedShipments = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, currentPage, pageSize]);
+  }, [shipments]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, statusFilter, carrierFilter]);
+  }, [debouncedSearch, statusFilter, carrierFilter, pageSize]);
 
   const getStatusBadge = (status: ShipmentStatus) => {
     switch (status) {
@@ -822,7 +806,7 @@ export const PortalShipmentsView: React.FC = () => {
         {/* Phân trang vận đơn */}
         <PortalPagination
           currentPage={currentPage}
-          totalItems={filtered.length}
+          totalItems={totalElements}
           pageSize={pageSize}
           onPageChange={setCurrentPage}
           onPageSizeChange={setPageSize}

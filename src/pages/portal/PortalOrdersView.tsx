@@ -301,7 +301,9 @@ export const PortalOrdersView: React.FC = () => {
         status: selectedStatus !== 'ALL' ? selectedStatus : undefined,
         paymentStatus: selectedPaymentStatus !== 'ALL' ? selectedPaymentStatus : undefined,
         search: trimmedSearch || undefined,
-      }),
+        fromDate: dateFrom || undefined,
+        toDate: dateTo || undefined,
+      } as any),
       returnService.getAdminReturns({ page: 1, limit: 100 }),
       shipmentService.getAdminShipments({ page: 1, size: 100, status: 'ALL' }),
     ]);
@@ -332,7 +334,7 @@ export const PortalOrdersView: React.FC = () => {
     } else if (shipmentsResult.status === 'rejected') {
       console.warn('[PortalOrdersView] loadAdminShipments error', shipmentsResult.reason);
     }
-  }, [currentPage, pageSize, selectedStatus, selectedPaymentStatus, debouncedSearch]);
+  }, [currentPage, pageSize, selectedStatus, selectedPaymentStatus, debouncedSearch, dateFrom, dateTo]);
 
   useEffect(() => {
     loadAdminOrders();
@@ -525,9 +527,8 @@ export const PortalOrdersView: React.FC = () => {
     setCurrentPage(1);
   }, [debouncedSearch, selectedStatus, selectedPaymentStatus, dateFrom, dateTo, pageSize]);
 
-  // Phân trang phía máy chủ (không slice lại tập kết quả trang hiện tại)
-  const hasClientOnlyFilter = Boolean(searchTerm.trim() || dateFrom || dateTo);
-  const paginationTotalItems = hasClientOnlyFilter ? filteredOrders.length : totalItems;
+  // Phân trang phía máy chủ (search, fromDate, toDate đã được gửi lên server)
+  const paginationTotalItems = totalItems;
   const paginatedOrders = filteredOrders;
 
   // Reset filters

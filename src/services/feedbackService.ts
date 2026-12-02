@@ -307,67 +307,30 @@ export const reviewService = {
       status: normalizedStatus,
     };
 
-    try {
-      const res = await apiClient.get<{
-        success: boolean;
-        data: {
-          items: any[];
-          pageInfo: ReviewPageInfo;
-        };
-      }>('/admin/reviews', { params: requestParams });
+    const res = await apiClient.get<{
+      success: boolean;
+      data: {
+        items: any[];
+        pageInfo: ReviewPageInfo;
+      };
+    }>('/admin/reviews', { params: requestParams });
 
-      if (res.data?.data) {
-        const d = res.data.data;
-        const mappedItems = (d.items || []).map((it) => mapApiReview(it));
-        return {
-          items: mappedItems,
-          pageInfo: d.pageInfo || {
-            page: query.page || 1,
-            size: query.size || 10,
-            totalPages: 1,
-            totalElements: mappedItems.length,
-            hasNext: false,
-          },
-        };
-      }
-    } catch (err) {
-      console.warn('[reviewService.getAdminReviews] Fallback to sharedStore', err);
+    if (res.data?.data) {
+      const d = res.data.data;
+      const mappedItems = (d.items || []).map((it) => mapApiReview(it));
+      return {
+        items: mappedItems,
+        pageInfo: d.pageInfo || {
+          page: query.page || 1,
+          size: query.size || 10,
+          totalPages: 1,
+          totalElements: mappedItems.length,
+          hasNext: false,
+        },
+      };
     }
 
-    // Fallback sang sharedStore (bao gồm cả đánh giá đã ẩn để quản trị)
-    const all = sharedStore.getReviews(undefined, true);
-    let filtered = [...all];
-    if (normalizedStatus) {
-      const target = normalizedStatus === 'HIDDEN' ? 'HIDDEN' : 'PUBLISHED';
-      filtered = filtered.filter((r) => (r.status === 'HIDDEN' ? 'HIDDEN' : 'PUBLISHED') === target);
-    }
-    if (query.rating) {
-      filtered = filtered.filter((r) => r.rating === query.rating);
-    }
-    if (query.search) {
-      const q = query.search.toLowerCase();
-      filtered = filtered.filter(
-        (r) =>
-          (r.comment || '').toLowerCase().includes(q) ||
-          (r.userName || '').toLowerCase().includes(q) ||
-          (r.productName || '').toLowerCase().includes(q)
-      );
-    }
-    const page = query.page || 1;
-    const size = query.size || 10;
-    const start = (page - 1) * size;
-    const slice = filtered.slice(start, start + size);
-
-    return {
-      items: slice,
-      pageInfo: {
-        page,
-        size,
-        totalPages: Math.ceil(filtered.length / size) || 1,
-        totalElements: filtered.length,
-        hasNext: start + size < filtered.length,
-      },
-    };
+    throw new Error('Dữ liệu đánh giá sản phẩm từ máy chủ không hợp lệ.');
   },
 
   /**
@@ -541,23 +504,22 @@ export const ticketService = {
    * Quản lý phiếu hỗ trợ & thống kê trạng thái (Portal - STAFF / ADMIN)
    */
   async getAdminTickets(query: AdminTicketsQuery = {}): Promise<AdminTicketsResponse> {
-    try {
-      const res = await apiClient.get<{
-        success: boolean;
-        data: {
-          items: any[];
-          pageInfo: ReviewPageInfo;
-          statusCounts: {
-            OPEN: number;
-            IN_PROGRESS: number;
-            RESOLVED: number;
-            CLOSED: number;
-            REJECTED?: number;
-          };
+    const res = await apiClient.get<{
+      success: boolean;
+      data: {
+        items: any[];
+        pageInfo: ReviewPageInfo;
+        statusCounts: {
+          OPEN: number;
+          IN_PROGRESS: number;
+          RESOLVED: number;
+          CLOSED: number;
+          REJECTED?: number;
         };
-      }>('/admin/support-tickets', { params: query });
+      };
+    }>('/admin/support-tickets', { params: query });
 
-      if (res.data?.data) {
+    if (res.data?.data) {
         const d = res.data.data;
         const mappedItems: PortalSupportTicket[] = (d.items || []).map((it) => ({
           ticketId: it.ticketId,
@@ -599,45 +561,8 @@ export const ticketService = {
           },
         };
       }
-    } catch (err) {
-      console.warn('[ticketService.getAdminTickets] Fallback to sharedStore', err);
-    }
 
-    // Fallback sang sharedStore
-    const all = sharedStore.getTickets();
-    const openCount = all.filter((t) => t.status === 'WAITING' || (t.status as string) === 'OPEN').length;
-    const inProgressCount = all.filter((t) => (t.status as string) === 'IN_PROGRESS').length;
-    const resolvedCount = all.filter((t) => t.status === 'RESOLVED').length;
-    const closedCount = all.filter((t) => (t.status as string) === 'CLOSED').length;
-    const rejectedCount = all.filter((t) => t.status === 'REJECTED').length;
-
-    let filtered = [...all];
-    if (query.status) {
-      const target = query.status.toUpperCase();
-      filtered = filtered.filter((t) => String(t.status || '').toUpperCase() === target);
-    }
-    const page = query.page || 1;
-    const size = query.size || 10;
-    const start = (page - 1) * size;
-    const slice = filtered.slice(start, start + size);
-
-    return {
-      items: slice,
-      pageInfo: {
-        page,
-        size,
-        totalPages: Math.ceil(filtered.length / size) || 1,
-        totalElements: filtered.length,
-        hasNext: start + size < filtered.length,
-      },
-      statusCounts: {
-        OPEN: openCount,
-        IN_PROGRESS: inProgressCount,
-        RESOLVED: resolvedCount,
-        CLOSED: closedCount,
-        REJECTED: rejectedCount,
-      },
-    };
+    throw new Error('Dữ liệu phiếu hỗ trợ từ máy chủ không hợp lệ.');
   },
 
   /**

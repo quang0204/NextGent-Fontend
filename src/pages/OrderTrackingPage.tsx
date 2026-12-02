@@ -441,6 +441,8 @@ export const OrderTrackingPage: React.FC = () => {
   const [isLoadingPaymentIntent, setIsLoadingPaymentIntent] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const [phoneRequiredError, setPhoneRequiredError] = useState<string | null>(null);
+  const [lastTrackedCode, setLastTrackedCode] = useState<string>(urlCode || '');
 
   // Modal hủy đơn
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -599,16 +601,33 @@ export const OrderTrackingPage: React.FC = () => {
   const fetchOrder = async (code: string, phone?: string) => {
     setIsLoading(true);
     setNotFound(false);
-    const res = await orderService.trackOrder(code, phone);
-    if (res) {
-      setOrder(res);
-      setViewMode('detail');
-    } else {
+    setPhoneRequiredError(null);
+    setLastTrackedCode(code);
+    try {
+      const res = await orderService.trackOrder(code, phone);
+      if (res) {
+        setOrder(res);
+        setViewMode('detail');
+      } else {
+        setOrder(null);
+        setNotFound(true);
+        setViewMode('detail');
+      }
+    } catch (err: unknown) {
+      const statusErr = err as { status?: number; message?: string };
       setOrder(null);
-      setNotFound(true);
+      if (statusErr?.status === 403) {
+        setNotFound(false);
+        setPhoneRequiredError(
+          statusErr.message || 'Vui lòng nhập số điện thoại (hoặc 4 số cuối) để xác thực tra cứu đơn hàng.'
+        );
+      } else {
+        setNotFound(true);
+      }
       setViewMode('detail');
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   };
 
   useEffect(() => {
@@ -629,9 +648,13 @@ export const OrderTrackingPage: React.FC = () => {
     onRevalidate: async () => {
       await Promise.all([loadAllOrders(), loadMyReturns()]);
       if (order?.orderCode) {
-        const fresh = await orderService.trackOrder(order.orderCode, order.recipientPhone);
-        if (fresh) {
-          setOrder(fresh);
+        try {
+          const fresh = await orderService.trackOrder(order.orderCode, order.recipientPhone);
+          if (fresh) {
+            setOrder(fresh);
+          }
+        } catch {
+          // Ignore background revalidation errors
         }
       }
     },
@@ -651,7 +674,7 @@ export const OrderTrackingPage: React.FC = () => {
         if (order?.orderCode) {
           orderService.trackOrder(order.orderCode, order.recipientPhone).then((res) => {
             if (res) setOrder(res);
-          });
+          }).catch(() => {});
         }
       }, 300);
     };
@@ -961,6 +984,7 @@ export const OrderTrackingPage: React.FC = () => {
     setViewMode('list');
     setOrder(null);
     setNotFound(false);
+    setPhoneRequiredError(null);
     loadAllOrders();
     loadMyReturns();
   };
@@ -1275,6 +1299,48 @@ export const OrderTrackingPage: React.FC = () => {
         <div className="py-16 text-center text-steel text-xs bg-canvas rounded-xxl border border-hairline-soft">
           <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-3" />
           <p className="font-semibold text-charcoal">Đang truy xuất thông tin đơn hàng...</p>
+        </div>
+      ): phoneRequiredError ? (
+        <div className="py-10 text-center text-steel text-xs bg-canvas rounded-xxl border border-hairline-soft p-6 space-y-4 max-w-md mx-auto">
+          <AlertCircle size={28} className="text-attention mx-auto" />
+          <div className="space-y-1">
+            <h4 className="font-bold text-sm text-ink-deep">Yêu cầu xác thực số điện thoại</h4>
+            <p className="text-steel">{phoneRequiredError}</p>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const targetCode = (lastTrackedCode || searchCode || urlCode).trim();
+              if (targetCode && phoneFilter.trim()) {
+                fetchOrder(targetCode, phoneFilter.trim());
+              }
+            }}
+            className="space-y-3"
+          >
+            <input
+              type="text"
+              value={phoneFilter}
+              onChange={(e) => setPhoneFilter(e.target.value)}
+              placeholder="Nhập SĐT hoặc 4 số cuối SĐT nhận hàng..."
+              className="w-full px-4 py-2.5 rounded-xl border border-hairline-soft bg-surface-soft text-ink-deep text-xs focus:outline-none focus:border-primary"
+            />
+            <div className="flex items-center justify-center gap-2">
+              <button
+                type="submit"
+                disabled={!phoneFilter.trim()}
+                className="btn-marketing px-5 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                <span>Xác thực &amp; Tra cứu</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleBackToList}
+                className="px-4 py-2.5 rounded-full text-xs font-semibold border border-hairline-soft text-charcoal hover:bg-surface-soft cursor-pointer"
+              >
+                Quay lại
+              </button>
+            </div>
+          </form>
         </div>
       ): notFound? (
         <div className="py-12 text-center text-steel text-xs bg-canvas rounded-xxl border border-hairline-soft p-6 space-y-3">

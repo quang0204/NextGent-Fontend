@@ -68,6 +68,7 @@ export const PortalInventoryView: React.FC = () => {
   // Modal xem phiếu kiểm kê
   const [viewMb05Record, setViewMb05Record] = useState<StockMovementRecord | null>(null);
   const [adjustmentFeedback, setAdjustmentFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
 
@@ -84,8 +85,9 @@ export const PortalInventoryView: React.FC = () => {
       setInventories(content);
       setStockTotalItems(res?.totalElements ?? content.length);
       setSummary(res?.summary ?? null);
-    } catch (err) {
-      console.warn('[PortalInventoryView] loadInventories error', err);
+      setLoadError(null);
+    } catch (err: any) {
+      setLoadError(err?.response?.data?.message || err?.message || 'Không thể tải dữ liệu tồn kho từ máy chủ.');
     }
   }, [stockPage, stockPageSize, debouncedSearchTerm, filterLowStockOnly]);
 
@@ -102,8 +104,8 @@ export const PortalInventoryView: React.FC = () => {
         if (!next.hasNext) break;
       }
       setAdjSkuOptions(allItems);
-    } catch (err) {
-      console.warn('[PortalInventoryView] loadAdjSkuOptions error', err);
+    } catch (err: any) {
+      setLoadError(err?.response?.data?.message || err?.message || 'Không thể tải danh sách SKU kiểm kê.');
     }
   }, []);
 
@@ -118,8 +120,8 @@ export const PortalInventoryView: React.FC = () => {
       const content = res?.content || [];
       setAdjustments(content);
       setAdjTotalItems(res?.totalElements ?? content.length);
-    } catch (err) {
-      console.warn('[PortalInventoryView] loadAdjustments error', err);
+    } catch (err: any) {
+      setLoadError(err?.response?.data?.message || err?.message || 'Không thể tải lịch sử phiếu kiểm kê.');
     }
   }, [adjPage, adjPageSize]);
 
@@ -133,8 +135,8 @@ export const PortalInventoryView: React.FC = () => {
       const content = res?.content || [];
       setMovements(content);
       setMovementTotalItems(res?.totalElements ?? content.length);
-    } catch (err) {
-      console.warn('[PortalInventoryView] loadTransactions error', err);
+    } catch (err: any) {
+      setLoadError(err?.response?.data?.message || err?.message || 'Không thể tải nhật ký biến động kho.');
     }
   }, [movementPage, movementPageSize]);
 
@@ -269,6 +271,26 @@ export const PortalInventoryView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Cảnh báo lỗi tải dữ liệu kho */}
+      {loadError && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex flex-wrap items-center justify-between gap-3">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoadError(null);
+              loadInventories();
+              loadAdjSkuOptions();
+              loadAdjustments();
+              loadTransactions();
+            }}
+            className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold transition"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
 
       {/* Khối tổng quan tồn kho từ Backend (res.summary) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

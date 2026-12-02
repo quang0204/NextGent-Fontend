@@ -183,6 +183,7 @@ export const AdminPortalPage: React.FC = () => {
       return;
     }
 
+    portalRealtime.stop();
     portalRealtime.start();
     const unsubState = portalRealtime.subscribeState(setSseState);
     let hideTimer: number | null = null;

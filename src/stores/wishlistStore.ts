@@ -136,13 +136,21 @@ export const useWishlistStore = create<WishlistStore>((set, get) => ({
       return;
     }
     try {
-      const res = await wishlistService.getWishlist();
-      if (res?.items) {
-        const ids = res.items.map(it => it.productId);
-        const key = getWishlistKey(get().currentUserId);
-        localStorage.setItem(key, JSON.stringify(ids));
-        set({ productIds: ids });
+      const allIds: number[] = [];
+      let page = 1;
+      const MAX_PAGES = 10;
+      while (page <= MAX_PAGES) {
+        const res = await wishlistService.getWishlist({ page, size: 100 });
+        if (res?.items) {
+          allIds.push(...res.items.map(it => it.productId));
+        }
+        if (!res?.pageInfo?.hasNext) break;
+        page += 1;
       }
+      const uniqueIds = Array.from(new Set(allIds));
+      const key = getWishlistKey(get().currentUserId);
+      localStorage.setItem(key, JSON.stringify(uniqueIds));
+      set({ productIds: uniqueIds });
     } catch (err) {
       console.warn('[wishlistStore] syncWithBackend failed', err);
     }

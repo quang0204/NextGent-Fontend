@@ -593,9 +593,19 @@ export const useAuthStore = create<AuthStore>((set, get) => {
           console.warn('Audit log write error', e);
         }
 
+        // BE đã thu hồi toàn bộ phiên sau khi đổi mật khẩu -> dọn session local (không gọi logout API tránh 401)
+        localStorage.removeItem(STORAGE_USER_KEY);
+        localStorage.removeItem(STORAGE_ACCESS_TOKEN_KEY);
+        localStorage.removeItem(STORAGE_REFRESH_TOKEN_KEY);
+        clearSensitiveClientStorage();
+        set({ user: null, token: null, refreshToken: null, isAuthenticated: false });
+        useCartStore.getState().switchUser(null);
+        useWishlistStore.getState().switchUser(null);
+        useNotificationStore.getState().clearOnLogout();
+
         return {
           success: true,
-          message: res.message || 'Đổi mật khẩu thành công. Vui lòng ghi nhớ mật khẩu mới của bạn.',
+          message: res.message || 'Đổi mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới.',
         };
       } catch (err: any) {
         return {

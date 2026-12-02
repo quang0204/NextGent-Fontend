@@ -65,13 +65,21 @@ export const shipmentService = {
     page?: number;
     size?: number;
     status?: string;
+    carrier?: string;
+    search?: string;
   }): Promise<AdminShipmentsPageResponse> {
     const page = params?.page ?? 1;
     const size = params?.size ?? 100;
     const status = params?.status ?? 'ALL';
 
     const res = await apiClient.get<{ success: boolean; data: any }>('/admin/shipments', {
-      params: { page, size, status },
+      params: {
+        page,
+        size,
+        status,
+        ...(params?.carrier && params.carrier !== 'ALL' ? { carrier: params.carrier } : {}),
+        ...(params?.search?.trim() ? { search: params.search.trim() } : {}),
+      },
     });
 
     const pageData = res.data?.data;

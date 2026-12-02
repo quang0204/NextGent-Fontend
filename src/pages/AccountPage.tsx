@@ -408,7 +408,8 @@ export const AccountPage: React.FC = () => {
         setCurrentPassword('');
         setNewPassword('');
         setConfirmPassword('');
-        showToast('Đổi mật khẩu thành công!', 'success');
+        showToast('Đổi mật khẩu thành công! Vui lòng đăng nhập lại.', 'success');
+        navigate('/auth', { replace: true });
       } else {
         setPasswordFeedback({ text: res.message, type: 'error' });
       }

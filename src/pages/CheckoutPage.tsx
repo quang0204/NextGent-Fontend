@@ -213,9 +213,8 @@ export const CheckoutPage: React.FC = () => {
     } else {
       await Promise.all([fetchCart(), refreshValidVouchers()]);
       const freshState = useCartStore.getState();
-      const freshPurchasable = freshState.items.filter(isCartItemPurchasable);
       const freshSelected = freshState.getSelectedItems().filter(isCartItemPurchasable);
-      latestItems = freshSelected.length > 0 ? freshSelected : freshPurchasable;
+      latestItems = freshSelected;
     }
 
     const latestSubtotal = calcCheckoutSubtotal(
@@ -504,6 +503,7 @@ export const CheckoutPage: React.FC = () => {
           expectedTotalAmount: sync.latestTotal,
           note: note.trim(),
           voucherCode: sync.latestVoucher || undefined,
+          buyNow: isBuyNow,
           items: orderItemsPayload
         },
         user?.role || 'CUSTOMER',

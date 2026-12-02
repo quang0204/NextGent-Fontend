@@ -33,7 +33,8 @@ export const CartPage: React.FC = () => {
     fetchCart,
     updateQuantity, 
     removeItem, 
-    clearCart, 
+    clearCart,
+    flushPendingQuantityUpdates,
     selectedItemIds, 
     toggleSelectItem, 
     selectAllItems, 
@@ -232,15 +233,7 @@ export const CartPage: React.FC = () => {
   };
 
   const handleProceedToCheckout = async () => {
-    if (isLoading && items.length === 0) {
-    return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center text-sm text-steel">
-        Đang tải giỏ hàng...
-      </div>
-    );
-  }
-
-  if (items.length === 0) {
+    if (items.length === 0) {
       showToast('Giỏ hàng trống!', 'error');
       return;
     }
@@ -256,6 +249,7 @@ export const CartPage: React.FC = () => {
     const prevVoucher = appliedVoucher;
     const prevDiscount = voucherDiscount;
 
+    await flushPendingQuantityUpdates();
     await Promise.all([fetchCart(), refreshValidVouchers()]);
 
     const freshState = useCartStore.getState();

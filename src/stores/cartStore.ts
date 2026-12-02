@@ -27,6 +27,7 @@ interface CartStore {
   removeItem: (id: string) => Promise<void>;
   removeItems: (ids: string[]) => Promise<void>;
   updateQuantity: (id: string, delta: number) => Promise<{ success: boolean; message?: string }>;
+  flushPendingQuantityUpdates: () => Promise<void>;
   clearCart: () => Promise<void>;
   getTotalCount: () => number;
   getTotalAmount: () => number;
@@ -102,6 +103,8 @@ const initialBuyNow = getInitialBuyNow();
 
 // Debounce timers per item for optimistic quantity sync
 const qtyDebounceTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+const qtyPendingFlush: Record<string, () => Promise<void>> = {};
+const qtyInFlightPromises: Record<string, Promise<void>> = {};
 const confirmedQtyByItemId: Record<number, number> = {};
 let syncInFlightPromise: Promise<void> | null = null;
 let syncInFlightUserId: number | null = null;
@@ -110,6 +113,9 @@ const cancelAllQtyDebounceTimers = () => {
   Object.keys(qtyDebounceTimers).forEach((key) => {
     clearTimeout(qtyDebounceTimers[key]);
     delete qtyDebounceTimers[key];
+  });
+  Object.keys(qtyPendingFlush).forEach((key) => {
+    delete qtyPendingFlush[key];
   });
 };
 
@@ -298,6 +304,11 @@ export const useCartStore = create<CartStore>((set, get) => ({
   },
 
   removeItem: async (id) => {
+    if (qtyDebounceTimers[id]) {
+      clearTimeout(qtyDebounceTimers[id]);
+      delete qtyDebounceTimers[id];
+    }
+    delete qtyPendingFlush[id];
     const item = get().items.find(i => i.id === id);
     const cartItemId = item?.cartItemId || (Number(id) > 0 ? Number(id) : null);
 
@@ -395,31 +406,56 @@ export const useCartStore = create<CartStore>((set, get) => ({
         clearTimeout(qtyDebounceTimers[id]);
       }
 
-      qtyDebounceTimers[id] = setTimeout(async () => {
-        try {
-          await cartService.updateQuantity(cartItemId, newQty);
-          confirmedQtyByItemId[cartItemId] = newQty;
-        } catch (err: any) {
-          // Rollback về số lượng server xác nhận gần nhất (tránh rollback về giá trị lạc quan trung gian)
-          const rollbackQty = confirmedQtyByItemId[cartItemId] ?? oldQty;
-          const fallback = get().items.map((item) => {
-            if (item.id === id) {
-              const stock = getEffectiveCartStock(item);
-              return { ...item, quantity: rollbackQty, inStock: stock > 0 && rollbackQty <= stock };
-            }
-            return item;
-          });
-          cartService.saveLocalCartItems(fallback, get().currentUserId);
-          set({ items: fallback });
-          const errMsg = err.response?.data?.message || 'Kho không đủ hàng khả dụng!';
-          useToastStore.getState().showToast(errMsg, 'error');
-        } finally {
-          delete qtyDebounceTimers[id];
-        }
+      const runUpdate = async () => {
+        delete qtyDebounceTimers[id];
+        delete qtyPendingFlush[id];
+        const promise = (async () => {
+          try {
+            await cartService.updateQuantity(cartItemId, newQty);
+            confirmedQtyByItemId[cartItemId] = newQty;
+          } catch (err: any) {
+            // Rollback về số lượng server xác nhận gần nhất (tránh rollback về giá trị lạc quan trung gian)
+            const rollbackQty = confirmedQtyByItemId[cartItemId] ?? oldQty;
+            const fallback = get().items.map((item) => {
+              if (item.id === id) {
+                const stock = getEffectiveCartStock(item);
+                return { ...item, quantity: rollbackQty, inStock: stock > 0 && rollbackQty <= stock };
+              }
+              return item;
+            });
+            cartService.saveLocalCartItems(fallback, get().currentUserId);
+            set({ items: fallback });
+            const errMsg = err.response?.data?.message || 'Kho không đủ hàng khả dụng!';
+            useToastStore.getState().showToast(errMsg, 'error');
+          } finally {
+            delete qtyInFlightPromises[id];
+          }
+        })();
+        qtyInFlightPromises[id] = promise;
+        await promise;
+      };
+
+      qtyPendingFlush[id] = runUpdate;
+      qtyDebounceTimers[id] = setTimeout(() => {
+        void runUpdate();
       }, 350);
     }
 
     return { success: true };
+  },
+
+  flushPendingQuantityUpdates: async () => {
+    const pendingFlushes = Object.keys(qtyPendingFlush).map((id) => {
+      if (qtyDebounceTimers[id]) {
+        clearTimeout(qtyDebounceTimers[id]);
+        delete qtyDebounceTimers[id];
+      }
+      const fn = qtyPendingFlush[id];
+      delete qtyPendingFlush[id];
+      return fn ? fn() : Promise.resolve();
+    });
+    const inFlight = Object.values(qtyInFlightPromises);
+    await Promise.allSettled([...pendingFlushes, ...inFlight]);
   },
 
   clearCart: async () => {

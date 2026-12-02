@@ -16,7 +16,7 @@ import { getAuditActionLabel, getEntityNameLabel } from '../../utils/vietnameseL
 const AUDIT_ACTION_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'CONFIRM_ORDER', label: 'Xác nhận đơn hàng' },
   { value: 'PREPARE_ORDER', label: 'Chuẩn bị hàng' },
-  { value: 'SHIP_ORDER', label: 'Bàn giao vận chuyển' },
+  { value: 'PACK_EXPORT_ORDER', label: 'Bàn giao vận chuyển' },
   { value: 'COMPLETE_ORDER', label: 'Hoàn tất đơn hàng' },
   { value: 'CANCEL_ORDER', label: 'Hủy đơn hàng' },
   { value: 'INVENTORY_ADJUSTMENT', label: 'Kiểm kê / Điều chỉnh tồn kho' },
@@ -55,6 +55,7 @@ export const PortalAuditLogView: React.FC = () => {
   const [actionFilter, setActionFilter] = useState<string>('ALL');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
   const prevFiltersRef = useRef({ actionFilter, debouncedSearchQuery, pageSize });
@@ -63,6 +64,7 @@ export const PortalAuditLogView: React.FC = () => {
   const fetchAuditLogs = useCallback(async (pageToFetch: number) => {
     const reqId = ++requestIdRef.current;
     try {
+      setLoadError(null);
       const res = await auditService.getAdminAuditLogs({
         page: pageToFetch,
         size: pageSize,
@@ -72,8 +74,13 @@ export const PortalAuditLogView: React.FC = () => {
       if (reqId !== requestIdRef.current) return;
       setLogs(res?.items || []);
       setTotalItems(res?.pageInfo?.totalElements ?? 0);
-    } catch {
-      // ignore transient error
+    } catch (err: any) {
+      if (reqId !== requestIdRef.current) return;
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Không thể tải nhật ký kiểm toán từ máy chủ.';
+      setLoadError(msg);
     }
   }, [pageSize, actionFilter, debouncedSearchQuery]);
 
@@ -145,6 +152,20 @@ export const PortalAuditLogView: React.FC = () => {
           <span className="font-semibold">Chuẩn kiểm toán toàn vẹn dữ liệu</span>
         </div>
       </div>
+
+      {/* Error Banner */}
+      {loadError && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex flex-wrap items-center justify-between gap-3">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={refreshAuditLogs}
+            className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold transition"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
 
       {/* Filter Toolbar */}
       <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-xs flex flex-col md:flex-row gap-3 items-center justify-between">
