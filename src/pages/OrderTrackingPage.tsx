@@ -308,7 +308,7 @@ export const getStatusBadge = (status: OrderStatus, order?: OrderDetail, returnR
     const ret = resolveOrderReturnState(order, returnRequests);
     if (ret.returnStatus === 'REJECTED') {
       return {
-        label: 'Hoàn trả thất bại (Đã từ chối)',
+        label: 'Hoàn trả thất bại',
         bg: 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800',
         dot: 'bg-rose-500'
       };

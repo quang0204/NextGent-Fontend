@@ -49,7 +49,7 @@ import {
 const STATUS_PIPELINE: { key: OrderStatus; label: string; badgeClass: string; desc: string }[] = [
   { 
     key: 'PENDING', 
-    label: 'Đang xử lý (Saga)', 
+    label: 'Đang xử lý', 
     badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
     desc: 'Hệ thống đang điều phối Saga qua Kafka (Trừ kho, thanh toán)'
   },
@@ -103,7 +103,7 @@ const STATUS_PIPELINE: { key: OrderStatus; label: string; badgeClass: string; de
   },
   { 
     key: 'COMPLETED', 
-    label: 'Hoàn tất (Chốt DT)', 
+    label: 'Hoàn tất', 
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     desc: 'Giao hàng thành công, thu đủ tiền COD, chính thức ghi nhận doanh thu thuần'
   },
@@ -118,8 +118,8 @@ const STATUS_PIPELINE: { key: OrderStatus; label: string; badgeClass: string; de
 // Helper hiển thị trạng thái thanh toán
 const PAYMENT_STATUS_MAP: Record<string, { label: string; badgeClass: string }> = {
   PAID: { label: 'Đã thanh toán', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  PENDING: { label: 'Đã báo CK (Chờ duyệt)', badgeClass: 'bg-amber-100 text-amber-800 border-amber-300 font-bold' },
-  CUSTOMER_NOTIFIED: { label: 'Đã báo CK (Chờ duyệt)', badgeClass: 'bg-amber-100 text-amber-800 border-amber-300 font-bold' },
+  PENDING: { label: 'Đã báo CK', badgeClass: 'bg-amber-100 text-amber-800 border-amber-300 font-bold' },
+  CUSTOMER_NOTIFIED: { label: 'Đã báo CK', badgeClass: 'bg-amber-100 text-amber-800 border-amber-300 font-bold' },
   UNPAID: { label: 'Chưa thanh toán', badgeClass: 'bg-slate-100 text-slate-600 border-slate-200' },
   REFUND_PENDING: { label: 'Chờ hoàn tiền', badgeClass: 'bg-orange-100 text-orange-800 border-orange-300 font-bold' },
   REFUNDED: { label: 'Đã hoàn tiền', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' },
@@ -1385,7 +1385,7 @@ export const PortalOrdersView: React.FC = () => {
                                 title="Hệ thống đang xử lý Saga tạo đơn, chưa thể duyệt xác nhận"
                               >
                                 <Clock size={11} className="text-amber-600" />
-                                <span>Đang xử lý (Saga)</span>
+                                <span>Đang xử lý</span>
                               </span>
                               <button
                                 onClick={() => {
@@ -1516,7 +1516,7 @@ export const PortalOrdersView: React.FC = () => {
                               title="Đã giao hàng tới khách, đang chờ xác nhận hoàn tất thanh toán COD"
                             >
                               <CheckCircle2 size={11} className="text-teal-600" />
-                              <span>Đã giao (Chờ TT)</span>
+                              <span>Đã giao</span>
                             </span>
                           )}
 
@@ -1764,7 +1764,7 @@ export const PortalOrdersView: React.FC = () => {
                           <>
                             <span className="px-2.5 py-1 bg-amber-50 text-amber-700 rounded-xl text-xs font-semibold border border-amber-200 flex items-center gap-1.5">
                               <Clock size={13} className="text-amber-600" />
-                              <span>Đang xử lý (Saga)</span>
+                              <span>Đang xử lý</span>
                             </span>
                             <button
                               onClick={() => {
@@ -1851,7 +1851,7 @@ export const PortalOrdersView: React.FC = () => {
                         {effectiveStatus === 'DELIVERED' && (
                           <div className="flex items-center gap-1.5 px-3 py-1.5 bg-teal-50 border border-teal-200 text-teal-700 rounded-xl text-xs font-semibold">
                             <CheckCircle2 size={13} className="text-teal-600" />
-                            <span>Đã giao hàng (Chờ xác nhận thu tiền/hoàn tất)</span>
+                            <span>Đã giao hàng</span>
                           </div>
                         )}
 
