@@ -8,27 +8,25 @@ export const ProductCardSkeleton: React.FC<ProductCardSkeletonProps> = ({ compac
   return (
     <div
       aria-hidden="true"
-      className={`bg-canvas border border-hairline-soft rounded-2xl flex flex-col justify-between relative h-full w-full shadow-xs animate-pulse ${
+      className={`bg-canvas border border-hairline-soft rounded-2xl flex flex-col justify-between relative h-full w-full shadow-xs ${
         compact ? 'p-2.5 sm:p-3' : 'p-3.5 sm:p-4'
       }`}
     >
       {/* Top Badges row */}
       <div className={`flex items-center justify-between gap-1 mb-1 ${compact ? 'min-h-[22px]' : 'min-h-[26px]'}`}>
-        <div className="h-4 w-16 bg-surface-soft rounded-full" />
+        <div className="h-4 w-16 ng-shimmer rounded-full" />
         <div className="flex gap-1">
-          <div className={`${compact ? 'w-6 h-6' : 'w-7 h-7'} rounded-full bg-surface-soft`} />
-          <div className={`${compact ? 'w-6 h-6' : 'w-7 h-7'} rounded-full bg-surface-soft`} />
+          <div className={`${compact ? 'w-6 h-6' : 'w-7 h-7'} rounded-full ng-shimmer`} />
+          <div className={`${compact ? 'w-6 h-6' : 'w-7 h-7'} rounded-full ng-shimmer`} />
         </div>
       </div>
 
       {/* Image box */}
       <div
-        className={`w-full bg-surface-soft rounded-lg flex items-center justify-center ${
+        className={`w-full ng-shimmer rounded-lg flex items-center justify-center ${
           compact ? 'my-0.5 h-28 sm:h-32' : 'my-1 h-36 sm:h-40'
         }`}
-      >
-        <div className="w-16 h-16 rounded-xl bg-hairline-soft/40" />
-      </div>
+      />
 
       {/* Content Area */}
       <div className={`flex flex-col flex-1 justify-between ${compact ? 'pt-1 space-y-1' : 'pt-1.5 space-y-1.5'}`}>
@@ -36,22 +34,22 @@ export const ProductCardSkeleton: React.FC<ProductCardSkeletonProps> = ({ compac
           {/* ROM pills / Category badge */}
           {!compact && (
             <div className="flex gap-1 mb-1 min-h-[22px] items-center">
-              <div className="h-4 w-12 bg-surface-soft rounded-full" />
-              <div className="h-4 w-12 bg-surface-soft rounded-full" />
+              <div className="h-4 w-12 ng-shimmer rounded-full" />
+              <div className="h-4 w-12 ng-shimmer rounded-full" />
             </div>
           )}
 
           {/* Product Title */}
           <div className={`flex flex-col justify-center space-y-1 ${compact ? 'h-8' : 'h-9'}`}>
-            <div className="h-3.5 w-5/6 bg-surface-soft rounded" />
-            <div className="h-3 w-1/2 bg-surface-soft rounded" />
+            <div className="h-3.5 w-5/6 ng-shimmer rounded" />
+            <div className="h-3 w-1/2 ng-shimmer rounded" />
           </div>
 
           {/* Key Specs tags */}
           {!compact && (
             <div className="flex gap-1 mt-1 min-h-[20px] items-center">
-              <div className="h-4 w-14 bg-surface-soft rounded" />
-              <div className="h-4 w-16 bg-surface-soft rounded" />
+              <div className="h-4 w-14 ng-shimmer rounded" />
+              <div className="h-4 w-16 ng-shimmer rounded" />
             </div>
           )}
         </div>

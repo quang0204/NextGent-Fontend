@@ -1101,8 +1101,9 @@ export const PortalDashboardView: React.FC = () => {
 
                         {/* Cột biểu đồ đơn sắc chuẩn */}
                         <div 
-                          style={{ height: `${barHeightPct}%` }}
-                          className="w-full max-w-[28px] sm:max-w-[38px] md:max-w-[44px] bg-primary group-hover:bg-primary-deep rounded-t-md transition-colors duration-200 relative"
+                          key={`${revenuePeriod}-${pointKey}`}
+                          style={{ height: `${barHeightPct}%`, animationDelay: `${Math.min(pIdx * 28, 220)}ms` }}
+                          className="ng-bar-grow w-full max-w-[28px] sm:max-w-[38px] md:max-w-[44px] bg-primary group-hover:bg-primary-deep rounded-t-md transition-colors duration-200 relative"
                         />
 
                         {/* Date label & order count below */}

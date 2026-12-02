@@ -79,7 +79,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, co
 
   return (
     <div
-      className={`group bg-canvas text-ink border border-hairline-soft rounded-2xl flex flex-col justify-between hover:border-primary/40 hover:-translate-y-0.5 transition-all duration-200 relative h-full w-full shadow-xs hover:shadow-summary ${
+      className={`group ng-card-lift bg-canvas text-ink border border-hairline-soft rounded-2xl flex flex-col justify-between hover:border-primary/40 relative h-full w-full shadow-xs hover:shadow-summary ${
         compact ? 'p-2.5 sm:p-3' : 'p-3.5 sm:p-4'
       } ${isInactive ? 'opacity-90' : ''}`}
     >
@@ -117,7 +117,11 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, co
                 : 'text-steel hover:text-critical hover:bg-surface-soft border border-hairline-soft'
             }`}
           >
-            <Heart size={compact ? 11 : 13} className={isFavorited ? 'fill-critical' : ''} />
+            <Heart
+              key={isFavorited ? 'fav' : 'unfav'}
+              size={compact ? 11 : 13}
+              className={isFavorited ? 'fill-critical ng-heart-pop' : ''}
+            />
           </button>
         </div>
       </div>

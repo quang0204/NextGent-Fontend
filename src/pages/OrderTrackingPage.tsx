@@ -1459,7 +1459,7 @@ export const OrderTrackingPage: React.FC = () => {
                     return (
                       <div key={step.key} className="flex flex-col items-center relative z-10">
                         <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold mb-2 transition-all ${
-                          isDone? 'bg-ink-deep text-canvas shadow-xs': isCurrent? 'bg-primary text-canvas ring-4 ring-primary/20 shadow-xs': 'bg-surface-soft text-steel'
+                          isDone? 'bg-ink-deep text-canvas shadow-xs': isCurrent? 'ng-pulse-ring bg-primary text-canvas ring-4 ring-primary/20 shadow-xs': 'bg-surface-soft text-steel'
                         }`}>
                           {isDone? '✓': idx + 1}
                         </div>
@@ -1483,7 +1483,10 @@ export const OrderTrackingPage: React.FC = () => {
               <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-5 text-emerald-950">
                 <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
                   <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0">
-                    <CheckCircle2 size={24} />
+                    <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9.5" className="opacity-30" />
+                      <path d="M7.5 12.5l3 3 6-6.5" className="ng-check-draw" />
+                    </svg>
                   </div>
                   <div className="space-y-1 text-center sm:text-left flex-1">
                     <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">

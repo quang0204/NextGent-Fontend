@@ -218,7 +218,7 @@ export const CategoryMegaMenu: React.FC = () => {
       {isOpen && (
         <div
           onMouseLeave={() => setIsOpen(false)}
-          className="absolute left-0 top-full pt-2 z-50 animate-in fade-in zoom-in-95 duration-150"
+          className="absolute left-0 top-full pt-2 z-50 ng-menu-enter"
         >
           <div className="bg-canvas border border-hairline-soft rounded-2xl shadow-summary flex overflow-hidden w-[820px] lg:w-[940px] text-xs max-h-[520px]">
             {/* CỘT TRÁI: Danh mục gốc render động từ GET /api/v1/categories */}

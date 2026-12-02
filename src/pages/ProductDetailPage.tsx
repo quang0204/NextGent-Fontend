@@ -537,6 +537,7 @@ export const ProductDetailPage: React.FC = () => {
               </span>
             )}
             <img
+              key={activeImage || product.thumbnail}
               src={activeImage || product.thumbnail}
               alt={product.name}
               decoding="async"
@@ -544,7 +545,7 @@ export const ProductDetailPage: React.FC = () => {
                 transformOrigin: `${zoomState.x}% ${zoomState.y}%`,
                 transform: zoomState.active ? 'scale(1.65)' : 'scale(1)',
               }}
-              className="max-h-full max-w-full object-contain mix-blend-multiply transition-transform duration-200 ease-out will-change-transform"
+              className="ng-fade-img max-h-full max-w-full object-contain mix-blend-multiply transition-transform duration-200 ease-out will-change-transform"
               onError={(e) => {
                 (e.target as HTMLImageElement).src = 'https://placehold.co/500x500/f1f4f7/5d6c7b?text=San+pham';
               }}

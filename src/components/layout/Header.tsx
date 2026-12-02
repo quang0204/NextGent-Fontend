@@ -404,7 +404,7 @@ export const Header: React.FC = () => {
               {totalCartCount > 0 && (
                 <span
                   className={`absolute -top-2 -right-2 bg-warning text-ink-deep text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center transition-transform duration-300 ease-out ${
-                    cartPop ? 'scale-125 ring-2 ring-warning/50' : 'scale-100'
+                    cartPop ? 'ng-cart-bump ring-2 ring-warning/50' : 'scale-100'
                   }`}
                 >
                   {totalCartCount}
@@ -420,8 +420,8 @@ export const Header: React.FC = () => {
 
       {/* Hộp thoại xác nhận đăng xuất */}
       {showLogoutModal && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 flex items-center justify-center p-4">
-          <div className="max-w-sm w-full bg-canvas border border-hairline-soft rounded-xl p-6 shadow-elevated space-y-4 text-xs">
+        <div className="ng-modal-backdrop fixed inset-0 z-50 bg-ink-deep/60 flex items-center justify-center p-4">
+          <div className="ng-modal-panel max-w-sm w-full bg-canvas border border-hairline-soft rounded-xl p-6 shadow-elevated space-y-4 text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
               <h4 className="font-bold text-ink-deep text-sm flex items-center gap-2">
                 <LogOut size={16} className="text-critical" />

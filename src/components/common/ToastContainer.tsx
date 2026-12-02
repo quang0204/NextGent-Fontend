@@ -35,12 +35,26 @@ export const ToastContainer: React.FC = () => {
     }
   };
 
+  const getProgressColor = (type: ToastType) => {
+    switch (type) {
+      case 'success':
+        return 'bg-emerald-500/70';
+      case 'error':
+        return 'bg-rose-500/70';
+      case 'warning':
+        return 'bg-amber-500/70';
+      case 'info':
+      default:
+        return 'bg-blue-500/70';
+    }
+  };
+
   return (
     <div className="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm w-full px-3 pointer-events-none">
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className={`pointer-events-auto flex items-start justify-between gap-2.5 p-3 rounded-lg border shadow-lg text-xs font-medium transition-all transform translate-y-0 opacity-100 ${getStyle(
+          className={`ng-toast-enter relative overflow-hidden pointer-events-auto flex items-start justify-between gap-2.5 p-3 rounded-lg border shadow-lg text-xs font-medium ${getStyle(
             toast.type
           )}`}
         >
@@ -55,6 +69,10 @@ export const ToastContainer: React.FC = () => {
           >
             <X size={14} />
           </button>
+          <span
+            aria-hidden="true"
+            className={`ng-toast-progress absolute bottom-0 left-0 right-0 h-0.5 ${getProgressColor(toast.type)}`}
+          />
         </div>
       ))}
     </div>
