@@ -75,6 +75,8 @@ export interface RevenueBrandBreakdown {
 
 export interface RevenueAnalyticsResponse {
   period: 'DAY' | 'WEEK' | 'MONTH';
+  allTimeTotalRevenue?: number;
+  allTimeTotalOrders?: number;
   totalRevenue: number;
   totalOrders: number;
   averageOrderValue: number;
@@ -126,6 +128,14 @@ export const reportService = {
 
         return {
           period: (data.period as any) || period,
+          allTimeTotalRevenue:
+            data.allTimeTotalRevenue !== undefined && data.allTimeTotalRevenue !== null
+              ? Number(data.allTimeTotalRevenue) || 0
+              : undefined,
+          allTimeTotalOrders:
+            data.allTimeTotalOrders !== undefined && data.allTimeTotalOrders !== null
+              ? Number(data.allTimeTotalOrders) || 0
+              : undefined,
           totalRevenue: Number(data.totalRevenue) || 0,
           totalOrders: Number(data.totalOrders) || 0,
           averageOrderValue: Number(data.averageOrderValue) || 0,
@@ -246,6 +256,8 @@ export const reportService = {
 
     return {
       period,
+      allTimeTotalRevenue: totalRevenue,
+      allTimeTotalOrders: orders.length,
       totalRevenue,
       totalOrders: orders.length,
       averageOrderValue: orders.length > 0 ? Math.round(totalRevenue / orders.length) : 0,
