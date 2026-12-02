@@ -451,7 +451,7 @@ export const PortalOrdersView: React.FC = () => {
   // KPI Metrics tính toán động từ dữ liệu thực tế (Không hardcode)
   const metrics = useMemo(() => {
     const pipelineTotal = pipelineSummary
-      ? Object.values(pipelineCounts).reduce((sum, count) => sum + count, 0)
+      ? pipelineSummary.totalOrders ?? Object.values(pipelineCounts).reduce((sum, count) => sum + count, 0)
       : null;
     const totalCount = pipelineTotal ?? totalBackendOrders ?? totalItems;
     const waitingConfirmation = pipelineCounts.WAITING_CONFIRMATION + pipelineCounts.PENDING;
@@ -463,15 +463,18 @@ export const PortalOrdersView: React.FC = () => {
       pipelineCounts.DELIVERED;
     const completed = pipelineCounts.COMPLETED;
     const cancelled = pipelineCounts.CANCELLED;
-    const totalRevenue = orders
-      .filter(
-        o =>
-          getEffectiveOrderStatus(o) === 'COMPLETED' &&
-          o.paymentStatus !== 'UNPAID' &&
-          o.paymentStatus !== 'REFUNDED' &&
-          o.paymentStatus !== 'CANCELLED'
-      )
-      .reduce((sum, o) => sum + o.totalAmount, 0);
+    const totalRevenue =
+      typeof pipelineSummary?.completedRevenue === 'number'
+        ? pipelineSummary.completedRevenue
+        : orders
+            .filter(
+              o =>
+                getEffectiveOrderStatus(o) === 'COMPLETED' &&
+                o.paymentStatus !== 'UNPAID' &&
+                o.paymentStatus !== 'REFUNDED' &&
+                o.paymentStatus !== 'CANCELLED'
+            )
+            .reduce((sum, o) => sum + o.totalAmount, 0);
 
     return {
       totalCount,

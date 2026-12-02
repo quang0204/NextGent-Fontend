@@ -116,6 +116,8 @@ export interface OrderPipelineSummary {
   returning?: number;
   completed: number;
   cancelled: number;
+  totalOrders?: number;
+  completedRevenue?: number;
 }
 
 export interface AdminOrdersPageResponse {
