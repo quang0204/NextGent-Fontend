@@ -93,7 +93,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, co
           ) : (
             <>
               {product.isFlashSale && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-400 text-[#0b0f19] flex items-center gap-1">
+                <span className="ng-sheen-cta text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-400 text-[#0b0f19] flex items-center gap-1">
                   <Zap size={10} className="fill-[#0b0f19] text-[#0b0f19]" />
                   <span>Flash Sale</span>
                 </span>
@@ -129,6 +129,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, co
       {/* Product Image with Dual-Angle Hover Crossfade */}
       <Link
         to={`/product/${product.productId}`}
+        viewTransition
         className={`block relative overflow-hidden flex items-center justify-center w-full bg-surface-soft rounded-xl p-2 ${
           compact ? 'my-0.5 h-28 sm:h-32' : 'my-1 h-36 sm:h-40'
         }`}

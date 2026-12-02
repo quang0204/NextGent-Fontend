@@ -335,7 +335,7 @@ export const ProductDetailPage: React.FC = () => {
     } finally {
       setTimeout(() => {
         setIsAddingToCart(false);
-      }, 350);
+      }, 900);
     }
   };
 
@@ -618,7 +618,7 @@ export const ProductDetailPage: React.FC = () => {
               </div>
             )}
             <div className="p-5 bg-surface-soft">
-              <div className="flex items-baseline justify-between flex-wrap gap-3">
+              <div key={selectedVariant.variantId} className="ng-price-pop flex items-baseline justify-between flex-wrap gap-3">
                 <PriceDisplay
                   salePrice={selectedVariant.salePrice || selectedVariant.listPrice || 0}
                   listPrice={selectedVariant.listPrice && selectedVariant.listPrice > (selectedVariant.salePrice || 0) ? selectedVariant.listPrice : undefined}
@@ -692,12 +692,12 @@ export const ProductDetailPage: React.FC = () => {
             <button
               disabled={isActionDisabled || isAddingToCart}
               onClick={handleAddToCart}
-              className={`btn-secondary py-3.5 px-6 rounded-full font-bold text-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 ${
+              className={`ng-tactile btn-secondary py-3.5 px-6 rounded-full font-bold text-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 ${
                 isAddingToCart ? 'border-success text-success bg-surface-soft' : ''
               }`}
             >
               {isAddingToCart ? (
-                <Check size={16} className="text-success stroke-[3]" />
+                <Check size={16} className="text-success stroke-[3] ng-heart-pop" />
               ) : (
                 <ShoppingBag size={16} />
               )}
@@ -717,7 +717,7 @@ export const ProductDetailPage: React.FC = () => {
             <button
               disabled={isActionDisabled}
               onClick={() => handleDirectBuy('COD')}
-              className="btn-buy py-3.5 px-6 rounded-full font-bold text-sm text-center shadow-sticky disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+              className="ng-sheen-cta ng-tactile btn-buy py-3.5 px-6 rounded-full font-bold text-sm text-center shadow-sticky disabled:opacity-40 disabled:cursor-not-allowed transition-all"
             >
               {isProductInactive
                 ? 'NGỪNG KINH DOANH'

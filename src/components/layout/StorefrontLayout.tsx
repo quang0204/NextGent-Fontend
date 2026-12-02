@@ -1,23 +1,24 @@
 import React, { Suspense } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { TopNotificationBar } from './TopNotificationBar';
 import { Header } from './Header';
 import { Footer } from './Footer';
 import { MobileBottomNav } from './MobileBottomNav';
 
 const PageContentSkeleton: React.FC = () => (
-  <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-8 animate-pulse space-y-6">
-    <div className="h-4 w-48 bg-surface-soft rounded" />
-    <div className="h-10 w-72 bg-surface-soft rounded-lg" />
+  <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <div className="h-4 w-48 ng-shimmer rounded" />
+    <div className="h-10 w-72 ng-shimmer rounded-lg" />
     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 pt-4">
       {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="h-80 bg-surface-soft rounded-2xl border border-hairline-soft" />
+        <div key={i} className="h-80 ng-shimmer rounded-2xl border border-hairline-soft" />
       ))}
     </div>
   </div>
 );
 
 export const StorefrontLayout: React.FC = () => {
+  const location = useLocation();
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink pb-14 md:pb-0 overflow-x-hidden w-full max-w-[100vw]">
       <TopNotificationBar />
@@ -25,7 +26,9 @@ export const StorefrontLayout: React.FC = () => {
 
       <main className="flex-1">
         <Suspense fallback={<PageContentSkeleton />}>
-          <Outlet />
+          <div key={location.pathname} className="ng-page-enter">
+            <Outlet />
+          </div>
         </Suspense>
       </main>
 

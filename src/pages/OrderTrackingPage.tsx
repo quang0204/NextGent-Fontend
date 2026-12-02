@@ -1452,6 +1452,17 @@ export const OrderTrackingPage: React.FC = () => {
             ): (
               <div className="py-4">
                 <div className="grid grid-cols-5 gap-2 text-center relative">
+                  <div
+                    aria-hidden="true"
+                    className="hidden sm:block absolute top-4 left-[10%] right-[10%] h-0.5 bg-hairline-soft rounded-full overflow-hidden z-0"
+                  >
+                    <div
+                      style={{
+                        transform: `scaleX(${Math.max(0, Math.min(1, currentStepIdx / Math.max(1, ORDER_STEPS.length - 1)))})`,
+                      }}
+                      className="h-full w-full bg-primary origin-left transition-transform duration-500 ease-out"
+                    />
+                  </div>
                   {ORDER_STEPS.map((step, idx) => {
                     const isDone = idx < currentStepIdx;
                     const isCurrent = idx === currentStepIdx;

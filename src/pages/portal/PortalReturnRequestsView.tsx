@@ -585,8 +585,8 @@ export const PortalReturnRequestsView: React.FC = () => {
 
       {/* Modal 1: Inspect */}
       {inspectingReq && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <form onSubmit={handleConfirmInspect} className="max-w-md w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs animate-in fade-in duration-150">
+        <div className="ng-modal-backdrop fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form onSubmit={handleConfirmInspect} className="ng-modal-panel max-w-md w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
               <h4 className="font-bold text-ink-deep text-sm">Ghi nhận biên bản thẩm định RMA-#{inspectingReq.returnId}</h4>
               <button type="button" onClick={() => setInspectingReq(null)} className="p-1 text-steel hover:text-ink">
@@ -626,8 +626,8 @@ export const PortalReturnRequestsView: React.FC = () => {
 
       {/* Modal 2: Approve & Refund */}
       {approvingReq && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <form onSubmit={handleConfirmApprove} className="max-w-lg w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs animate-in fade-in duration-150 max-h-[90vh] overflow-y-auto">
+        <div className="ng-modal-backdrop fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form onSubmit={handleConfirmApprove} className="ng-modal-panel max-w-lg w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
               <h4 className="font-bold text-ink-deep text-sm">Chấp thuận đổi trả & Hoàn tiền</h4>
               <button type="button" onClick={() => setApprovingReq(null)} className="p-1 text-steel hover:text-ink">
@@ -738,8 +738,8 @@ export const PortalReturnRequestsView: React.FC = () => {
 
       {/* Modal 3: Reject */}
       {rejectingReq && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <form onSubmit={handleConfirmReject} className="max-w-md w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs animate-in fade-in duration-150">
+        <div className="ng-modal-backdrop fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form onSubmit={handleConfirmReject} className="ng-modal-panel max-w-md w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
               <h4 className="font-bold text-ink-deep text-sm">Từ chối yêu cầu đổi trả</h4>
               <button type="button" onClick={() => setRejectingReq(null)} className="p-1 text-steel hover:text-ink">
