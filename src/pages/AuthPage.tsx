@@ -5,7 +5,7 @@ import { useToastStore } from '../stores/toastStore';
 import { OtpInput, OtpInputStatus } from '../components/common/OtpInput';
 import { PasswordInput } from '../components/common/PasswordInput';
 import { TechDevicesBackdrop } from '../components/auth/TechDevicesBackdrop';
-import { isValidVietnamesePhone, isValidEmail } from '../utils/validators';
+import { isValidVietnamesePhone, isValidEmail, isSafeRedirectPath } from '../utils/validators';
 import { 
   Mail, 
   KeyRound, 
@@ -41,7 +41,7 @@ const PASSWORD_POLICY_MSG = 'Mật khẩu phải có tối thiểu 8 ký tự, b
 export const AuthPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const redirect = searchParams.get('redirect') || '/';
+  const redirect = isSafeRedirectPath(searchParams.get('redirect'));
   const urlMode = searchParams.get('mode') === 'register' ? 'register' : searchParams.get('mode') === 'forgot' ? 'forgot' : 'login';
 
   const { 

@@ -19,7 +19,12 @@ import {
   normalizeOrderCode,
   getOrderReturnTimeEligibility,
 } from '../src/utils/orderFormatters.ts';
-import { isValidVietnamesePhone, isValidEmail } from '../src/utils/validators.ts';
+import {
+  isValidVietnamesePhone,
+  isValidEmail,
+  isSafeRedirectPath,
+  normalizeImageMimeType,
+} from '../src/utils/validators.ts';
 
 test('Product mapping: preserves featured originalPrice/salePrice and defaults soldCount to 0', () => {
   const featuredRes = mapFeaturedProductPricing({
@@ -186,4 +191,24 @@ test('Real orderFormatters and validators utilities', () => {
   assert.equal(isValidVietnamesePhone('12345'), false);
   assert.equal(isValidEmail('user@example.com'), true);
   assert.equal(isValidEmail('invalid-email'), false);
+});
+
+test('Auth redirect safety: blocks open redirects and allows relative app paths', () => {
+  assert.equal(isSafeRedirectPath('https://evil.com'), '/');
+  assert.equal(isSafeRedirectPath('http://evil.com/phish'), '/');
+  assert.equal(isSafeRedirectPath('//evil.com'), '/');
+  assert.equal(isSafeRedirectPath('/\\evil'), '/');
+  assert.equal(isSafeRedirectPath(''), '/');
+  assert.equal(isSafeRedirectPath(null), '/');
+  assert.equal(isSafeRedirectPath('/checkout?buyNow=true'), '/checkout?buyNow=true');
+  assert.equal(isSafeRedirectPath('/cart'), '/cart');
+});
+
+test('Image MIME normalization: maps image/jpg, strips params/uppercase, and falls back by extension', () => {
+  assert.equal(normalizeImageMimeType('image/jpg'), 'image/jpeg');
+  assert.equal(normalizeImageMimeType('IMAGE/JPG; charset=utf-8'), 'image/jpeg');
+  assert.equal(normalizeImageMimeType('IMAGE/WEBP; quality=80'), 'image/webp');
+  assert.equal(normalizeImageMimeType('', 'photo.JPG'), 'image/jpeg');
+  assert.equal(normalizeImageMimeType(undefined, 'banner.webp'), 'image/webp');
+  assert.equal(normalizeImageMimeType('application/octet-stream', 'unknown.bin'), 'image/png');
 });

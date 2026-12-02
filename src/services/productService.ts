@@ -502,6 +502,9 @@ const mapProductDtosToFrontend = async (
   );
 };
 
+const MAX_CATALOG_PAGES = 5;
+const CATALOG_PAGE_BATCH_SIZE = 3;
+
 const fetchAllProductPages = async (
   endpoint: string,
   baseQueryParams: Omit<ProductQueryParams, 'page' | 'limit'>,
@@ -515,19 +518,27 @@ const fetchAllProductPages = async (
   if (!firstPage) return null;
 
   let allItems = [...firstPage.items];
-  if (firstPage.totalPages > 1) {
-    const restPages = await Promise.all(
-      Array.from({ length: firstPage.totalPages - 1 }, (_, idx) =>
-        fetchProductItemsPage(endpoint, {
-          ...baseQueryParams,
-          page: idx + 2,
-          limit: 50,
-        })
-      )
-    );
-    for (const pg of restPages) {
-      if (pg?.items?.length) {
-        allItems = allItems.concat(pg.items);
+  const cappedTotalPages = Math.min(firstPage.totalPages, MAX_CATALOG_PAGES);
+  if (cappedTotalPages > 1) {
+    for (let start = 2; start <= cappedTotalPages; start += CATALOG_PAGE_BATCH_SIZE) {
+      const end = Math.min(cappedTotalPages, start + CATALOG_PAGE_BATCH_SIZE - 1);
+      const batchPages: number[] = [];
+      for (let p = start; p <= end; p += 1) {
+        batchPages.push(p);
+      }
+      const batchResults = await Promise.all(
+        batchPages.map((p) =>
+          fetchProductItemsPage(endpoint, {
+            ...baseQueryParams,
+            page: p,
+            limit: 50,
+          })
+        )
+      );
+      for (const pg of batchResults) {
+        if (pg?.items?.length) {
+          allItems = allItems.concat(pg.items);
+        }
       }
     }
   }
@@ -724,7 +735,7 @@ export const productService = {
         } else {
           if (!allProductsInflight) {
             allProductsInflight = (async () => {
-              const prods = await fetchAllProductPages('/products', baseQueryParams, true);
+              const prods = await fetchAllProductPages('/products', baseQueryParams, false);
               if (!prods) return [];
               const withPromos = await applyActivePromotionsToProducts(prods);
               allProductsCache = { data: withPromos, ts: Date.now() };
@@ -737,7 +748,7 @@ export const productService = {
           fetchedProducts = await allProductsInflight;
         }
       } else if (params?.page === undefined) {
-        const prods = await fetchAllProductPages('/products', baseQueryParams, true);
+        const prods = await fetchAllProductPages('/products', baseQueryParams, false);
         if (prods) {
           fetchedProducts = await applyActivePromotionsToProducts(prods);
         }
@@ -748,7 +759,7 @@ export const productService = {
           limit: Math.min(50, Math.max(1, params?.limit || 50)),
         });
         if (singlePage) {
-          const prods = await mapProductDtosToFrontend(singlePage.items, true);
+          const prods = await mapProductDtosToFrontend(singlePage.items, false);
           fetchedProducts = await applyActivePromotionsToProducts(prods);
         }
       }

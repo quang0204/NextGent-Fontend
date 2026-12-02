@@ -71,6 +71,32 @@ const STORAGE_ACCESS_TOKEN_KEY = 'access_token';
 const STORAGE_REFRESH_TOKEN_KEY = 'refresh_token';
 let logoutPromise: Promise<void> | null = null;
 
+const clearSensitiveClientStorage = () => {
+  if (typeof window === 'undefined') return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (
+        key &&
+        (key.startsWith('ng_db_') ||
+          key.startsWith('reviewed_item_') ||
+          key === 'reviewed_order_item_ids')
+      ) {
+        keysToRemove.push(key);
+      }
+    }
+    keysToRemove.forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Ignore storage access errors
+  }
+  try {
+    sessionStorage.removeItem('nextpick_buynow_item');
+  } catch {
+    // Ignore storage access errors
+  }
+};
+
 const getStoredUser = (): UserProfile | null => {
   try {
     const raw = localStorage.getItem(STORAGE_USER_KEY);
@@ -92,6 +118,7 @@ export const useAuthStore = create<AuthStore>((set, get) => {
       localStorage.removeItem(STORAGE_USER_KEY);
       localStorage.removeItem(STORAGE_ACCESS_TOKEN_KEY);
       localStorage.removeItem(STORAGE_REFRESH_TOKEN_KEY);
+      clearSensitiveClientStorage();
       set({ user: null, token: null, refreshToken: null, isAuthenticated: false });
       useCartStore.getState().switchUser(null);
       useWishlistStore.getState().switchUser(null);
@@ -318,6 +345,7 @@ export const useAuthStore = create<AuthStore>((set, get) => {
           localStorage.removeItem(STORAGE_USER_KEY);
           localStorage.removeItem(STORAGE_ACCESS_TOKEN_KEY);
           localStorage.removeItem(STORAGE_REFRESH_TOKEN_KEY);
+          clearSensitiveClientStorage();
           set({ user: null, token: null, refreshToken: null, isAuthenticated: false });
           useCartStore.getState().switchUser(null);
           useWishlistStore.getState().switchUser(null);

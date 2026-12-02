@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { sharedStore, cleanLogNote } from '../../services/sharedStore';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { cleanLogNote } from '../../services/sharedStore';
+import { useDebounce } from '../../hooks/useDebounce';
 import { inventoryService } from '../../services/inventoryService';
 import { orderService } from '../../services/orderService';
 import { shipmentService } from '../../services/shipmentService';
@@ -216,15 +217,16 @@ const canAdminConfirmPayment = (order: OrderDetail): boolean =>
 
 export const PortalOrdersView: React.FC = () => {
   // 1. DATA STATE
-  const [orders, setOrders] = useState<OrderDetail[]>(sharedStore.getOrders());
-  const [shipments, setShipments] = useState<PortalShipment[]>(sharedStore.getShipments());
+  const [orders, setOrders] = useState<OrderDetail[]>([]);
+  const [shipments, setShipments] = useState<PortalShipment[]>([]);
   const [returnRequests, setReturnRequests] = useState<PortalReturnRequest[]>([]);
   const [pipelineSummary, setPipelineSummary] = useState<OrderPipelineSummary | null>(null);
+  const [totalItems, setTotalItems] = useState<number>(0);
   const [totalBackendOrders, setTotalBackendOrders] = useState<number | null>(null);
-  const hasBackendOrdersRef = useRef(false);
 
   // 2. FILTER & SEARCH STATE
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearch = useDebounce(searchTerm, 300);
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [selectedPaymentStatus, setSelectedPaymentStatus] = useState<string>('ALL');
   const [dateFrom, setDateFrom] = useState<string>('');
@@ -284,67 +286,51 @@ export const PortalOrdersView: React.FC = () => {
 
 
 
-  // API 8.5: Tải danh sách đơn hàng quản trị, vận đơn & đổi trả thực tế (đầy đủ tất cả các trang)
+  // API 8.5: Tải danh sách đơn hàng quản trị theo phân trang phía máy chủ, cùng vận đơn & đổi trả giới hạn trang
   const loadAdminOrders = useCallback(async () => {
-    const fetchAllAdminReturns = async (): Promise<PortalReturnRequest[]> => {
-      const firstPage = await returnService.getAdminReturns({ page: 1, limit: 100 });
-      const allReturns: PortalReturnRequest[] = [...(firstPage.items || [])];
-      const totalPages = Math.min(Number(firstPage.pagination?.totalPages || 1), 50);
-      if (totalPages > 1) {
-        const remainingPages: number[] = [];
-        for (let p = 2; p <= totalPages; p += 1) remainingPages.push(p);
-        const rest = await Promise.all(
-          remainingPages.map((p) => returnService.getAdminReturns({ page: p, limit: 100 }))
-        );
-        const seenIds = new Set(allReturns.map((r) => r.returnId));
-        for (const pageRes of rest) {
-          for (const item of pageRes.items || []) {
-            if (!seenIds.has(item.returnId)) {
-              seenIds.add(item.returnId);
-              allReturns.push(item);
-            }
-          }
-        }
-      }
-      return allReturns;
-    };
+    const trimmedSearch = debouncedSearch.trim();
+    const isUnfilteredQuery =
+      selectedStatus === 'ALL' && selectedPaymentStatus === 'ALL' && !trimmedSearch;
 
     const [ordersResult, returnsResult, shipmentsResult] = await Promise.allSettled([
       orderService.getAdminOrders({
-        status: 'ALL',
-        paymentStatus: 'ALL',
+        page: currentPage,
+        size: pageSize,
+        status: selectedStatus !== 'ALL' ? selectedStatus : undefined,
+        paymentStatus: selectedPaymentStatus !== 'ALL' ? selectedPaymentStatus : undefined,
+        search: trimmedSearch || undefined,
       }),
-      fetchAllAdminReturns(),
-      shipmentService.getAllAdminShipments({ status: 'ALL', maxPages: 50 }),
+      returnService.getAdminReturns({ page: 1, limit: 100 }),
+      shipmentService.getAdminShipments({ page: 1, size: 100, status: 'ALL' }),
     ]);
 
     if (ordersResult.status === 'fulfilled' && Array.isArray(ordersResult.value?.content)) {
-      hasBackendOrdersRef.current = true;
-      sharedStore.syncExternalOrders(ordersResult.value.content);
-      setOrders(ordersResult.value.content);
-      setPipelineSummary(ordersResult.value.pipelineSummary ?? null);
-      setTotalBackendOrders(
+      const totalElements =
         typeof ordersResult.value.totalElements === 'number'
           ? ordersResult.value.totalElements
-          : ordersResult.value.content.length
-      );
+          : ordersResult.value.content.length;
+      setOrders(ordersResult.value.content);
+      setPipelineSummary(ordersResult.value.pipelineSummary ?? null);
+      setTotalItems(totalElements);
+      if (isUnfilteredQuery) {
+        setTotalBackendOrders(totalElements);
+      }
     } else if (ordersResult.status === 'rejected') {
       console.warn('[PortalOrdersView] loadAdminOrders error', ordersResult.reason);
     }
 
-    if (returnsResult.status === 'fulfilled' && Array.isArray(returnsResult.value)) {
-      setReturnRequests(returnsResult.value);
+    if (returnsResult.status === 'fulfilled' && Array.isArray(returnsResult.value?.items)) {
+      setReturnRequests(returnsResult.value.items);
     } else if (returnsResult.status === 'rejected') {
       console.warn('[PortalOrdersView] loadAdminReturns error', returnsResult.reason);
     }
 
-    if (shipmentsResult.status === 'fulfilled' && Array.isArray(shipmentsResult.value)) {
-      setShipments(shipmentsResult.value);
-      if (shipmentsResult.value.length > 0) {
-        sharedStore.syncExternalShipments(shipmentsResult.value, true);
-      }
+    if (shipmentsResult.status === 'fulfilled' && Array.isArray(shipmentsResult.value?.content)) {
+      setShipments(shipmentsResult.value.content);
+    } else if (shipmentsResult.status === 'rejected') {
+      console.warn('[PortalOrdersView] loadAdminShipments error', shipmentsResult.reason);
     }
-  }, []);
+  }, [currentPage, pageSize, selectedStatus, selectedPaymentStatus, debouncedSearch]);
 
   useEffect(() => {
     loadAdminOrders();
@@ -355,17 +341,6 @@ export const PortalOrdersView: React.FC = () => {
     onRefresh: loadAdminOrders,
     paused: Boolean(cancelModal || refundModal || mb04Modal || viewFormModal || viewDetailModal),
   });
-
-  // Subscribe changes from shared store
-  useEffect(() => {
-    const unsubscribe = sharedStore.subscribe(() => {
-      if (!hasBackendOrdersRef.current) {
-        setOrders([...sharedStore.getOrders()]);
-        setShipments([...sharedStore.getShipments()]);
-      }
-    });
-    return () => unsubscribe();
-  }, []);
 
   // Sync selected order in modal if updated
   useEffect(() => {
@@ -448,29 +423,33 @@ export const PortalOrdersView: React.FC = () => {
       COMPLETED: 0,
       CANCELLED: 0,
     };
+    if (pipelineSummary) {
+      counts.PENDING = Number(pipelineSummary.pending ?? 0);
+      counts.PENDING_PAYMENT = Number(pipelineSummary.pendingPayment ?? 0);
+      counts.WAITING_CONFIRMATION = Number(pipelineSummary.waitingConfirmation ?? 0);
+      counts.CONFIRMED = Number(pipelineSummary.confirmed ?? 0);
+      counts.PREPARING = Number(pipelineSummary.preparing ?? 0);
+      counts.PICKED_UP = Number(pipelineSummary.pickedUp ?? 0);
+      counts.SHIPPING = Number(pipelineSummary.shipping ?? 0);
+      counts.DELIVERED = Number(pipelineSummary.delivered ?? 0);
+      counts.RETURNING = Number(pipelineSummary.returning ?? 0);
+      counts.COMPLETED = Number(pipelineSummary.completed ?? 0);
+      counts.CANCELLED = Number(pipelineSummary.cancelled ?? 0);
+      return counts;
+    }
     for (const o of orders) {
       const effectiveStatus = getEffectiveOrderStatus(o);
       counts[effectiveStatus] = (counts[effectiveStatus] || 0) + 1;
     }
-    if (pipelineSummary && (orders.length === 0 || (totalBackendOrders !== null && totalBackendOrders > orders.length))) {
-      counts.PENDING_PAYMENT = Number(pipelineSummary.pendingPayment ?? counts.PENDING_PAYMENT);
-      counts.WAITING_CONFIRMATION = Number(pipelineSummary.waitingConfirmation ?? counts.WAITING_CONFIRMATION);
-      counts.CONFIRMED = Number(pipelineSummary.confirmed ?? counts.CONFIRMED);
-      counts.PREPARING = Number(pipelineSummary.preparing ?? counts.PREPARING);
-      counts.SHIPPING = Number(pipelineSummary.shipping ?? counts.SHIPPING);
-      counts.COMPLETED = Number(pipelineSummary.completed ?? counts.COMPLETED);
-      counts.CANCELLED = Number(pipelineSummary.cancelled ?? counts.CANCELLED);
-      if (pipelineSummary.pending !== undefined) counts.PENDING = Number(pipelineSummary.pending);
-      if (pipelineSummary.pickedUp !== undefined) counts.PICKED_UP = Number(pipelineSummary.pickedUp);
-      if (pipelineSummary.delivered !== undefined) counts.DELIVERED = Number(pipelineSummary.delivered);
-      if (pipelineSummary.returning !== undefined) counts.RETURNING = Number(pipelineSummary.returning);
-    }
     return counts;
-  }, [orders, shipments, pipelineSummary, totalBackendOrders]);
+  }, [orders, shipments, pipelineSummary]);
 
   // KPI Metrics tính toán động từ dữ liệu thực tế (Không hardcode)
   const metrics = useMemo(() => {
-    const totalCount = totalBackendOrders ?? orders.length;
+    const pipelineTotal = pipelineSummary
+      ? Object.values(pipelineCounts).reduce((sum, count) => sum + count, 0)
+      : null;
+    const totalCount = pipelineTotal ?? totalBackendOrders ?? totalItems;
     const waitingConfirmation = pipelineCounts.WAITING_CONFIRMATION + pipelineCounts.PENDING;
     const inProcess =
       pipelineCounts.CONFIRMED +
@@ -498,9 +477,9 @@ export const PortalOrdersView: React.FC = () => {
       cancelled,
       totalRevenue
     };
-  }, [orders, shipments, pipelineCounts, totalBackendOrders]);
+  }, [orders, shipments, pipelineCounts, pipelineSummary, totalBackendOrders, totalItems]);
 
-  // Bộ lọc dữ liệu đơn hàng
+  // Lọc cục bộ bổ sung (tìm kiếm / khoảng ngày) trên trang hiện tại do backend trả về
   const filteredOrders = useMemo(() => {
     const list = orders.filter(order => {
       // 1. Tìm kiếm theo mã đơn, người nhận, số điện thoại
@@ -509,21 +488,15 @@ export const PortalOrdersView: React.FC = () => {
         const matchCode = order.orderCode.toLowerCase().includes(q);
         const matchName = order.recipientName.toLowerCase().includes(q);
         const matchPhone = order.recipientPhone.toLowerCase().includes(q);
-        if (!matchCode &&!matchName &&!matchPhone) return false;
+        if (!matchCode && !matchName && !matchPhone) return false;
       }
 
-      // 2. Lọc trạng thái đơn hàng
-      const effectiveStatus = getEffectiveOrderStatus(order);
-      if (selectedStatus !== 'ALL' && effectiveStatus !== selectedStatus) {
+      // 2. Lọc trạng thái thanh toán
+      if (selectedPaymentStatus !== 'ALL' && order.paymentStatus !== selectedPaymentStatus) {
         return false;
       }
 
-      // 3. Lọc trạng thái thanh toán
-      if (selectedPaymentStatus!== 'ALL' && order.paymentStatus!== selectedPaymentStatus) {
-        return false;
-      }
-
-      // 4. Lọc theo khoảng ngày đặt hàng
+      // 3. Lọc theo khoảng ngày đặt hàng
       if (dateFrom) {
         const orderDateStr = order.createdAt.slice(0, 10);
         if (orderDateStr < dateFrom) return false;
@@ -543,19 +516,17 @@ export const PortalOrdersView: React.FC = () => {
       if (timeB !== timeA) return timeB - timeA;
       return (Number(b.orderId) || 0) - (Number(a.orderId) || 0);
     });
-  }, [orders, shipments, searchTerm, selectedStatus, selectedPaymentStatus, dateFrom, dateTo]);
+  }, [orders, searchTerm, selectedPaymentStatus, dateFrom, dateTo]);
 
   // Reset page when filter changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, selectedStatus, selectedPaymentStatus, dateFrom, dateTo, pageSize]);
+  }, [debouncedSearch, selectedStatus, selectedPaymentStatus, dateFrom, dateTo, pageSize]);
 
-  // Phân trang
-  const totalPages = Math.ceil(filteredOrders.length / pageSize) || 1;
-  const paginatedOrders = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredOrders.slice(start, start + pageSize);
-  }, [filteredOrders, currentPage, pageSize]);
+  // Phân trang phía máy chủ (không slice lại tập kết quả trang hiện tại)
+  const hasClientOnlyFilter = Boolean(searchTerm.trim() || dateFrom || dateTo);
+  const paginationTotalItems = hasClientOnlyFilter ? filteredOrders.length : totalItems;
+  const paginatedOrders = filteredOrders;
 
   // Reset filters
   const handleResetFilters = () => {
@@ -670,11 +641,6 @@ export const PortalOrdersView: React.FC = () => {
         } : null);
       }
 
-      sharedStore.updateOrderPaymentStatus(
-        order.orderId,
-        'PAID',
-        `Admin xác nhận đã nhận đủ tiền chuyển khoản cho đơn hàng #${order.orderCode}. Chuyển sang Chờ xác nhận.`
-      );
       setBulkActionFeedback(`✓ ${res.message || `Đã xác nhận thanh toán đơn #${order.orderCode} thành công!`}`);
       setTimeout(() => setBulkActionFeedback(null), 4000);
       loadAdminOrders();
@@ -691,7 +657,6 @@ export const PortalOrdersView: React.FC = () => {
     try {
       const ok = await orderService.cancelOrder(cancelModal.orderCode, finalReason, 'Quản trị viên (Admin)');
       if (ok) {
-        sharedStore.cancelOrder(cancelModal.orderId, finalReason, 'Quản trị viên (Admin)');
         const isPaid = cancelModal.paymentStatus === 'PAID' || cancelModal.paymentStatus === 'CUSTOMER_NOTIFIED';
         setBulkActionFeedback(
           isPaid
@@ -841,9 +806,6 @@ export const PortalOrdersView: React.FC = () => {
           continue;
         }
 
-        sharedStore.transitionOrderStatus(orderId, targetStatus, {
-          performedBy: 'Nguyễn Thanh Hùng (Staff)'
-        });
         successCount++;
       } catch {
         failCount++;
@@ -897,9 +859,6 @@ export const PortalOrdersView: React.FC = () => {
               note: 'Duyệt hoàn tất giao hàng & thu tiền COD từ Bảng Đơn hàng'
             });
           }
-          sharedStore.transitionOrderStatus(orderId, nextStatus, {
-            performedBy: 'Nguyễn Thanh Hùng (Staff)'
-          });
           processedCount++;
         } catch {
           // Stop silently incrementing when backend rejects.
@@ -942,7 +901,7 @@ export const PortalOrdersView: React.FC = () => {
 
           <div className="flex items-center gap-2 self-start md:self-auto">
             <div className="text-xs text-slate-600 font-medium px-3 py-1.5 bg-slate-100 rounded-xl border border-slate-200">
-              Hiển thị: <strong className="text-slate-900 font-bold">{filteredOrders.length}</strong> / {metrics.totalCount} đơn
+              Hiển thị: <strong className="text-slate-900 font-bold">{paginatedOrders.length}</strong> / {paginationTotalItems} đơn
             </div>
             <button
               onClick={() => handleResetFilters()}
@@ -1615,7 +1574,7 @@ export const PortalOrdersView: React.FC = () => {
         {/* PHÂN TRANG VÀ LỰA CHỌN SỐ DÒNG MỖI TRANG */}
         <PortalPagination
           currentPage={currentPage}
-          totalItems={filteredOrders.length}
+          totalItems={paginationTotalItems}
           pageSize={pageSize}
           onPageChange={setCurrentPage}
           onPageSizeChange={setPageSize}

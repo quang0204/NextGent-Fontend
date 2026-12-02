@@ -101,9 +101,33 @@ const initial = getInitialItems();
 const initialBuyNow = getInitialBuyNow();
 
 // Debounce timers per item for optimistic quantity sync
-const qtyDebounceTimers: Record<string, any> = {};
+const qtyDebounceTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+const confirmedQtyByItemId: Record<number, number> = {};
 let syncInFlightPromise: Promise<void> | null = null;
 let syncInFlightUserId: number | null = null;
+
+const cancelAllQtyDebounceTimers = () => {
+  Object.keys(qtyDebounceTimers).forEach((key) => {
+    clearTimeout(qtyDebounceTimers[key]);
+    delete qtyDebounceTimers[key];
+  });
+};
+
+const resetConfirmedQtyMap = () => {
+  Object.keys(confirmedQtyByItemId).forEach((key) => {
+    delete confirmedQtyByItemId[Number(key)];
+  });
+};
+
+const syncConfirmedQtyFromItems = (items: CartItem[]) => {
+  resetConfirmedQtyMap();
+  items.forEach((item) => {
+    const cid = item.cartItemId || (Number(item.id) > 0 ? Number(item.id) : null);
+    if (cid) {
+      confirmedQtyByItemId[cid] = item.quantity;
+    }
+  });
+};
 
 export const useCartStore = create<CartStore>((set, get) => ({
   items: initial.items,
@@ -128,6 +152,7 @@ export const useCartStore = create<CartStore>((set, get) => ({
       const data = await cartService.getCart();
       if (data && Array.isArray(data.items)) {
         const mapped = data.items.map(mapBackendCartItemToCartItem);
+        syncConfirmedQtyFromItems(mapped);
         const selectableIds = new Set(mapped.filter(isCartItemPurchasable).map((m) => m.id));
         const currentSelected = get().selectedItemIds;
         const sourceSelected =
@@ -149,6 +174,8 @@ export const useCartStore = create<CartStore>((set, get) => ({
   },
 
   switchUser: (newUserId: number | null) => {
+    cancelAllQtyDebounceTimers();
+    resetConfirmedQtyMap();
     if (newUserId && isUserAuthenticated()) {
       set({ currentUserId: newUserId, selectedItemIds: [] });
       get().fetchCart();
@@ -360,6 +387,10 @@ export const useCartStore = create<CartStore>((set, get) => ({
     // 2. Nếu đã đăng nhập: Debounce 350ms trước khi gửi API lên server, loại bỏ 100% race conditions khi click nhanh
     const cartItemId = itemToUpdate.cartItemId || (Number(id) > 0 ? Number(id) : null);
     if (isUserAuthenticated() && cartItemId) {
+      if (confirmedQtyByItemId[cartItemId] === undefined) {
+        confirmedQtyByItemId[cartItemId] = oldQty;
+      }
+
       if (qtyDebounceTimers[id]) {
         clearTimeout(qtyDebounceTimers[id]);
       }
@@ -367,11 +398,14 @@ export const useCartStore = create<CartStore>((set, get) => ({
       qtyDebounceTimers[id] = setTimeout(async () => {
         try {
           await cartService.updateQuantity(cartItemId, newQty);
+          confirmedQtyByItemId[cartItemId] = newQty;
         } catch (err: any) {
-          // Rollback nếu server từ chối (ví dụ hết hàng)
+          // Rollback về số lượng server xác nhận gần nhất (tránh rollback về giá trị lạc quan trung gian)
+          const rollbackQty = confirmedQtyByItemId[cartItemId] ?? oldQty;
           const fallback = get().items.map((item) => {
             if (item.id === id) {
-              return { ...item, quantity: oldQty };
+              const stock = getEffectiveCartStock(item);
+              return { ...item, quantity: rollbackQty, inStock: stock > 0 && rollbackQty <= stock };
             }
             return item;
           });
@@ -389,6 +423,8 @@ export const useCartStore = create<CartStore>((set, get) => ({
   },
 
   clearCart: async () => {
+    cancelAllQtyDebounceTimers();
+    resetConfirmedQtyMap();
     if (isUserAuthenticated()) {
       try {
         await cartService.clearCart();

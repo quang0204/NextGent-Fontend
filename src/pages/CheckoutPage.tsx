@@ -12,6 +12,11 @@ import { formatVND } from '../components/common/PriceDisplay';
 import { isCartItemPurchasable } from '../types/cart';
 import { UserAddress, formatFullAddress } from '../types/user';
 import { isValidVietnamesePhone } from '../utils/validators';
+import {
+  calcCheckoutSubtotal,
+  calcVoucherPercentageDiscount,
+  resolveCheckoutItems,
+} from '../utils/orderFormatters';
 import { 
   ShieldCheck, 
   MapPin, 
@@ -44,17 +49,19 @@ export const CheckoutPage: React.FC = () => {
     buyNowItem, 
     setBuyNowItem,
     clearBuyNowItem, 
-    getSelectedItems 
+    selectedItemIds,
   } = useCartStore();
-  const { user, isAuthenticated, addAddress, fetchAddresses } = useAuthStore();
+  const { user, isAuthenticated, fetchAddresses } = useAuthStore();
   const { showToast } = useToastStore();
   const [isSavingAddress, setIsSavingAddress] = useState(false);
 
   // Chỉ thanh toán các sản phẩm đã được chọn trong giỏ hàng (hoặc sản phẩm Mua ngay), không tự chọn hết giỏ
-  const selectedPurchasable = getSelectedItems().filter(isCartItemPurchasable);
-  const checkoutItems = isBuyNow
-    ? (buyNowItem && isCartItemPurchasable(buyNowItem) ? [buyNowItem] : [])
-    : selectedPurchasable;
+  const checkoutItems = resolveCheckoutItems({
+    isBuyNow,
+    buyNowItem: buyNowItem && isCartItemPurchasable(buyNowItem) ? buyNowItem : null,
+    cartItems: items.filter(isCartItemPurchasable),
+    selectedItemIds,
+  });
 
   const addresses = user?.addresses || [];
   const hasAddresses = addresses.length > 0;
@@ -111,7 +118,9 @@ export const CheckoutPage: React.FC = () => {
     expiredAt: string;
     isActive: boolean;
   }>>([]);
-  const subtotal = checkoutItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const subtotal = calcCheckoutSubtotal(
+    checkoutItems.map((item) => ({ unitPrice: item.price, quantity: item.quantity }))
+  );
   const shippingFee = shippingMethod === 'express'? 30000: 0;
   const totalAmount = Math.max(0, subtotal - voucherDiscount + shippingFee);
 
@@ -201,7 +210,9 @@ export const CheckoutPage: React.FC = () => {
       latestItems = freshSelected.length > 0 ? freshSelected : freshPurchasable;
     }
 
-    const latestSubtotal = latestItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const latestSubtotal = calcCheckoutSubtotal(
+      latestItems.map((item) => ({ unitPrice: item.price, quantity: item.quantity }))
+    );
     const priceChanged =
       latestSubtotal !== prevSubtotal ||
       latestItems.length !== checkoutItems.length ||
@@ -390,44 +401,44 @@ export const CheckoutPage: React.FC = () => {
     e.preventDefault();
     if (isSubmitting) return;
     setErrorMsg('');
-
-    // Bắt buộc phải có địa chỉ nhận hàng trong Sổ địa chỉ
-    if (!hasAddresses || isAddingNewAddress) {
-      const saved = await handleSaveNewAddress();
-      if (!saved) return;
-    }
-
-    // Form Validation
-    if (!fullName.trim()) {
-      setErrorMsg('Vui lòng chọn hoặc nhập họ tên người nhận hàng.');
-      return;
-    }
-    const cleanPhone = phone.trim();
-    if (!isValidVietnamesePhone(cleanPhone)) {
-      setErrorMsg('Số điện thoại không đúng định dạng di động Việt Nam (10 chữ số).');
-      return;
-    }
-    if (!province.trim() || !district.trim() || !ward.trim() || !addressLine.trim()) {
-      setErrorMsg('Địa chỉ nhận hàng thiếu thông tin Tỉnh/TP, Quận/Huyện, Phường/Xã hoặc số nhà/đường.');
-      return;
-    }
-    if (checkoutItems.length === 0) {
-      setErrorMsg('Không có sản phẩm nào để thanh toán.');
-      return;
-    }
-    const unavailableItem = checkoutItems.find(i => i.isAvailable === false);
-    if (unavailableItem) {
-      setErrorMsg(`Sản phẩm "${unavailableItem.productName}" hiện đã ngừng kinh doanh hoặc tạm ẩn, không thể đặt hàng.`);
-      return;
-    }
-    const outOfStockItem = checkoutItems.find(i => isCartItemOutOfStock(i));
-    if (outOfStockItem) {
-      setErrorMsg(`Sản phẩm "${outOfStockItem.productName}" hiện đã hết hàng, không thể đặt hàng.`);
-      return;
-    }
-
     setIsSubmitting(true);
+
     try {
+      // Bắt buộc phải có địa chỉ nhận hàng trong Sổ địa chỉ
+      if (!hasAddresses || isAddingNewAddress) {
+        const saved = await handleSaveNewAddress();
+        if (!saved) return;
+      }
+
+      // Form Validation
+      if (!fullName.trim()) {
+        setErrorMsg('Vui lòng chọn hoặc nhập họ tên người nhận hàng.');
+        return;
+      }
+      const cleanPhone = phone.trim();
+      if (!isValidVietnamesePhone(cleanPhone)) {
+        setErrorMsg('Số điện thoại không đúng định dạng di động Việt Nam (10 chữ số).');
+        return;
+      }
+      if (!province.trim() || !district.trim() || !ward.trim() || !addressLine.trim()) {
+        setErrorMsg('Địa chỉ nhận hàng thiếu thông tin Tỉnh/TP, Quận/Huyện, Phường/Xã hoặc số nhà/đường.');
+        return;
+      }
+      if (checkoutItems.length === 0) {
+        setErrorMsg('Không có sản phẩm nào để thanh toán.');
+        return;
+      }
+      const unavailableItem = checkoutItems.find(i => i.isAvailable === false);
+      if (unavailableItem) {
+        setErrorMsg(`Sản phẩm "${unavailableItem.productName}" hiện đã ngừng kinh doanh hoặc tạm ẩn, không thể đặt hàng.`);
+        return;
+      }
+      const outOfStockItem = checkoutItems.find(i => isCartItemOutOfStock(i));
+      if (outOfStockItem) {
+        setErrorMsg(`Sản phẩm "${outOfStockItem.productName}" hiện đã hết hàng, không thể đặt hàng.`);
+        return;
+      }
+
       // Kiểm tra lại giá Flash Sale & hiệu lực Voucher mới nhất từ Backend trước khi gửi đơn
       const sync = await refreshLatestPricing();
       if (sync.latestItems.length === 0) {
@@ -1022,11 +1033,20 @@ export const CheckoutPage: React.FC = () => {
                   }).map(v => {
                     const isSelected = appliedVoucher === v.code;
                     const isEligible = subtotal >= v.minOrderValue;
+                    const isPercentVoucher = v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE';
+                    const estimatedDiscount = isPercentVoucher
+                      ? Math.round(calcVoucherPercentageDiscount(subtotal, v.discountValue, v.maxDiscount))
+                      : v.discountValue;
 
                     return (
                       <button
                         key={v.voucherId}
                         type="button"
+                        title={
+                          isEligible && estimatedDiscount > 0
+                            ? `Ước tính giảm ${formatVND(estimatedDiscount)}`
+                            : undefined
+                        }
                         onClick={() => {
                           if (isSelected) {
                             handleRemoveVoucher();

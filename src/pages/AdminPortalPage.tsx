@@ -25,7 +25,6 @@ import {
   LucideIcon
 } from 'lucide-react';
 
-import { sharedStore } from '../services/sharedStore';
 import { portalRealtime, PortalConnectionState, PortalRealtimeEvent } from '../services/portalRealtime';
 import { useAuthStore } from '../stores/authStore';
 import { ThemeToggle } from '../components/common/ThemeToggle';
@@ -115,17 +114,14 @@ class PortalErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBound
             <h2 className="text-lg font-bold">Đã xảy ra lỗi khi hiển thị giao diện này</h2>
           </div>
           <p className="text-sm text-slate-600">
-            Dữ liệu lưu trữ tạm trên trình duyệt có thể đang không đồng bộ hoặc gặp sự cố tạm thời.
+            Giao diện gặp sự cố tạm thời khi hiển thị dữ liệu. Vui lòng thử lại hoặc tải lại trang.
           </p>
           <div className="flex items-center gap-3 pt-2">
             <button
-              onClick={() => {
-                sharedStore.resetToDefault();
-                window.location.reload();
-              }}
+              onClick={() => window.location.reload()}
               className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition shadow-xs"
             >
-              Đặt lại dữ liệu mẫu chuẩn & Tải lại
+              Tải lại trang
             </button>
             <button
               onClick={() => this.setState({ hasError: false })}

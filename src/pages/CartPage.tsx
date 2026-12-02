@@ -7,6 +7,11 @@ import { useStorefrontRevalidate } from '../hooks/useStorefrontRevalidate';
 import { formatVND } from '../components/common/PriceDisplay';
 import { getEffectiveCartStock, isCartItemOutOfStock, isCartItemPurchasable } from '../types/cart';
 import { promotionService } from '../services/promotionService';
+import {
+  calcCheckoutSubtotal,
+  calcVoucherPercentageDiscount,
+  resolveCheckoutItems,
+} from '../utils/orderFormatters';
 import { 
   Trash2, 
   Plus, 
@@ -116,10 +121,18 @@ export const CartPage: React.FC = () => {
     onRevalidate: () => Promise.all([fetchCart(), refreshValidVouchers()]),
   });
 
-  const subtotal = getSelectedTotalAmount();
+  const selectableItems = items.filter(isCartItemPurchasable);
+  const selectedPurchasableItems = resolveCheckoutItems({
+    isBuyNow: false,
+    buyNowItem: null,
+    cartItems: selectableItems,
+    selectedItemIds,
+  });
+  const subtotal = calcCheckoutSubtotal(
+    selectedPurchasableItems.map((item) => ({ unitPrice: item.price, quantity: item.quantity }))
+  );
   const selectedCount = getSelectedCount();
   const finalTotal = Math.max(0, subtotal - voucherDiscount);
-  const selectableItems = items.filter(isCartItemPurchasable);
   const isAllSelected =
     selectableItems.length > 0 && selectableItems.every(i => selectedItemIds.includes(i.id));
 
@@ -236,7 +249,11 @@ export const CartPage: React.FC = () => {
       return;
     }
 
-    const latestSubtotal = freshState.getSelectedTotalAmount();
+    const latestSubtotal = calcCheckoutSubtotal(
+      selectedItems
+        .filter(isCartItemPurchasable)
+        .map((item) => ({ unitPrice: item.price, quantity: item.quantity }))
+    );
     const priceChanged =
       latestSubtotal !== prevSubtotal ||
       selectedItems.some(i => prevPriceMap.get(i.id) !== i.price);
@@ -616,11 +633,20 @@ export const CartPage: React.FC = () => {
               }).map(v => {
                 const isSelected = appliedVoucher === v.code;
                 const isEligible = subtotal >= v.minOrderValue;
+                const isPercentVoucher = v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE';
+                const estimatedDiscount = isPercentVoucher
+                  ? Math.round(calcVoucherPercentageDiscount(subtotal, v.discountValue, v.maxDiscount))
+                  : v.discountValue;
 
                 return (
                   <button
                     key={v.voucherId}
                     type="button"
+                    title={
+                      isEligible && estimatedDiscount > 0
+                        ? `Ước tính giảm ${formatVND(estimatedDiscount)}`
+                        : undefined
+                    }
                     onClick={() => {
                       if (isSelected) {
                         setVoucherDiscount(0);

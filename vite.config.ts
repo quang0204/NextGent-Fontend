@@ -24,7 +24,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          'mock-data': ['./src/services/mockData.ts', './src/services/portalMockData.ts'],
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-icons': ['lucide-react'],
           'vendor-state': ['zustand', 'axios'],

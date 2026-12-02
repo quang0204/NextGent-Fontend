@@ -216,6 +216,8 @@ export const orderService = {
    * Khách hàng tra cứu lịch sử mua hàng cá nhân
    */
   async getMyOrders(params?: { page?: number; size?: number; status?: string }): Promise<OrderDetail[]> {
+    const MAX_AUTO_PAGES = 10;
+    const PAGE_BATCH_SIZE = 3;
     const hasExplicitPage = params?.page !== undefined;
     const status = params?.status || 'ALL';
     const statusParam = status === 'ALL' ? undefined : status;
@@ -247,23 +249,22 @@ export const orderService = {
         return firstMapped;
       }
 
-      const totalPages = Math.min(Number(firstPageData?.totalPages || 1), 50);
+      const totalPages = Math.min(Number(firstPageData?.totalPages || 1), MAX_AUTO_PAGES);
       if (totalPages <= 1 && !firstPageData?.hasNext) {
         return firstMapped;
       }
 
       const combined: OrderDetail[] = [...firstMapped];
       const seenOrderIds = new Set(firstMapped.map((o) => o.orderId));
-      let nextPage = 2;
-      let hasMore = totalPages > 1 || Boolean(firstPageData?.hasNext);
 
-      while (hasMore && nextPage <= 50) {
-        if (totalPages > 1) {
-          const remainingPageNums: number[] = [];
-          for (let p = 2; p <= totalPages; p += 1) {
-            remainingPageNums.push(p);
+      if (totalPages > 1) {
+        for (let start = 2; start <= totalPages; start += PAGE_BATCH_SIZE) {
+          const end = Math.min(totalPages, start + PAGE_BATCH_SIZE - 1);
+          const batchNums: number[] = [];
+          for (let p = start; p <= end; p += 1) {
+            batchNums.push(p);
           }
-          const pageResults = await Promise.all(remainingPageNums.map((p) => fetchPage(p)));
+          const pageResults = await Promise.all(batchNums.map((p) => fetchPage(p)));
           for (const pageData of pageResults) {
             for (const dto of pageData?.content || []) {
               const mapped = mapBackendOrderToFrontend(dto);
@@ -273,21 +274,24 @@ export const orderService = {
               }
             }
           }
-          break;
         }
-
-        const nextData = await fetchPage(nextPage);
-        const nextItems = (nextData?.content || []).map((o: BackendOrderDto) =>
-          mapBackendOrderToFrontend(o)
-        );
-        for (const item of nextItems) {
-          if (!seenOrderIds.has(item.orderId)) {
-            seenOrderIds.add(item.orderId);
-            combined.push(item);
+      } else {
+        let nextPage = 2;
+        let hasMore = Boolean(firstPageData?.hasNext);
+        while (hasMore && nextPage <= MAX_AUTO_PAGES) {
+          const nextData = await fetchPage(nextPage);
+          const nextItems = (nextData?.content || []).map((o: BackendOrderDto) =>
+            mapBackendOrderToFrontend(o)
+          );
+          for (const item of nextItems) {
+            if (!seenOrderIds.has(item.orderId)) {
+              seenOrderIds.add(item.orderId);
+              combined.push(item);
+            }
           }
+          hasMore = Boolean(nextData?.hasNext) && nextItems.length > 0;
+          nextPage += 1;
         }
-        hasMore = Boolean(nextData?.hasNext) && nextItems.length > 0;
-        nextPage += 1;
       }
 
       return combined;
@@ -356,12 +360,16 @@ export const orderService = {
     size?: number;
     status?: string;
     paymentStatus?: string;
+    search?: string;
   }): Promise<AdminOrdersPageResponse> {
+    const MAX_AUTO_PAGES = 10;
+    const PAGE_BATCH_SIZE = 3;
     const hasExplicitPage = params?.page !== undefined;
     const page = hasExplicitPage ? Math.max(1, params!.page!) : 1;
     const size = Math.min(Math.max(params?.size || (hasExplicitPage ? 10 : 100), 1), 100);
     const status = params?.status || 'ALL';
     const paymentStatus = params?.paymentStatus || 'ALL';
+    const search = params?.search?.trim() || undefined;
 
     const mapAdminDto = (o: BackendOrderDto): OrderDetail => {
       const mapped = mapBackendOrderToFrontend(o);
@@ -394,6 +402,7 @@ export const orderService = {
           size,
           status: status === 'ALL' ? undefined : status,
           paymentStatus: paymentStatus === 'ALL' ? undefined : paymentStatus,
+          search,
         }
       });
       return res.data?.data;
@@ -418,29 +427,32 @@ export const orderService = {
         };
       }
 
-      const totalPages = Math.min(Number(firstPageData.totalPages || 1), 50);
+      const totalPages = Math.min(Number(firstPageData.totalPages || 1), MAX_AUTO_PAGES);
       const combined: OrderDetail[] = [...firstContent];
       const seenOrderIds = new Set(firstContent.map((o) => o.orderId));
 
       if (totalPages > 1) {
-        const remainingPageNums: number[] = [];
-        for (let p = 2; p <= totalPages; p += 1) {
-          remainingPageNums.push(p);
-        }
-        const remainingResults = await Promise.all(remainingPageNums.map((p) => fetchAdminPage(p)));
-        for (const pageData of remainingResults) {
-          for (const dto of pageData?.content || []) {
-            const mapped = mapAdminDto(dto);
-            if (!seenOrderIds.has(mapped.orderId)) {
-              seenOrderIds.add(mapped.orderId);
-              combined.push(mapped);
+        for (let start = 2; start <= totalPages; start += PAGE_BATCH_SIZE) {
+          const end = Math.min(totalPages, start + PAGE_BATCH_SIZE - 1);
+          const batchNums: number[] = [];
+          for (let p = start; p <= end; p += 1) {
+            batchNums.push(p);
+          }
+          const remainingResults = await Promise.all(batchNums.map((p) => fetchAdminPage(p)));
+          for (const pageData of remainingResults) {
+            for (const dto of pageData?.content || []) {
+              const mapped = mapAdminDto(dto);
+              if (!seenOrderIds.has(mapped.orderId)) {
+                seenOrderIds.add(mapped.orderId);
+                combined.push(mapped);
+              }
             }
           }
         }
       } else if (firstPageData.hasNext) {
         let nextPage = 2;
         let hasMore = true;
-        while (hasMore && nextPage <= 50) {
+        while (hasMore && nextPage <= MAX_AUTO_PAGES) {
           const nextData = await fetchAdminPage(nextPage);
           const nextItems = (nextData?.content || []).map(mapAdminDto);
           for (const item of nextItems) {
