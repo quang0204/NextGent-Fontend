@@ -102,13 +102,11 @@ export const useAuthStore = create<AuthStore>((set, get) => {
       if (
         event.key !== null &&
         event.key !== STORAGE_ACCESS_TOKEN_KEY &&
-        event.key !== STORAGE_USER_KEY &&
-        event.key !== STORAGE_REFRESH_TOKEN_KEY
+        event.key !== STORAGE_USER_KEY
       ) {
         return;
       }
       const nextToken = localStorage.getItem(STORAGE_ACCESS_TOKEN_KEY);
-      const nextRefresh = localStorage.getItem(STORAGE_REFRESH_TOKEN_KEY);
       const nextUser = getStoredUser();
       const prevUserId = get().user?.userId ?? null;
       const nextUserId = nextToken && nextUser ? Number(nextUser.userId) : null;
@@ -116,7 +114,7 @@ export const useAuthStore = create<AuthStore>((set, get) => {
       set({
         user: nextToken && nextUser ? nextUser : null,
         token: nextToken,
-        refreshToken: nextRefresh,
+        refreshToken: null,
         isAuthenticated: !!(nextToken && nextUser),
       });
 
@@ -133,14 +131,16 @@ export const useAuthStore = create<AuthStore>((set, get) => {
     });
   }
 
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(STORAGE_REFRESH_TOKEN_KEY);
+  }
   const initialUser = getStoredUser();
   const initialToken = localStorage.getItem(STORAGE_ACCESS_TOKEN_KEY);
-  const initialRefreshToken = localStorage.getItem(STORAGE_REFRESH_TOKEN_KEY);
 
   const commitAuthenticatedSession = (
     userDto: AuthUserDTO,
     accessToken: string,
-    newRefreshToken?: string
+    _newRefreshToken?: string
   ) => {
     const profile: UserProfile = {
       userId: Number(userDto.userId),
@@ -154,14 +154,12 @@ export const useAuthStore = create<AuthStore>((set, get) => {
 
     localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(profile));
     localStorage.setItem(STORAGE_ACCESS_TOKEN_KEY, accessToken);
-    if (newRefreshToken) {
-      localStorage.setItem(STORAGE_REFRESH_TOKEN_KEY, newRefreshToken);
-    }
+    localStorage.removeItem(STORAGE_REFRESH_TOKEN_KEY);
 
     set({
       user: profile,
       token: accessToken,
-      refreshToken: newRefreshToken || null,
+      refreshToken: null,
       isAuthenticated: true,
     });
 
@@ -173,7 +171,7 @@ export const useAuthStore = create<AuthStore>((set, get) => {
   return {
     user: initialUser,
     token: initialToken,
-    refreshToken: initialRefreshToken,
+    refreshToken: null,
     isAuthenticated: !!(initialToken && initialUser),
     isLoading: false,
     error: null,

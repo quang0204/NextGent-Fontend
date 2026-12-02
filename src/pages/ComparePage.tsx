@@ -85,8 +85,8 @@ export const ComparePage: React.FC = () => {
 
         if (compareResult.rootCategory) {
           setRootCategoryInfo(
-            compareResult.rootCategory.categoryId ?? compareResult.rootCategory.rootCategoryId,
-            compareResult.rootCategory.name ?? compareResult.rootCategory.rootCategoryName
+            compareResult.rootCategory.categoryId ?? compareResult.rootCategory.rootCategoryId ?? null,
+            compareResult.rootCategory.name ?? compareResult.rootCategory.rootCategoryName ?? null
           );
         } else if (compareResult.products.length > 0) {
           const first = compareResult.products[0];

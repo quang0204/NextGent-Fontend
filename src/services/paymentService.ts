@@ -105,55 +105,15 @@ export const paymentService = {
       if (res.data?.data) {
         return res.data.data;
       }
-    } catch (error: any) {
-      console.warn('[paymentService.createPaymentIntent] Backend failed, fallback to local generator', error);
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
+      throw new Error('Không nhận được thông tin thanh toán từ máy chủ.');
+    } catch (error: unknown) {
+      const errObj = error as { response?: { data?: { message?: string } }; message?: string };
+      throw new Error(
+        errObj?.response?.data?.message ||
+          errObj?.message ||
+          'Không thể khởi tạo phiên thanh toán. Vui lòng thử lại sau.'
+      );
     }
-
-    // Fallback sang mock intent
-    const order = sharedStore.getOrderById(payload.orderId);
-    const orderCode = order?.orderCode || `DH-${Date.now()}`;
-    const amount = order?.totalAmount || 29490000;
-    const nowIso = new Date().toISOString();
-    const expiresIso = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-    const nowDigits = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
-    const randSuffix = Math.floor(1000 + Math.random() * 9000);
-    const transactionRef = `PAY${nowDigits}${randSuffix}`;
-
-    if (payload.paymentMethod === 'COD') {
-      return {
-        paymentId: Date.now(),
-        orderId: payload.orderId,
-        orderCode,
-        paymentMethod: 'COD',
-        amount,
-        status: 'PENDING',
-        transactionRef,
-        message: 'Đơn hàng sẽ được thanh toán khi giao hàng (COD).',
-        createdAt: nowIso,
-      };
-    }
-
-    return {
-      paymentId: Date.now(),
-      orderId: payload.orderId,
-      orderCode,
-      paymentMethod: 'BANK_TRANSFER',
-      amount,
-      status: 'PENDING',
-      transactionRef,
-      bankName: 'MBBank (Ngân hàng Quân Đội)',
-      bankAccountNumber: '0987654321',
-      bankAccountName: 'CÔNG TY NEXTGEN SMART TECH RETAIL',
-      bankBranch: 'Hà Nội',
-      transferContent: `NG ${transactionRef}`,
-      qrContent: `BANK|MBBank|0987654321|NG ${transactionRef}`,
-      message: 'Quét mã QR hoặc chuyển khoản đúng nội dung để thanh toán.',
-      expiresAt: expiresIso,
-      createdAt: nowIso,
-    };
   },
 
   /**
@@ -182,43 +142,15 @@ export const paymentService = {
         }
         return d;
       }
-    } catch (error: any) {
-      console.warn('[paymentService.simulateCallback] Backend failed, fallback to local transition', error);
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
+      throw new Error('Không nhận được phản hồi xác nhận thanh toán từ máy chủ.');
+    } catch (error: unknown) {
+      const errObj = error as { response?: { data?: { message?: string } }; message?: string };
+      throw new Error(
+        errObj?.response?.data?.message ||
+          errObj?.message ||
+          'Không thể xử lý callback thanh toán từ máy chủ.'
+      );
     }
-
-    // Fallback: Tìm đơn và cập nhật
-    const allOrders = sharedStore.getOrders();
-    const order = allOrders.find(
-      (o) =>
-        o.trackingCode?.includes(payload.transactionRef) ||
-        o.orderCode.includes(payload.transactionRef.replace('PAY', ''))
-    );
-
-    if (!order) {
-      throw new Error(`Không tìm thấy đơn hàng tương ứng với mã giao dịch ${payload.transactionRef}`);
-    }
-
-    order.paymentStatus = payload.success ? 'PAID' : 'UNPAID';
-    if (payload.success && order.status === 'PENDING_PAYMENT') {
-      sharedStore.transitionOrderStatus(order.orderId, 'WAITING_CONFIRMATION', {
-        performedBy: 'Hệ thống thanh toán tự động (Mô phỏng)',
-        reason: payload.note || 'Xác nhận chuyển khoản thành công',
-      });
-    }
-
-    return {
-      paymentId: Date.now(),
-      transactionRef: payload.transactionRef,
-      status: payload.success ? 'SUCCESS' : 'FAILED',
-      orderId: order.orderId,
-      orderCode: order.orderCode,
-      orderPaymentStatus: payload.success ? 'PAID' : 'UNPAID',
-      paidAt: payload.success ? new Date().toISOString() : undefined,
-      message: payload.success ? 'Xác nhận thanh toán thành công.' : 'Giao dịch không thành công.',
-    };
   },
 
   /**

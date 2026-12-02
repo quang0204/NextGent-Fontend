@@ -17,6 +17,7 @@ export function getStoredUser(): { userId?: number; fullName?: string; phone?: s
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -126,11 +127,15 @@ apiClient.interceptors.response.use(
       originalRequest._retry = true;
       isRefreshing = true;
 
-      const refreshToken = localStorage.getItem('refresh_token');
+      const legacyRefreshToken = localStorage.getItem('refresh_token');
+      const hasSession = Boolean(
+        localStorage.getItem('access_token') ||
+          legacyRefreshToken ||
+          localStorage.getItem('nextpick_user_v2')
+      );
 
-      if (!refreshToken) {
+      if (!hasSession) {
         isRefreshing = false;
-        clearSessionAndNotify();
         return Promise.reject(error);
       }
 
@@ -140,18 +145,18 @@ apiClient.interceptors.response.use(
         }
         const refreshResponse = await axios.post(
           `${API_BASE_URL}/auth/refresh-token`,
-          { refreshToken },
-          { headers: { 'Content-Type': 'application/json' } }
+          legacyRefreshToken ? { refreshToken: legacyRefreshToken } : {},
+          {
+            headers: { 'Content-Type': 'application/json' },
+            withCredentials: true,
+          }
         );
 
         const newAccessToken = refreshResponse.data?.data?.accessToken;
-        const newRefreshToken = refreshResponse.data?.data?.refreshToken;
 
         if (newAccessToken) {
           localStorage.setItem('access_token', newAccessToken);
-          if (newRefreshToken) {
-            localStorage.setItem('refresh_token', newRefreshToken);
-          }
+          localStorage.removeItem('refresh_token');
           if (originalRequest.headers) {
             originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
           }

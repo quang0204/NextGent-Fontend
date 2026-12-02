@@ -108,21 +108,17 @@ class PortalRealtimeClient {
   }
 
   private async tryRefreshAccessToken(): Promise<string | null> {
-    const refreshToken = localStorage.getItem('refresh_token');
-    if (!refreshToken) return null;
+    const legacyRefresh = localStorage.getItem('refresh_token');
     try {
       const res = await axios.post(
         `${API_BASE_URL}/auth/refresh-token`,
-        { refreshToken },
-        { headers: { 'Content-Type': 'application/json' } }
+        legacyRefresh ? { refreshToken: legacyRefresh } : {},
+        { headers: { 'Content-Type': 'application/json' }, withCredentials: true }
       );
       const newAccess = res.data?.data?.accessToken;
-      const newRefresh = res.data?.data?.refreshToken;
       if (newAccess) {
         localStorage.setItem('access_token', newAccess);
-        if (newRefresh) {
-          localStorage.setItem('refresh_token', newRefresh);
-        }
+        localStorage.removeItem('refresh_token');
         return newAccess;
       }
     } catch {
@@ -164,6 +160,7 @@ class PortalRealtimeClient {
     try {
       let response = await fetch(`${API_BASE_URL}/admin/events/stream`, {
         method: 'GET',
+        credentials: 'include',
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: 'text/event-stream',
@@ -178,6 +175,7 @@ class PortalRealtimeClient {
           token = refreshed;
           response = await fetch(`${API_BASE_URL}/admin/events/stream`, {
             method: 'GET',
+            credentials: 'include',
             headers: {
               Authorization: `Bearer ${token}`,
               Accept: 'text/event-stream',

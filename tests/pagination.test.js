@@ -1,28 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { paginateItems } from '../src/utils/orderFormatters.ts';
 
 test('Pagination: 24 items with pageSize 10 calculates 3 pages and correct slices', () => {
-  const totalItems = 24;
-  const pageSize = 10;
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  assert.equal(totalPages, 3);
+  const source = Array.from({ length: 24 }, (_, idx) => ({ id: idx + 1 }));
 
-  // Page 1
-  let safePage = 1;
-  let startItem = (safePage - 1) * pageSize + 1;
-  let endItem = Math.min(safePage * pageSize, totalItems);
-  assert.equal(startItem, 1);
-  assert.equal(endItem, 10);
+  const page1 = paginateItems(source, 1, 10);
+  assert.equal(page1.totalPages, 3);
+  assert.equal(page1.startItem, 1);
+  assert.equal(page1.endItem, 10);
+  assert.equal(page1.items.length, 10);
+  assert.deepEqual(page1.pages, [1, 2, 3]);
 
-  // Page 3
-  safePage = 3;
-  startItem = (safePage - 1) * pageSize + 1;
-  endItem = Math.min(safePage * pageSize, totalItems);
-  assert.equal(startItem, 21);
-  assert.equal(endItem, 24);
-
-  // Page list generator
-  const pages = [];
-  for (let i = 1; i <= totalPages; i++) pages.push(i);
-  assert.deepEqual(pages, [1, 2, 3]);
+  const page3 = paginateItems(source, 3, 10);
+  assert.equal(page3.startItem, 21);
+  assert.equal(page3.endItem, 24);
+  assert.equal(page3.items.length, 4);
+  assert.deepEqual(page3.items.map((x) => x.id), [21, 22, 23, 24]);
 });

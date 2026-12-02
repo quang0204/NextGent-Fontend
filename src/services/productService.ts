@@ -1,9 +1,161 @@
 import { apiClient } from './apiClient';
-import { Product, ProductVariant, Brand, AdminProductDetailResponse } from '../types/product';
+import { Product, ProductVariant, Brand, AdminProductDetailResponse, ProductSpecGroup, VariantSchemaField } from '../types/product';
 import { ProductReview } from '../types/review';
 import { sharedStore } from './sharedStore';
 import { reviewService } from './feedbackService';
 import { resolveColorHex } from '../utils/colorUtils';
+
+interface ApiEnvelope<T> {
+  success: boolean;
+  message?: string;
+  data: T;
+}
+
+type BackendProductImageDto = string | { imageUrl?: string; isPrimary?: boolean };
+
+interface BackendSpecItemDto {
+  specName?: string;
+  name?: string;
+  specValue?: string;
+  value?: string;
+}
+
+interface BackendSpecGroupDto {
+  groupName?: string;
+  items?: BackendSpecItemDto[];
+}
+
+interface BackendVariantDto {
+  variantId?: number;
+  sku?: string;
+  variantName?: string;
+  color?: string;
+  colorHex?: string;
+  ramGb?: number | null;
+  romGb?: number | null;
+  connectionType?: string;
+  attributes?: Record<string, string | number | boolean | null>;
+  compareAtPrice?: number;
+  listPrice?: number;
+  salePrice?: number;
+  promoPrice?: number;
+  price?: number;
+  availableQty?: number;
+  onHandQty?: number;
+  reservedQty?: number;
+  imageUrl?: string;
+  isActive?: boolean;
+  status?: string;
+}
+
+interface BackendCategoryRefDto {
+  categoryId?: number;
+  name?: string;
+  effectiveVisible?: boolean;
+  parentId?: number | null;
+  parentName?: string;
+  rootCategoryId?: number;
+  rootCategoryName?: string;
+}
+
+interface BackendBrandRefDto {
+  brandId?: number;
+  name?: string;
+}
+
+interface BackendProductDto {
+  productId: number;
+  name: string;
+  brand?: BackendBrandRefDto | string;
+  brandName?: string;
+  brandId?: number;
+  category?: BackendCategoryRefDto | string;
+  categoryName?: string;
+  categoryId?: number;
+  images?: BackendProductImageDto[];
+  primaryImage?: string;
+  thumbnail?: string;
+  specs?: BackendSpecGroupDto[];
+  specGroups?: ProductSpecGroup[];
+  variants?: BackendVariantDto[];
+  availableColors?: string[];
+  maxPrice?: number;
+  originalPrice?: number;
+  minPrice?: number;
+  salePrice?: number;
+  rating?: number;
+  reviewCount?: number;
+  description?: string;
+  status?: string;
+  isAvailable?: boolean;
+  warrantyPolicy?: string;
+  highlights?: string[];
+  isInstallment0?: boolean;
+  isFlashSale?: boolean;
+  promotion?: Record<string, unknown>;
+  soldCount?: number;
+}
+
+interface BackendPromotionVariantDto {
+  productId?: number;
+  variantId?: number;
+  sku?: string;
+  promoPrice?: number;
+  listPrice?: number;
+}
+
+interface BackendPromotionDto {
+  promotionId?: number;
+  status?: string;
+  variants?: BackendPromotionVariantDto[];
+}
+
+interface BackendBrandDto {
+  brandId: number;
+  name: string;
+  logoUrl?: string;
+  description?: string;
+  slug: string;
+  totalProducts?: number;
+  categoryIds?: number[];
+}
+
+interface ProductListDataDto {
+  items?: BackendProductDto[];
+  total?: number;
+}
+
+interface CompareRootCategoryDto {
+  categoryId?: number;
+  rootCategoryId?: number;
+  categoryName?: string;
+  rootCategoryName?: string;
+  name?: string;
+  variantSchema?: VariantSchemaField[];
+}
+
+interface ConfirmUploadResponseDataDto {
+  uploadId?: string;
+  objectKey?: string;
+  bucket?: string;
+  accessUrl?: string;
+  imageUrl?: string;
+  canonicalUrl?: string;
+}
+
+interface ProductQueryParams {
+  page: number;
+  limit: number;
+  search?: string;
+  brandId?: number;
+  categoryId?: number;
+  minPrice?: number;
+  maxPrice?: number;
+  ram?: number;
+  rom?: number;
+  sortBy?: string;
+  status?: string;
+}
 
 export interface ProductFilterParams {
   category?: string;
@@ -47,7 +199,7 @@ export interface CreateProductVariantPayload {
   ramGb?: number;
   romGb?: number;
   connectionType?: string;
-  attributes?: Record<string, any>;
+  attributes?: Record<string, unknown>;
   listPrice: number;
   salePrice?: number;
   compareAtPrice?: number;
@@ -94,7 +246,7 @@ export interface AddAdminVariantPayload {
   ramGb?: number;
   romGb?: number;
   connectionType?: string;
-  attributes?: Record<string, any>;
+  attributes?: Record<string, unknown>;
   listPrice: number;
   salePrice?: number;
   compareAtPrice?: number;
@@ -114,36 +266,44 @@ export interface UpdateAdminVariantPayload {
   romGb?: number;
   connectionType?: string;
   imageUrl?: string;
-  attributes?: Record<string, any>;
+  attributes?: Record<string, unknown>;
   minThreshold?: number;
 }
 
-const mapApiProductToFrontend = (it: any): Product => {
-  const brandName = it.brand?.name || it.brandName || (typeof it.brand === 'string' ? it.brand : 'Khác');
-  const categoryName = it.category?.name || it.categoryName || (typeof it.category === 'string' ? it.category : 'Điện thoại');
-  const primaryFromImages = Array.isArray(it.images)
-    ? (it.images.find((img: any) => img?.isPrimary)?.imageUrl || (typeof it.images[0] === 'string' ? it.images[0] : it.images[0]?.imageUrl))
-    : '';
+const mapApiProductToFrontend = (it: BackendProductDto): Product => {
+  const categoryObj = typeof it.category === 'object' && it.category !== null ? it.category : undefined;
+  const brandObj = typeof it.brand === 'object' && it.brand !== null ? it.brand : undefined;
+  const brandName = brandObj?.name || it.brandName || (typeof it.brand === 'string' ? it.brand : 'Khác');
+  const categoryName = categoryObj?.name || it.categoryName || (typeof it.category === 'string' ? it.category : 'Điện thoại');
+  const primaryObj = Array.isArray(it.images)
+    ? it.images.find((img): img is { imageUrl?: string; isPrimary?: boolean } => typeof img === 'object' && img !== null && Boolean(img.isPrimary))
+    : undefined;
+  const firstImg = Array.isArray(it.images) && it.images.length > 0 ? it.images[0] : undefined;
+  const primaryFromImages =
+    primaryObj?.imageUrl || (typeof firstImg === 'string' ? firstImg : firstImg?.imageUrl) || '';
   const thumbnail = it.primaryImage || it.thumbnail || primaryFromImages || '';
-  let gallery = it.images && it.images.length > 0
-    ? it.images.map((img: any) => typeof img === 'string' ? img : img.imageUrl)
-    : [thumbnail].filter(Boolean);
+  let gallery =
+    it.images && it.images.length > 0
+      ? it.images
+          .map((img) => (typeof img === 'string' ? img : img?.imageUrl || ''))
+          .filter(Boolean)
+      : [thumbnail].filter(Boolean);
   if (thumbnail && gallery.includes(thumbnail)) {
-    gallery = [thumbnail, ...gallery.filter((g: string) => g !== thumbnail)];
+    gallery = [thumbnail, ...gallery.filter((g) => g !== thumbnail)];
   }
 
-  const specGroups = it.specs && Array.isArray(it.specs)
-    ? it.specs.map((g: any) => ({
+  const specGroups: ProductSpecGroup[] = it.specs && Array.isArray(it.specs)
+    ? it.specs.map((g) => ({
         groupName: g.groupName || 'Thông số chung',
-        items: (g.items || []).map((s: any) => ({
+        items: (g.items || []).map((s) => ({
           name: s.specName || s.name || '',
           value: s.specValue || s.value || '',
         })),
       }))
     : (it.specGroups || []);
 
-  const variants = it.variants && Array.isArray(it.variants) && it.variants.length > 0
-    ? it.variants.map((v: any, idx: number) => {
+  const variants: ProductVariant[] = it.variants && Array.isArray(it.variants) && it.variants.length > 0
+    ? it.variants.map((v, idx) => {
         const avail = v.availableQty !== undefined ? Number(v.availableQty) : 20;
         const onHand = v.onHandQty !== undefined ? Number(v.onHandQty) : avail;
         const reserved = v.reservedQty !== undefined ? Number(v.reservedQty) : Math.max(0, onHand - avail);
@@ -186,7 +346,7 @@ const mapApiProductToFrontend = (it: any): Product => {
           isActive: v.isActive !== undefined ? v.isActive : (v.status ? v.status === 'ACTIVE' : true),
         };
       })
-    : (it.availableColors || ['Mặc định']).map((color: string, cIdx: number) => ({
+    : (it.availableColors || ['Mặc định']).map((color, cIdx) => ({
         variantId: it.productId * 100 + cIdx + 1,
         productId: it.productId,
         sku: `${it.name.replace(/\s+/g, '-').toUpperCase()}-${cIdx + 1}`,
@@ -231,12 +391,12 @@ const mapApiProductToFrontend = (it: any): Product => {
     name: it.name,
     brandName,
     categoryName,
-    categoryId: it.category?.categoryId || it.categoryId,
-    categoryEffectiveVisible: it.category?.effectiveVisible ?? true,
-    parentCategoryId: it.category?.parentId ?? null,
-    rootCategoryId: it.category?.rootCategoryId || (it.category?.parentId ? it.category.parentId : (it.category?.categoryId || it.categoryId)),
-    rootCategoryName: it.category?.rootCategoryName || (it.category?.parentName ? it.category.parentName : categoryName),
-    brandId: it.brand?.brandId || it.brandId,
+    categoryId: categoryObj?.categoryId || it.categoryId,
+    categoryEffectiveVisible: categoryObj?.effectiveVisible ?? true,
+    parentCategoryId: categoryObj?.parentId ?? undefined,
+    rootCategoryId: categoryObj?.rootCategoryId || (categoryObj?.parentId ? categoryObj.parentId : (categoryObj?.categoryId || it.categoryId)),
+    rootCategoryName: categoryObj?.rootCategoryName || (categoryObj?.parentName ? categoryObj.parentName : categoryName),
+    brandId: brandObj?.brandId || it.brandId,
     description: it.description,
     status: it.status || (it.isAvailable !== false ? 'ACTIVE' : 'INACTIVE'),
     warrantyPolicy: it.warrantyPolicy || 'Bảo hành 12 tháng chính hãng',
@@ -257,11 +417,11 @@ const mapApiProductToFrontend = (it: any): Product => {
 };
 
 
-let activePromosCache: { data: any[]; ts: number } | null = null;
-let activePromosInflight: Promise<any[]> | null = null;
+let activePromosCache: { data: BackendPromotionDto[]; ts: number } | null = null;
+let activePromosInflight: Promise<BackendPromotionDto[]> | null = null;
 const ACTIVE_PROMOS_TTL_MS = 15_000;
 
-const fetchActivePromotionsRaw = async (): Promise<any[]> => {
+const fetchActivePromotionsRaw = async (): Promise<BackendPromotionDto[]> => {
   const now = Date.now();
   if (activePromosCache && now - activePromosCache.ts < ACTIVE_PROMOS_TTL_MS) {
     return activePromosCache.data;
@@ -270,7 +430,7 @@ const fetchActivePromotionsRaw = async (): Promise<any[]> => {
 
   activePromosInflight = (async () => {
     try {
-      const res = await apiClient.get<any>('/promotions/active');
+      const res = await apiClient.get<ApiEnvelope<BackendPromotionDto[]>>('/promotions/active');
       if (Array.isArray(res.data?.data)) {
         activePromosCache = { data: res.data.data, ts: Date.now() };
         return res.data.data;
@@ -297,7 +457,7 @@ export const invalidateProductServiceCache = () => {
 
 export const applyActivePromotionsToProducts = async (
   products: Product[],
-  preloadedPromos?: any[]
+  preloadedPromos?: BackendPromotionDto[]
 ): Promise<Product[]> => {
   if (!products.length) return products;
   const promos = preloadedPromos ?? (await fetchActivePromotionsRaw());
@@ -447,7 +607,7 @@ export const productService = {
 
     try {
       // Backend giới hạn pageSize <= 50 mỗi trang; tải toàn bộ để lọc danh mục chính xác
-      const queryParams: any = {
+      const queryParams: ProductQueryParams = {
         page: 1,
         limit: 50,
       };
@@ -477,16 +637,17 @@ export const productService = {
         } else {
           if (!allProductsInflight) {
             allProductsInflight = (async () => {
-              const response = await apiClient.get<any>('/products', { params: queryParams });
-              const items = response.data?.data?.items || response.data?.data;
+              const response = await apiClient.get<ApiEnvelope<ProductListDataDto | BackendProductDto[]>>('/products', { params: queryParams });
+              const rawData = response.data?.data;
+              const items = Array.isArray(rawData) ? rawData : rawData?.items;
               if (!Array.isArray(items)) return [];
               const prods = await Promise.all(
-                items.map(async (it: any) => {
+                items.map(async (it: BackendProductDto) => {
                   if (Array.isArray(it.variants) && it.variants.length > 0) {
                     return mapApiProductToFrontend(it);
                   }
                   try {
-                    const det = await apiClient.get<any>('/products/' + it.productId);
+                    const det = await apiClient.get<ApiEnvelope<BackendProductDto>>('/products/' + it.productId);
                     if (Array.isArray(det.data?.data?.variants) && det.data.data.variants.length > 0) {
                       return mapApiProductToFrontend({
                         ...it,
@@ -494,7 +655,9 @@ export const productService = {
                         variants: det.data.data.variants,
                       });
                     }
-                  } catch {}
+                  } catch {
+                    // ignore per-product fallback fetch errors
+                  }
                   return mapApiProductToFrontend(it);
                 })
               );
@@ -509,17 +672,18 @@ export const productService = {
           fetchedProducts = await allProductsInflight;
         }
       } else {
-        const response = await apiClient.get<any>('/products', { params: queryParams });
+        const response = await apiClient.get<ApiEnvelope<ProductListDataDto | BackendProductDto[]>>('/products', { params: queryParams });
         if (response.data?.data) {
-          const items = response.data.data.items || response.data.data;
+          const rawData = response.data.data;
+          const items = Array.isArray(rawData) ? rawData : rawData.items;
           if (Array.isArray(items)) {
             const prods = await Promise.all(
-              items.map(async (it: any) => {
+              items.map(async (it: BackendProductDto) => {
                 if (Array.isArray(it.variants) && it.variants.length > 0) {
                   return mapApiProductToFrontend(it);
                 }
                 try {
-                  const det = await apiClient.get<any>('/products/' + it.productId);
+                  const det = await apiClient.get<ApiEnvelope<BackendProductDto>>('/products/' + it.productId);
                   if (det.data?.data?.variants && Array.isArray(det.data.data.variants) && det.data.data.variants.length > 0) {
                     return mapApiProductToFrontend({
                       ...it,
@@ -527,7 +691,9 @@ export const productService = {
                       variants: det.data.data.variants,
                     });
                   }
-                } catch {}
+                } catch {
+                  // ignore per-product fallback fetch errors
+                }
                 return mapApiProductToFrontend(it);
               })
             );
@@ -749,16 +915,17 @@ export const productService = {
     const q = (query || '').trim();
     if (!q) return { items: [], total: 0 };
     try {
-      const response = await apiClient.get<any>('/products', {
+      const response = await apiClient.get<ApiEnvelope<ProductListDataDto | BackendProductDto[]>>('/products', {
         params: { search: q, limit: Math.max(limit, 10) },
       });
-      const rawItems = response.data?.data?.items || response.data?.data;
+      const rawData = response.data?.data;
+      const rawItems = Array.isArray(rawData) ? rawData : rawData?.items;
       if (Array.isArray(rawItems)) {
         const mapped = rawItems.map(mapApiProductToFrontend);
         const withPromos = await applyActivePromotionsToProducts(mapped);
         return {
           items: withPromos.slice(0, limit),
-          total: response.data?.data?.total ?? withPromos.length,
+          total: (!Array.isArray(rawData) ? rawData?.total : undefined) ?? withPromos.length,
         };
       }
     } catch {
@@ -773,7 +940,7 @@ export const productService = {
    */
   async getFeaturedProducts(type: 'FLASH_SALE' | 'BEST_SELLER' = 'FLASH_SALE', limit: number = 8): Promise<Product[]> {
     try {
-      const res = await apiClient.get<any>('/products/featured', { params: { type, limit } });
+      const res = await apiClient.get<ApiEnvelope<BackendProductDto[]>>('/products/featured', { params: { type, limit } });
       if (res.data?.data && Array.isArray(res.data.data)) {
         return res.data.data.map(mapApiProductToFrontend);
       }
@@ -789,7 +956,7 @@ export const productService = {
    */
   async getProductById(id: number): Promise<Product | null> {
     try {
-      const response = await apiClient.get<any>(`/products/${id}`);
+      const response = await apiClient.get<ApiEnvelope<BackendProductDto>>(`/products/${id}`);
       if (response.data?.data) {
         const mapped = mapApiProductToFrontend(response.data.data);
         const [withPromos] = await applyActivePromotionsToProducts([mapped]);
@@ -809,7 +976,7 @@ export const productService = {
    */
   async getRelatedProducts(id: number, limit: number = 4): Promise<Product[]> {
     try {
-      const res = await apiClient.get<any>(`/products/${id}/related`, { params: { limit } });
+      const res = await apiClient.get<ApiEnvelope<BackendProductDto[]>>(`/products/${id}/related`, { params: { limit } });
       if (res.data?.data && Array.isArray(res.data.data)) {
         return res.data.data.map(mapApiProductToFrontend);
       }
@@ -825,7 +992,7 @@ export const productService = {
    */
   async getAdminProductDetail(id: number): Promise<AdminProductDetailResponse | null> {
     try {
-      const res = await apiClient.get<any>(`/admin/products/${id}`);
+      const res = await apiClient.get<ApiEnvelope<AdminProductDetailResponse>>(`/admin/products/${id}`);
       if (res.data?.data) {
         return res.data.data;
       }
@@ -893,35 +1060,33 @@ export const productService = {
    * API 4.5: POST /api/v1/admin/products
    * Khai báo sản phẩm mới (Master-Detail)
    */
-  async createAdminProduct(payload: CreateAdminProductPayload): Promise<any> {
-    const res = await apiClient.post<any>('/admin/products', payload);
-    return res.data?.data ?? res.data ?? null;
+  async createAdminProduct(payload: CreateAdminProductPayload): Promise<Record<string, unknown> | null> {
+    const res = await apiClient.post<ApiEnvelope<Record<string, unknown>>>('/admin/products', payload);
+    return res.data?.data ?? null;
   },
 
   /**
    * API 4.6: PUT /api/v1/admin/products/{id}
    * Cập nhật thông tin chung & Thông số kỹ thuật
    */
-  async updateAdminProduct(id: number, payload: UpdateAdminProductPayload): Promise<any> {
-    const res = await apiClient.put<any>(`/admin/products/${id}`, payload);
-    return res.data?.data ?? res.data ?? null;
+  async updateAdminProduct(id: number, payload: UpdateAdminProductPayload): Promise<Record<string, unknown> | null> {
+    const res = await apiClient.put<ApiEnvelope<Record<string, unknown>>>(`/admin/products/${id}`, payload);
+    return res.data?.data ?? null;
   },
 
   /**
    * API 4.7: POST /api/v1/admin/products/{id}/variants
    * Thêm biến thể SKU mới cho sản phẩm có sẵn
    */
-  async addAdminVariant(productId: number, payload: AddAdminVariantPayload): Promise<any> {
+  async addAdminVariant(productId: number, payload: AddAdminVariantPayload): Promise<Record<string, unknown> | null> {
     try {
-      const res = await apiClient.post<any>(`/admin/products/${productId}/variants`, {
+      const legacyStock = (payload as AddAdminVariantPayload & { initialStock?: number }).initialStock;
+      const res = await apiClient.post<ApiEnvelope<Record<string, unknown>>>(`/admin/products/${productId}/variants`, {
         ...payload,
-        initialOnHandQty: payload.initialOnHandQty ?? (payload as any).initialStock ?? 0,
+        initialOnHandQty: payload.initialOnHandQty ?? legacyStock ?? 0,
       });
-      if (res.data?.data) {
-        return res.data.data;
-      }
-      return res.data;
-    } catch (err: any) {
+      return res.data?.data ?? null;
+    } catch (err: unknown) {
       console.error('[productService.addAdminVariant] Failed to add variant', err);
       throw err;
     }
@@ -931,14 +1096,11 @@ export const productService = {
    * API 4.8: PUT /api/v1/admin/products/variants/{varId}
    * Cập nhật giá niêm yết hoặc Bật/Tắt biến thể SKU
    */
-  async updateAdminVariant(varId: number, payload: UpdateAdminVariantPayload): Promise<any> {
+  async updateAdminVariant(varId: number, payload: UpdateAdminVariantPayload): Promise<Record<string, unknown> | null> {
     try {
-      const res = await apiClient.put<any>(`/admin/products/variants/${varId}`, payload);
-      if (res.data?.data) {
-        return res.data.data;
-      }
-      return res.data;
-    } catch (err) {
+      const res = await apiClient.put<ApiEnvelope<Record<string, unknown>>>(`/admin/products/variants/${varId}`, payload);
+      return res.data?.data ?? null;
+    } catch (err: unknown) {
       console.warn('[productService.updateAdminVariant] error', err);
       throw err;
     }
@@ -950,7 +1112,7 @@ export const productService = {
    */
   async getAdminProducts(params?: ProductFilterParams & { status?: string }): Promise<Product[]> {
     try {
-      const queryParams: any = {
+      const queryParams: ProductQueryParams = {
         page: params?.page || 1,
         limit: params?.limit || 50,
         status: params?.status || 'ALL'
@@ -964,9 +1126,10 @@ export const productService = {
       if (params?.rom) queryParams.rom = params.rom;
       if (params?.sortBy) queryParams.sortBy = params.sortBy;
 
-      const response = await apiClient.get<any>('/admin/products', { params: queryParams });
+      const response = await apiClient.get<ApiEnvelope<ProductListDataDto | BackendProductDto[]>>('/admin/products', { params: queryParams });
       if (response.data?.data) {
-        const items = response.data.data.items || response.data.data;
+        const rawData = response.data.data;
+        const items = Array.isArray(rawData) ? rawData : rawData.items;
         if (Array.isArray(items)) {
           const prods = items.map(mapApiProductToFrontend);
           sharedStore.setProducts(prods);
@@ -988,23 +1151,23 @@ export const productService = {
     status: 'ACTIVE' | 'INACTIVE',
     reason?: string,
     reactivateAllVariants?: boolean
-  ): Promise<any> {
-    const res = await apiClient.patch<any>(`/admin/products/${id}/status`, {
+  ): Promise<Record<string, unknown> | null> {
+    const res = await apiClient.patch<ApiEnvelope<Record<string, unknown>>>(`/admin/products/${id}/status`, {
       status,
       reason,
       ...(reactivateAllVariants !== undefined ? { reactivateAllVariants } : {}),
     });
     sharedStore.updateProductStatus(id, status);
-    return res.data?.data ?? res.data ?? null;
+    return res.data?.data ?? null;
   },
 
   // Lấy danh sách thương hiệu (API 3.6: GET /api/v1/brands)
   async getBrands(category?: string): Promise<Brand[]> {
     try {
-      const response = await apiClient.get<any>('/brands');
+      const response = await apiClient.get<ApiEnvelope<BackendBrandDto[]>>('/brands');
       if (response.data?.data && Array.isArray(response.data.data)) {
         sharedStore.syncExternalBrands(response.data.data);
-        return response.data.data.map((b: any) => ({
+        return response.data.data.map((b: BackendBrandDto) => ({
           brandId: b.brandId,
           name: b.name,
           logoUrl: b.logoUrl,
@@ -1015,7 +1178,7 @@ export const productService = {
           categorySlugs: ['phone', 'laptop', 'tablet', 'accessory']
         }));
       }
-      return response.data;
+      return sharedStore.getBrands(category);
     } catch {
       return sharedStore.getBrands(category);
     }
@@ -1073,12 +1236,20 @@ export const productService = {
   },
 
   // Lấy danh sách sản phẩm so sánh (hỗ trợ Backend API và fallback sharedStore)
-  async getCompareProducts(ids: number[]): Promise<{ rootCategory?: any; products: Product[] }> {
+  async getCompareProducts(ids: number[]): Promise<{
+    rootCategory?: CompareRootCategoryDto;
+    products: Product[];
+  }> {
     if (!ids || ids.length === 0) {
       return { products: [] };
     }
     try {
-      const res = await apiClient.get<any>('/products/compare', {
+      const res = await apiClient.get<
+        ApiEnvelope<{
+          rootCategory?: CompareRootCategoryDto;
+          products?: BackendProductDto[];
+        }>
+      >('/products/compare', {
         params: { ids: ids.join(',') },
       });
       if (res.data?.success && res.data?.data) {
@@ -1090,7 +1261,7 @@ export const productService = {
           products,
         };
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.warn('Backend compare API error, falling back to local store:', err);
     }
     const prods = sharedStore.getProducts();
@@ -1107,8 +1278,12 @@ export const productService = {
     storageType: 'PRODUCTS';
     productId?: number;
     files: Array<{ fileName: string; contentType: string; fileSize: number }>;
-  }): Promise<{ success: boolean; data: any[]; message?: string }> {
-    const res = await apiClient.post<any>('/storage/presigned-urls', payload);
+  }): Promise<{ success: boolean; data: Array<{ uploadId: string; uploadUrl: string; objectKey: string; imageUrl?: string }>; message?: string }> {
+    const res = await apiClient.post<{
+      success: boolean;
+      data: Array<{ uploadId: string; uploadUrl: string; objectKey: string; imageUrl?: string }>;
+      message?: string;
+    }>('/storage/presigned-urls', payload);
     return res.data;
   },
 
@@ -1130,8 +1305,8 @@ export const productService = {
     objectKey: string;
     isPrimary?: boolean;
     sortOrder?: number;
-  }): Promise<{ success: boolean; data: any; message?: string }> {
-    const res = await apiClient.post<any>('/storage/confirm', payload);
+  }): Promise<{ success: boolean; data: ConfirmUploadResponseDataDto; message?: string }> {
+    const res = await apiClient.post<{ success: boolean; data: ConfirmUploadResponseDataDto; message?: string }>('/storage/confirm', payload);
     return res.data;
   },
 };
