@@ -8,6 +8,7 @@ import {
   StockMovementRecord 
 } from '../../types/portal';
 import { PortalPagination } from '../../components/portal/PortalPagination';
+import { useToastStore } from '../../stores/toastStore';
 import { 
   Package, 
   AlertTriangle, 
@@ -185,12 +186,12 @@ export const PortalInventoryView: React.FC = () => {
   const handleCreateAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentInventoryItem) {
-      alert('Vui lòng chọn biến thể SKU cần lập phiếu kiểm kê!');
+      useToastStore.getState().showToast('Vui lòng chọn biến thể SKU cần lập phiếu kiểm kê!', 'warning');
       return;
     }
 
     if (actualCount < currentInventoryItem.reservedQty) {
-      alert(`Số lượng tồn thực tế (${actualCount}) không được nhỏ hơn số lượng đang giữ chỗ cho khách (${currentInventoryItem.reservedQty})!`);
+      useToastStore.getState().showToast(`Số lượng tồn thực tế (${actualCount}) không được nhỏ hơn số lượng đang giữ chỗ cho khách (${currentInventoryItem.reservedQty})!`, 'warning');
       return;
     }
 
@@ -221,7 +222,7 @@ export const PortalInventoryView: React.FC = () => {
     });
 
     if (!res.success) {
-      alert(res.message);
+      useToastStore.getState().showToast(res.message || 'Lỗi khi lập phiếu kiểm kê!', 'error');
       await loadInventories();
     } else {
       const updatedOnHand = res.data?.qtyActual ?? newOnHand;
@@ -538,21 +539,21 @@ export const PortalInventoryView: React.FC = () => {
 
               {currentInventoryItem && (
                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center text-xs">
-                  <div className="bg-white p-2 rounded-lg border border-slate-200/60 shadow-2xs">
+                  <div className="bg-white p-2 rounded-lg border border-slate-200/60 shadow-xs">
                     <span className="text-[10px] text-slate-400 block font-medium">Tồn hệ thống</span>
                     <strong className="text-slate-900 text-sm font-black font-mono">{currentInventoryItem.onHandQty}</strong>
                   </div>
-                  <div className="bg-white p-2 rounded-lg border border-slate-200/60 shadow-2xs">
+                  <div className="bg-white p-2 rounded-lg border border-slate-200/60 shadow-xs">
                     <span className="text-[10px] text-amber-600 block font-medium">Đang giữ chỗ</span>
                     <strong className="text-amber-700 text-sm font-black font-mono">{currentInventoryItem.reservedQty}</strong>
                   </div>
-                  <div className="bg-white p-2 rounded-lg border border-slate-200/60 shadow-2xs">
+                  <div className="bg-white p-2 rounded-lg border border-slate-200/60 shadow-xs">
                     <span className="text-[10px] text-slate-400 block font-medium">Chênh lệch</span>
                     <strong className={`text-sm font-black font-mono ${calculatedDiff > 0 ? 'text-blue-600' : calculatedDiff < 0 ? 'text-rose-600' : 'text-slate-600'}`}>
                       {calculatedDiff > 0 ? `+${calculatedDiff}` : calculatedDiff}
                     </strong>
                   </div>
-                  <div className="bg-emerald-50/70 p-2 rounded-lg border border-emerald-200 shadow-2xs">
+                  <div className="bg-emerald-50/70 p-2 rounded-lg border border-emerald-200 shadow-xs">
                     <span className="text-[10px] text-emerald-700 block font-bold">Tồn mới sau kiểm kê</span>
                     <strong className="text-emerald-800 text-sm font-black font-mono">{actualCount}</strong>
                     <span className="text-[9px] text-emerald-600 block">Khả dụng: {Math.max(0, actualCount - currentInventoryItem.reservedQty)}</span>
@@ -773,7 +774,7 @@ export const PortalInventoryView: React.FC = () => {
 
       {/* MODAL XEM CHI TIẾT PHIẾU kiểm kê */}
       {viewMb05Record && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-xl max-w-xl w-full p-6 shadow-2xl space-y-4 text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
@@ -802,28 +803,30 @@ export const PortalInventoryView: React.FC = () => {
                 <span className="text-[11px] italic">(Cân đối số lượng kiểm kê thực tế)</span>
               </div>
 
-              <table className="w-full text-left text-[11px] border border-slate-300 border-collapse bg-white">
-                <thead>
-                  <tr className="bg-slate-100 border-b border-slate-300">
-                    <th className="p-2 border-r border-slate-300">Mã SKU</th>
-                    <th className="p-2 border-r border-slate-300">Tên sản phẩm</th>
-                    <th className="p-2 border-r border-slate-300 text-center">SL hệ thống</th>
-                    <th className="p-2 border-r border-slate-300 text-center">SL đếm thực tế</th>
-                    <th className="p-2 text-center">Chênh lệch</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td className="p-2 border-r border-slate-300 font-mono font-bold">{viewMb05Record.sku}</td>
-                    <td className="p-2 border-r border-slate-300">{viewMb05Record.productName}</td>
-                    <td className="p-2 border-r border-slate-300 text-center">{viewMb05Record.qtyBefore}</td>
-                    <td className="p-2 border-r border-slate-300 text-center font-bold">{viewMb05Record.qtyAfter}</td>
-                    <td className="p-2 text-center font-bold text-blue-700">
-                      {viewMb05Record.quantityChange > 0 ? `+${viewMb05Record.quantityChange}` : viewMb05Record.quantityChange}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[11px] border border-slate-300 border-collapse bg-white">
+                  <thead>
+                    <tr className="bg-slate-100 border-b border-slate-300">
+                      <th className="p-2 border-r border-slate-300">Mã SKU</th>
+                      <th className="p-2 border-r border-slate-300">Tên sản phẩm</th>
+                      <th className="p-2 border-r border-slate-300 text-center">SL hệ thống</th>
+                      <th className="p-2 border-r border-slate-300 text-center">SL đếm thực tế</th>
+                      <th className="p-2 text-center">Chênh lệch</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="p-2 border-r border-slate-300 font-mono font-bold">{viewMb05Record.sku}</td>
+                      <td className="p-2 border-r border-slate-300">{viewMb05Record.productName}</td>
+                      <td className="p-2 border-r border-slate-300 text-center">{viewMb05Record.qtyBefore}</td>
+                      <td className="p-2 border-r border-slate-300 text-center font-bold">{viewMb05Record.qtyAfter}</td>
+                      <td className="p-2 text-center font-bold text-blue-700">
+                        {viewMb05Record.quantityChange > 0 ? `+${viewMb05Record.quantityChange}` : viewMb05Record.quantityChange}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
 
               <div className="text-[11px] bg-white p-3 rounded border border-slate-200">
                 <strong>Lý do điều chỉnh kiểm kê:</strong>

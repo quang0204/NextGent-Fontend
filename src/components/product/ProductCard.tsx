@@ -109,7 +109,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, co
 
         <div className="flex items-center gap-1 opacity-90 group-hover:opacity-100 transition-opacity">
           <button
-            aria-label="Yêu thích"
+            type="button"
+            aria-label={isFavorited ? `Bỏ yêu thích ${product.name}` : `Yêu thích ${product.name}`}
+            aria-pressed={isFavorited}
             onClick={handleFavoriteClick}
             className={`${compact ? 'w-6 h-6' : 'w-7 h-7'} rounded-full flex items-center justify-center transition-colors ${
               isFavorited

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { AccessibleModal } from '../components/common/AccessibleModal';
 import { 
   LayoutDashboard, 
   ShoppingCart, 
@@ -172,6 +173,7 @@ export const AdminPortalPage: React.FC = () => {
   const [realtimeBanner, setRealtimeBanner] = useState<PortalRealtimeEvent | null>(null);
   const [unreadByTab, setUnreadByTab] = useState<Partial<Record<PortalTab, number>>>({});
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date>(() => new Date());
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
 
@@ -185,6 +187,7 @@ export const AdminPortalPage: React.FC = () => {
     const unsubState = portalRealtime.subscribeState(setSseState);
     let hideTimer: number | null = null;
     const unsubEvents = portalRealtime.subscribeEvents((evt) => {
+      setLastUpdatedAt(new Date());
       setRealtimeBanner(evt);
       if (hideTimer !== null) window.clearTimeout(hideTimer);
       hideTimer = window.setTimeout(() => setRealtimeBanner(null), 5000);
@@ -213,9 +216,16 @@ export const AdminPortalPage: React.FC = () => {
 
   const handleManualPortalRefresh = () => {
     setIsManualRefreshing(true);
+    setLastUpdatedAt(new Date());
     portalRealtime.triggerManualRefresh();
     window.setTimeout(() => setIsManualRefreshing(false), 600);
   };
+
+  const formattedLastUpdated = lastUpdatedAt.toLocaleTimeString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
 
   // Chuẩn hóa URL nếu ?tab= không hợp lệ hoặc tài khoản STAFF trỏ vào mục chỉ dành cho ADMIN
   useEffect(() => {
@@ -317,29 +327,31 @@ export const AdminPortalPage: React.FC = () => {
       
       {/* Top Navbar */}
       <header className="bg-canvas dark:bg-[#111827] text-ink sticky top-0 z-40 border-b border-hairline-soft dark:border-[#1e293b]">
-        <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div className="w-full px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
           
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             <button
+              type="button"
               onClick={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
-              className="lg:hidden p-2 text-steel hover:text-ink rounded-full hover:bg-surface-soft transition"
-              aria-label="Mở menu điều hướng"
+              className="lg:hidden p-2 text-steel hover:text-ink rounded-full hover:bg-surface-soft transition flex-shrink-0"
+              aria-label={isMobileSidebarOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
+              aria-expanded={isMobileSidebarOpen}
             >
               {isMobileSidebarOpen? <X size={20} />: <Menu size={20} />}
             </button>
 
-            <Link to="/" className="flex items-center gap-2.5 group">
+            <Link to="/" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
               <img
                 src="/logo.png"
                 alt="NextGen"
                 decoding="async"
-                className="w-9 h-9 rounded-lg object-contain bg-surface-soft p-0.5 border border-hairline-soft"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-contain bg-surface-soft p-0.5 border border-hairline-soft flex-shrink-0"
               />
-              <div className="flex items-center gap-1.5">
-                <span className="font-bold text-base tracking-tight text-ink-deep">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-bold text-sm sm:text-base tracking-tight text-ink-deep truncate">
                   NEXT<span className="text-primary">GEN</span>
                 </span>
-                <span className="bg-surface-soft text-primary border border-primary/20 text-[10px] font-semibold px-2 py-0.5 rounded-md">
+                <span className="hidden sm:inline-block bg-surface-soft text-primary border border-primary/20 text-[10px] font-semibold px-2 py-0.5 rounded-md flex-shrink-0">
                   Quản trị
                 </span>
               </div>
@@ -351,11 +363,11 @@ export const AdminPortalPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-4">
-            {/* Trạng thái đồng bộ Realtime SSE & nút Làm mới nhanh */}
-            <div className="hidden md:flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-4 flex-shrink-0">
+            {/* Trạng thái đồng bộ Realtime SSE & nút Làm mới nhanh (hiển thị gọn trên mobile < md, đầy đủ trên md+) */}
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-semibold border ${
                   sseState === 'LIVE'
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
                     : sseState === 'RECONNECTING'
@@ -364,12 +376,12 @@ export const AdminPortalPage: React.FC = () => {
                 }`}
                 title={
                   sseState === 'LIVE'
-                    ? 'Kết nối Realtime SSE đang hoạt động: dữ liệu tự cập nhật ngay khi có thay đổi'
-                    : 'Đang kết nối lại SSE (dự phòng tự làm mới mỗi 10 giây)'
+                    ? `Kết nối Realtime SSE đang hoạt động (cập nhật: ${formattedLastUpdated})`
+                    : `Đang kết nối lại SSE / Polling 10s (cập nhật: ${formattedLastUpdated})`
                 }
               >
                 <span
-                  className={`w-2 h-2 rounded-full ${
+                  className={`w-2 h-2 rounded-full flex-shrink-0 ${
                     sseState === 'LIVE'
                       ? 'bg-emerald-500 animate-pulse'
                       : sseState === 'RECONNECTING'
@@ -377,17 +389,19 @@ export const AdminPortalPage: React.FC = () => {
                       : 'bg-slate-400'
                   }`}
                 />
-                <span>{sseState === 'LIVE' ? 'Realtime' : sseState === 'RECONNECTING' ? 'Đang nối lại...' : 'Đồng bộ tự động'}</span>
+                <span className="md:hidden">{sseState === 'LIVE' ? 'Live' : sseState === 'RECONNECTING' ? 'Nối lại' : 'Auto'}</span>
+                <span className="hidden md:inline">{sseState === 'LIVE' ? 'Realtime' : sseState === 'RECONNECTING' ? 'Đang nối lại...' : 'Đồng bộ tự động'}</span>
               </span>
 
               <button
                 type="button"
                 onClick={handleManualPortalRefresh}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-charcoal hover:text-primary bg-surface-soft hover:bg-canvas border border-hairline-soft rounded-lg transition cursor-pointer"
-                title="Làm mới dữ liệu tab hiện tại ngay lập tức (không cần F5)"
+                className="inline-flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-1 text-[11px] font-semibold text-charcoal hover:text-primary bg-surface-soft hover:bg-canvas border border-hairline-soft rounded-lg transition cursor-pointer"
+                title={`Làm mới dữ liệu ngay (cập nhật lúc ${formattedLastUpdated})`}
+                aria-label="Làm mới dữ liệu"
               >
                 <RefreshCw size={13} className={isManualRefreshing ? 'animate-spin text-primary' : ''} />
-                <span>Làm mới</span>
+                <span className="hidden md:inline">Làm mới</span>
               </button>
             </div>
 
@@ -493,25 +507,73 @@ export const AdminPortalPage: React.FC = () => {
         </aside>
 
         {/* Mobile Sidebar Modal */}
-        {isMobileSidebarOpen && (
-          <div className="fixed inset-0 z-50 bg-ink-deep/60 lg:hidden flex">
-            <div className="w-72 bg-canvas h-full p-5 space-y-5 shadow-elevated overflow-y-auto">
-              <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
-                <div className="flex items-center gap-2">
+        <AccessibleModal
+          isOpen={isMobileSidebarOpen}
+          onClose={() => setIsMobileSidebarOpen(false)}
+          label="Menu điều hướng quản trị"
+          backdropClassName="bg-slate-950/65 lg:hidden !justify-start !items-stretch !p-0"
+          className="w-72 max-w-[85vw] bg-canvas h-full p-5 space-y-4 shadow-elevated overflow-y-auto"
+        >
+              <div className="flex items-center justify-between pb-3 border-b border-hairline-soft gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   <img
                     src="/logo.png"
                     alt="NextGen"
                     decoding="async"
-                    className="w-7 h-7 rounded-lg object-contain bg-surface-soft p-0.5 border border-hairline-soft"
+                    className="w-7 h-7 rounded-lg object-contain bg-surface-soft p-0.5 border border-hairline-soft flex-shrink-0"
                   />
-                  <span className="font-bold text-sm text-ink-deep">QUẢN TRỊ NEXTGEN</span>
+                  <span className="font-bold text-sm text-ink-deep truncate">QUẢN TRỊ NEXTGEN</span>
                 </div>
                 <button 
                   onClick={() => setIsMobileSidebarOpen(false)} 
-                  className="p-1.5 text-steel hover:text-ink rounded-full hover:bg-surface-soft transition"
+                  className="p-1.5 text-steel hover:text-ink rounded-full hover:bg-surface-soft transition flex-shrink-0"
+                  aria-label="Đóng menu điều hướng"
                 >
                   <X size={18} />
                 </button>
+              </div>
+
+              {/* Mobile Role, SSE/Polling status & Manual Refresh */}
+              <div className="bg-surface-soft/80 border border-hairline-soft rounded-xl p-3 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <ShieldCheck size={14} className={userRole === 'ADMIN' ? 'text-attention flex-shrink-0' : 'text-primary flex-shrink-0'} />
+                    <span className="text-[11px] text-steel">Vai trò:</span>
+                    <span className={`font-bold text-[11px] truncate ${userRole === 'ADMIN' ? 'text-attention' : 'text-primary'}`}>
+                      {userRole === 'ADMIN' ? 'Quản trị viên (ADMIN)' : 'Nhân viên (STAFF)'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-hairline-soft/80">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                          sseState === 'LIVE'
+                            ? 'bg-emerald-500 animate-pulse'
+                            : sseState === 'RECONNECTING'
+                            ? 'bg-amber-500 animate-ping'
+                            : 'bg-slate-400'
+                        }`}
+                      />
+                      <span className="text-[11px] font-semibold text-ink-deep truncate">
+                        {sseState === 'LIVE' ? 'SSE Live' : sseState === 'RECONNECTING' ? 'Đang nối lại SSE' : 'Polling 10s'}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-steel font-mono mt-0.5">
+                      Cập nhật: {formattedLastUpdated}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleManualPortalRefresh}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-charcoal hover:text-primary bg-canvas border border-hairline-soft rounded-lg transition flex-shrink-0"
+                  >
+                    <RefreshCw size={12} className={isManualRefreshing ? 'animate-spin text-primary' : ''} />
+                    <span>Làm mới</span>
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-4">
@@ -558,10 +620,7 @@ export const AdminPortalPage: React.FC = () => {
                   );
                 })}
               </div>
-            </div>
-            <div className="flex-1" onClick={() => setIsMobileSidebarOpen(false)} />
-          </div>
-        )}
+        </AccessibleModal>
 
         {/* Dynamic Content Panel */}
         <main className="flex-1 min-w-0">

@@ -6,6 +6,7 @@ import { useCartStore } from './stores/cartStore';
 import { useToastStore } from './stores/toastStore';
 import { HomePage } from './pages/HomePage';
 import { ToastContainer } from './components/common/ToastContainer';
+import { ConfirmDialogHost } from './components/common/ConfirmDialogHost';
 
 // Code-split Secondary Storefront & Admin Portal Routes
 const ProductListPage = lazy(() => import('./pages/ProductListPage').then((m) => ({ default: m.ProductListPage })));
@@ -123,6 +124,7 @@ export const App: React.FC = () => {
     <BrowserRouter>
       <AuthSessionMonitor />
       <ToastContainer />
+      <ConfirmDialogHost />
       <AppErrorBoundary>
         <Routes>
         {/* Storefront Layout with Persistent Header, Navigation & Footer */}

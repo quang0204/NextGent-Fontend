@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useCartStore } from '../stores/cartStore';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
+import { confirmAction } from '../stores/confirmStore';
 import { useStorefrontRevalidate } from '../hooks/useStorefrontRevalidate';
 import { formatVND } from '../components/common/PriceDisplay';
 import { getEffectiveCartStock, isCartItemOutOfStock, isCartItemPurchasable } from '../types/cart';
@@ -28,6 +29,7 @@ export const CartPage: React.FC = () => {
   const navigate = useNavigate();
   const { 
     items, 
+    isLoading,
     fetchCart,
     updateQuantity, 
     removeItem, 
@@ -63,6 +65,7 @@ export const CartPage: React.FC = () => {
   const [voucherCode, setVoucherCode] = useState('');
   const [voucherDiscount, setVoucherDiscount] = useState(0);
   const [appliedVoucher, setAppliedVoucher] = useState('');
+  const [isApplyingVoucher, setIsApplyingVoucher] = useState(false);
   const lastValidatedVoucherRef = useRef<{ code: string; subtotal: number } | null>(null);
   const [vouchers, setVouchers] = useState<Array<{
     voucherId: number;
@@ -195,19 +198,24 @@ export const CartPage: React.FC = () => {
   // API 6.6: POST /api/v1/vouchers/apply
   const applyVoucherByCode = async (codeToApply: string) => {
     const cleanCode = codeToApply.trim().toUpperCase();
-    const res = await promotionService.applyVoucher(cleanCode, subtotal);
+    setIsApplyingVoucher(true);
+    try {
+      const res = await promotionService.applyVoucher(cleanCode, subtotal);
 
-    if (!res.success) {
-      showToast(res.message, 'error');
-      return;
+      if (!res.success) {
+        showToast(res.message, 'error');
+        return;
+      }
+
+      const discount = res.data?.discountAmount || 0;
+      lastValidatedVoucherRef.current = { code: cleanCode, subtotal };
+      setVoucherDiscount(discount);
+      setAppliedVoucher(cleanCode);
+      setVoucherCode(cleanCode);
+      showToast(`Áp dụng thành công mã ${cleanCode}: Giảm ${formatVND(discount)}!`, 'success');
+    } finally {
+      setIsApplyingVoucher(false);
     }
-
-    const discount = res.data?.discountAmount || 0;
-    lastValidatedVoucherRef.current = { code: cleanCode, subtotal };
-    setVoucherDiscount(discount);
-    setAppliedVoucher(cleanCode);
-    setVoucherCode(cleanCode);
-    showToast(`Áp dụng thành công mã ${cleanCode}: Giảm ${formatVND(discount)}!`, 'success');
   };
 
   const handleApplyVoucher = (e: React.FormEvent) => {
@@ -224,7 +232,15 @@ export const CartPage: React.FC = () => {
   };
 
   const handleProceedToCheckout = async () => {
-    if (items.length === 0) {
+    if (isLoading && items.length === 0) {
+    return (
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center text-sm text-steel">
+        Đang tải giỏ hàng...
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
       showToast('Giỏ hàng trống!', 'error');
       return;
     }
@@ -319,6 +335,14 @@ export const CartPage: React.FC = () => {
     navigate(`/checkout${query}`);
   };
 
+  if (isLoading && items.length === 0) {
+    return (
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center text-sm text-steel">
+        Đang tải giỏ hàng...
+      </div>
+    );
+  }
+
   if (items.length === 0) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
@@ -355,7 +379,13 @@ export const CartPage: React.FC = () => {
         </div>
         <button
           onClick={async () => {
-            if (confirm('Bạn có chắc muốn xóa tất cả sản phẩm khỏi giỏ hàng?')) {
+            const confirmed = await confirmAction({
+              title: 'Xóa giỏ hàng',
+              message: 'Bạn có chắc muốn xóa tất cả sản phẩm khỏi giỏ hàng?',
+              confirmText: 'Xóa tất cả',
+              variant: 'danger',
+            });
+            if (confirmed) {
               await clearCart();
               showToast('Đã làm trống giỏ hàng', 'info');
             }
@@ -378,6 +408,7 @@ export const CartPage: React.FC = () => {
                 type="checkbox"
                 checked={isAllSelected}
                 disabled={selectableItems.length === 0}
+                aria-label="Chọn tất cả sản phẩm"
                 onChange={() => {
                   if (isAllSelected) {
                     deselectAllItems();
@@ -408,7 +439,7 @@ export const CartPage: React.FC = () => {
               return (
                 <div 
                   key={item.id} 
-                  className={`p-4 sm:p-5 flex gap-3 sm:gap-4 items-center transition-colors ${
+                  className={`p-4 sm:p-5 flex flex-col sm:flex-row gap-3 sm:gap-4 sm:items-center transition-colors ${
                     isBlocked
                       ? 'bg-rose-50/40 opacity-75'
                       : isSelected
@@ -416,148 +447,153 @@ export const CartPage: React.FC = () => {
                       : 'bg-surface-soft/20 opacity-75'
                   }`}
                 >
-                  {/* Select Checkbox for item */}
-                  <input
-                    type="checkbox"
-                    checked={isSelected}
-                    disabled={isBlocked}
-                    onChange={() => toggleSelectItem(item.id)}
-                    className="w-4 h-4 rounded border-hairline text-primary focus:ring-primary accent-[#0064e0] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0"
-                    title={
-                      isUnavailable
-                        ? 'Sản phẩm hoặc danh mục hiện tạm ẩn'
-                        : isBlocked
-                        ? 'Sản phẩm hết hàng hoặc vượt tồn kho khả dụng'
-                        : isSelected
-                        ? 'Bỏ chọn sản phẩm này'
-                        : 'Chọn sản phẩm này để mua'
-                    }
-                  />
-
-                  <img
-                    src={item.imageUrl}
-                    alt={item.productName}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-16 h-16 sm:w-20 sm:h-20 object-contain rounded-xl bg-surface-soft p-2 flex-shrink-0 border border-hairline-soft"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = 'https://placehold.co/200x200/f1f4f7/5d6c7b?text=San+pham';
-                    }}
-                  />
-
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <Link 
-                        to={`/product/${item.productId}`} 
-                        className="font-bold text-xs sm:text-sm text-ink-deep hover:text-primary line-clamp-1 transition-colors"
-                      >
-                        {item.productName}
-                      </Link>
-                      {item.isFlashSale && (
-                        <span className="bg-amber-400 text-[#0b0f19] text-[10px] font-bold px-2 py-0.5 rounded-md flex-shrink-0">
-                          Flash Sale
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="text-xs text-steel flex flex-wrap gap-2">
-                      <span>Màu: <strong className="text-charcoal font-medium">{item.color}</strong></span>
-                      <span>•</span>
-                      <span>Phiên bản: <strong className="text-charcoal font-medium">{item.storage}</strong></span>
-                    </div>
-
-                    <div className="text-[11px] font-mono text-steel flex items-center gap-3">
-                      <span>Mã sản phẩm: {item.sku}</span>
-                      {item.availableStock !== undefined && (
-                        <span className="text-[10px] text-steel">
-                          (Kho còn {item.availableStock})
-                        </span>
-                      )}
-                    </div>
-
-                    {isUnavailable ? (
-                      <div className="text-[11px] text-critical font-bold flex items-center gap-1">
-                        <AlertCircle size={12} />
-                        {item.unavailableReason || 'Sản phẩm hoặc danh mục hiện tạm ẩn — không thể thanh toán'}
-                      </div>
-                    ) : isOverStock ? (
-                      <div className="text-[11px] text-critical font-bold flex items-center gap-1">
-                        <AlertCircle size={12} />
-                        {`Kho hiện chỉ còn ${effectiveStock} sản phẩm — vui lòng giảm số lượng để thanh toán`}
-                      </div>
-                    ) : isOutOfStock ? (
-                      <div className="text-[11px] text-critical font-bold flex items-center gap-1">
-                        <AlertCircle size={12} />
-                        Sản phẩm tạm thời hết hàng — không thể thanh toán
-                      </div>
-                    ) : null}
-
-                    {isMaxReached && !isBlocked && (
-                      <div className="text-[11px] text-attention font-medium flex items-center gap-1">
-                        <AlertCircle size={12} />
-                        Đã chọn số lượng khả dụng tối đa ({effectiveStock})
-                      </div>
-                    )}
-
-                    <div className="text-xs font-bold text-ink-deep sm:hidden">
-                      {formatVND(item.price)}
-                    </div>
-                  </div>
-
-                  {/* Price Desktop */}
-                  <div className="hidden sm:block text-right">
-                    <div className="text-sm font-bold text-ink-deep">
-                      {formatVND(item.price)}
-                    </div>
-                    {item.originalPrice > item.price && (
-                      <div className="text-xs text-steel line-through">
-                        {formatVND(item.originalPrice)}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Quantity Controls */}
-                  <div className="flex items-center border border-hairline-soft rounded-full bg-surface-soft px-1 py-0.5">
-                    <button
-                      onClick={() => handleQuantityDelta(item.id, -1)}
-                      disabled={item.quantity <= 1}
-                      className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-canvas disabled:opacity-30 text-charcoal transition"
-                      title="Giảm số lượng"
-                    >
-                      <Minus size={12} />
-                    </button>
-                    <span className="w-8 text-center text-xs font-bold text-ink-deep">
-                      {item.quantity}
-                    </span>
-                    <button
-                      onClick={() => handleQuantityDelta(item.id, 1)}
-                      disabled={isMaxReached || isBlocked}
-                      className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-canvas disabled:opacity-30 text-charcoal transition"
+                  <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
+                    {/* Select Checkbox for item */}
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      disabled={isBlocked}
+                      aria-label={`Chọn sản phẩm ${item.productName || ''}`}
+                      onChange={() => toggleSelectItem(item.id)}
+                      className="w-4 h-4 mt-1 sm:mt-0 rounded border-hairline text-primary focus:ring-primary accent-[#0064e0] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0"
                       title={
                         isUnavailable
                           ? 'Sản phẩm hoặc danh mục hiện tạm ẩn'
-                          : isOutOfStock
-                          ? 'Sản phẩm tạm thời hết hàng'
-                          : isMaxReached
-                          ? 'Đã đạt giới hạn tồn kho khả dụng'
-                          : 'Tăng số lượng'
+                          : isBlocked
+                          ? 'Sản phẩm hết hàng hoặc vượt tồn kho khả dụng'
+                          : isSelected
+                          ? 'Bỏ chọn sản phẩm này'
+                          : 'Chọn sản phẩm này để mua'
                       }
-                    >
-                      <Plus size={12} />
-                    </button>
+                    />
+
+                    <img
+                      src={item.imageUrl}
+                      alt={item.productName}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-16 h-16 sm:w-20 sm:h-20 object-contain rounded-xl bg-surface-soft p-2 flex-shrink-0 border border-hairline-soft"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = 'https://placehold.co/200x200/f1f4f7/5d6c7b?text=San+pham';
+                      }}
+                    />
+
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <Link 
+                          to={`/product/${item.productId}`} 
+                          className="font-bold text-xs sm:text-sm text-ink-deep hover:text-primary line-clamp-2 sm:line-clamp-1 transition-colors"
+                        >
+                          {item.productName}
+                        </Link>
+                        {item.isFlashSale && (
+                          <span className="bg-amber-400 text-[#0b0f19] text-[10px] font-bold px-2 py-0.5 rounded-md flex-shrink-0">
+                            Flash Sale
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="text-xs text-steel flex flex-wrap gap-2">
+                        <span>Màu: <strong className="text-charcoal font-medium">{item.color}</strong></span>
+                        <span>•</span>
+                        <span>Phiên bản: <strong className="text-charcoal font-medium">{item.storage}</strong></span>
+                      </div>
+
+                      <div className="text-[11px] font-mono text-steel flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                        <span>Mã sản phẩm: {item.sku}</span>
+                        {item.availableStock !== undefined && (
+                          <span className="text-[10px] text-steel">
+                            (Kho còn {item.availableStock})
+                          </span>
+                        )}
+                      </div>
+
+                      {isUnavailable ? (
+                        <div className="text-[11px] text-critical font-bold flex items-center gap-1">
+                          <AlertCircle size={12} />
+                          {item.unavailableReason || 'Sản phẩm hoặc danh mục hiện tạm ẩn — không thể thanh toán'}
+                        </div>
+                      ) : isOverStock ? (
+                        <div className="text-[11px] text-critical font-bold flex items-center gap-1">
+                          <AlertCircle size={12} />
+                          {`Kho hiện chỉ còn ${effectiveStock} sản phẩm — vui lòng giảm số lượng để thanh toán`}
+                        </div>
+                      ) : isOutOfStock ? (
+                        <div className="text-[11px] text-critical font-bold flex items-center gap-1">
+                          <AlertCircle size={12} />
+                          Sản phẩm tạm thời hết hàng — không thể thanh toán
+                        </div>
+                      ) : null}
+
+                      {isMaxReached && !isBlocked && (
+                        <div className="text-[11px] text-attention font-medium flex items-center gap-1">
+                          <AlertCircle size={12} />
+                          Đã chọn số lượng khả dụng tối đa ({effectiveStock})
+                        </div>
+                      )}
+
+                      <div className="text-xs font-bold text-ink-deep sm:hidden">
+                        {formatVND(item.price)}
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Remove button */}
-                  <button
-                    onClick={async () => {
-                      await removeItem(item.id);
-                      showToast(`Đã bỏ "${item.productName}" khỏi giỏ hàng`, 'info');
-                    }}
-                    className="text-steel hover:text-critical p-2 transition-colors"
-                    title="Xóa sản phẩm này"
-                  >
-                    <Trash2 size={16} />
-                  </button>
+                  <div className="flex items-center justify-between sm:justify-end gap-3 pl-7 sm:pl-0">
+                    {/* Price Desktop */}
+                    <div className="hidden sm:block text-right">
+                      <div className="text-sm font-bold text-ink-deep">
+                        {formatVND(item.price)}
+                      </div>
+                      {item.originalPrice > item.price && (
+                        <div className="text-xs text-steel line-through">
+                          {formatVND(item.originalPrice)}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Quantity Controls */}
+                    <div className="flex items-center border border-hairline-soft rounded-full bg-surface-soft px-1 py-0.5">
+                      <button
+                        onClick={() => handleQuantityDelta(item.id, -1)}
+                        disabled={item.quantity <= 1}
+                        className="min-w-[36px] min-h-[36px] w-9 h-9 rounded-full flex items-center justify-center hover:bg-canvas disabled:opacity-30 text-charcoal transition"
+                        title="Giảm số lượng"
+                      >
+                        <Minus size={12} />
+                      </button>
+                      <span className="w-8 text-center text-xs font-bold text-ink-deep">
+                        {item.quantity}
+                      </span>
+                      <button
+                        onClick={() => handleQuantityDelta(item.id, 1)}
+                        disabled={isMaxReached || isBlocked}
+                        className="min-w-[36px] min-h-[36px] w-9 h-9 rounded-full flex items-center justify-center hover:bg-canvas disabled:opacity-30 text-charcoal transition"
+                        title={
+                          isUnavailable
+                            ? 'Sản phẩm hoặc danh mục hiện tạm ẩn'
+                            : isOutOfStock
+                            ? 'Sản phẩm tạm thời hết hàng'
+                            : isMaxReached
+                            ? 'Đã đạt giới hạn tồn kho khả dụng'
+                            : 'Tăng số lượng'
+                        }
+                      >
+                        <Plus size={12} />
+                      </button>
+                    </div>
+
+                    {/* Remove button */}
+                    <button
+                      onClick={async () => {
+                        await removeItem(item.id);
+                        showToast(`Đã bỏ "${item.productName}" khỏi giỏ hàng`, 'info');
+                      }}
+                      className="text-steel hover:text-critical p-2 transition-colors"
+                      title="Xóa sản phẩm này"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -572,7 +608,10 @@ export const CartPage: React.FC = () => {
 
           {/* Nhập mã giảm giá */}
           <form onSubmit={handleApplyVoucher} className="space-y-2">
-            <label className="text-xs font-medium text-charcoal flex items-center justify-between">
+            <label
+              htmlFor="cart-voucher-input"
+              className="text-xs font-medium text-charcoal flex items-center justify-between"
+            >
               <span className="flex items-center gap-1.5">
                 <Ticket size={14} className="text-primary" />
                 <span>Mã giảm giá:</span>
@@ -581,18 +620,22 @@ export const CartPage: React.FC = () => {
             </label>
             <div className="flex gap-2">
               <input
+                id="cart-voucher-input"
                 type="text"
                 maxLength={15}
+                disabled={isApplyingVoucher}
                 placeholder="Nhập mã giảm giá..."
                 value={voucherCode}
                 onChange={(e) => setVoucherCode(e.target.value.slice(0, 15))}
-                className="flex-1 h-10 px-3 bg-canvas border border-hairline rounded-lg text-xs text-ink uppercase focus:outline-none focus:border-2 focus:border-fb-blue font-mono font-bold"
+                className="flex-1 h-10 px-3 bg-canvas border border-hairline rounded-lg text-xs text-ink uppercase focus:outline-none focus:border-2 focus:border-fb-blue font-mono font-bold disabled:opacity-60"
               />
               <button
                 type="submit"
-                className="btn-marketing px-4 py-2 text-xs font-bold rounded-full"
+                disabled={isApplyingVoucher || !voucherCode.trim()}
+                aria-busy={isApplyingVoucher}
+                className="btn-marketing px-4 py-2 text-xs font-bold rounded-full disabled:opacity-60"
               >
-                Áp dụng
+                {isApplyingVoucher ? 'Đang áp dụng...' : 'Áp dụng'}
               </button>
             </div>
             {appliedVoucher && (

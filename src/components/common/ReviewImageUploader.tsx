@@ -135,13 +135,13 @@ export const ReviewImageUploader: React.FC<ReviewImageUploaderProps> = ({
               <button
                 type="button"
                 onClick={() => handleRemoveImage(idx)}
-                className="absolute top-1 right-1 w-5 h-5 bg-ink-deep/80 hover:bg-critical text-canvas rounded-full flex items-center justify-center transition opacity-90 group-hover:opacity-100 shadow-sm"
+                className="absolute top-1 right-1 w-5 h-5 bg-slate-950/80 hover:bg-critical text-white rounded-full flex items-center justify-center transition opacity-90 group-hover:opacity-100 shadow-sm"
                 title="Xóa ảnh này"
               >
                 <X size={12} />
               </button>
             )}
-            <div className="absolute bottom-0 inset-x-0 bg-ink-deep/60 text-canvas text-[9px] text-center py-0.5 font-mono">
+            <div className="absolute bottom-0 inset-x-0 bg-slate-950/65 text-white text-[9px] text-center py-0.5 font-mono">
               Ảnh {idx + 1}
             </div>
           </div>

@@ -45,7 +45,7 @@ export const PriceDisplay: React.FC<PriceDisplayProps> = ({
         <>
           <span className={listSizeClasses[size]}>{formatVND(listPrice)}</span>
           {showDiscountPercent && (
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-warning text-ink-deep inline-flex items-center">
+            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-warning text-slate-950 inline-flex items-center">
               -{discountPercent}%
             </span>
           )}

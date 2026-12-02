@@ -2,6 +2,7 @@ import React from 'react';
 import { AlertCircle, RotateCcw } from 'lucide-react';
 import { OrderDetail } from '../../types/order';
 import { formatVND } from '../common/PriceDisplay';
+import { AccessibleModal } from '../common/AccessibleModal';
 
 interface PortalCancelOrderModalProps {
   order: OrderDetail | null;
@@ -22,14 +23,19 @@ export const PortalCancelOrderModal: React.FC<PortalCancelOrderModalProps> = ({
   onClose,
   onConfirm,
 }) => {
-  if (!order) return null;
-
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 text-xs animate-in fade-in zoom-in-95 duration-200">
+    <AccessibleModal
+      isOpen={Boolean(order)}
+      onClose={onClose}
+      labelledBy="portal-cancel-order-modal-title"
+      backdropClassName="bg-slate-900/60 backdrop-blur-sm"
+      className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 text-xs animate-in fade-in zoom-in-95 duration-200"
+    >
+      {order && (
+        <>
         <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 text-rose-600">
           <AlertCircle size={20} />
-          <h3 className="text-sm font-black text-slate-900 uppercase">
+          <h3 id="portal-cancel-order-modal-title" className="text-sm font-black text-slate-900 uppercase">
             Xác nhận hủy đơn hàng #{order.orderCode}
           </h3>
         </div>
@@ -77,8 +83,9 @@ export const PortalCancelOrderModal: React.FC<PortalCancelOrderModalProps> = ({
             Xác nhận hủy đơn & Hoàn kho
           </button>
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AccessibleModal>
   );
 };
 
@@ -103,14 +110,21 @@ export const PortalRefundModal: React.FC<PortalRefundModalProps> = ({
   onClose,
   onResolve,
 }) => {
-  if (!order) return null;
-
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 text-xs animate-in fade-in zoom-in-95 duration-200">
+    <AccessibleModal
+      isOpen={Boolean(order)}
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
+      labelledBy="portal-refund-modal-title"
+      backdropClassName="bg-slate-900/60 backdrop-blur-sm"
+      className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 text-xs animate-in fade-in zoom-in-95 duration-200"
+    >
+      {order && (
+        <>
         <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 text-orange-600">
           <RotateCcw size={18} />
-          <h3 className="text-sm font-black text-slate-900 uppercase">
+          <h3 id="portal-refund-modal-title" className="text-sm font-black text-slate-900 uppercase">
             Xử lý hoàn tiền #{order.orderCode}
           </h3>
         </div>
@@ -172,7 +186,8 @@ export const PortalRefundModal: React.FC<PortalRefundModalProps> = ({
             Xác nhận đã hoàn tiền
           </button>
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AccessibleModal>
   );
 };

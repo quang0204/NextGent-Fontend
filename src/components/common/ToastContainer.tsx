@@ -50,10 +50,12 @@ export const ToastContainer: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm w-full px-3 pointer-events-none">
+    <div className="fixed bottom-20 md:bottom-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm w-full px-3 pointer-events-none">
       {toasts.map((toast) => (
         <div
           key={toast.id}
+          role={toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'}
+          aria-live="polite"
           className={`ng-toast-enter relative overflow-hidden pointer-events-auto flex items-start justify-between gap-2.5 p-3 rounded-lg border shadow-lg text-xs font-medium ${getStyle(
             toast.type
           )}`}
@@ -65,7 +67,7 @@ export const ToastContainer: React.FC = () => {
           <button
             onClick={() => removeToast(toast.id)}
             aria-label="Đóng thông báo"
-            className="text-slate-400 hover:text-slate-700 p-0.5 rounded transition"
+            className="text-slate-400 hover:text-slate-700 p-1.5 rounded transition"
           >
             <X size={14} />
           </button>

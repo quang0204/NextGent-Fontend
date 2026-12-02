@@ -106,8 +106,8 @@ export const OtpInput: React.FC<OtpInputProps> = ({
 
     const firstEmpty = nextDigits.findIndex((d) => !d);
     if (firstEmpty === -1) {
-      setFocusedIndex(null);
-      inputsRef.current[length - 1]?.blur();
+      const lastFilledIdx = Math.min(length - 1, targetStart + cleaned.length - 1);
+      focusBox(lastFilledIdx);
       if (onComplete) {
         onComplete(nextDigits.join(''));
       }
@@ -223,7 +223,7 @@ export const OtpInput: React.FC<OtpInputProps> = ({
                   inputMode="numeric"
                   pattern="[0-9]*"
                   autoComplete={index === 0 ? 'one-time-code' : 'off'}
-                  aria-label={`Chữ số ${index + 1}`}
+                  aria-label={`Mã OTP chữ số thứ ${index + 1}`}
                   aria-invalid={status === 'error' ? 'true' : undefined}
                   value={digits[index]}
                   disabled={isLocked}

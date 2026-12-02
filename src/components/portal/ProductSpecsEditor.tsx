@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ProductSpecGroup } from '../../types/product';
 import { Plus, Trash2, Layers, Eye, EyeOff } from 'lucide-react';
+import { useToastStore } from '../../stores/toastStore';
 
 interface ProductSpecsEditorProps {
   groups: ProductSpecGroup[];
@@ -15,7 +16,7 @@ export const ProductSpecsEditor: React.FC<ProductSpecsEditorProps> = ({ groups, 
     if (!newGroupName.trim()) return;
     const name = newGroupName.trim();
     if (groups.some(g => g.groupName.toLowerCase() === name.toLowerCase())) {
-      alert('Nhóm thông số này đã tồn tại!');
+      useToastStore.getState().showToast('Nhóm thông số này đã tồn tại!', 'warning');
       return;
     }
     onChange([...groups, { groupName: name, items: [] }]);
@@ -80,13 +81,13 @@ export const ProductSpecsEditor: React.FC<ProductSpecsEditorProps> = ({ groups, 
       </div>
 
       {/* Add New Group Bar */}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <input
           type="text"
           placeholder="Nhập tên nhóm thông số (VD: Màn hình, Camera, Vi xử lý, Pin & Sạc)..."
           value={newGroupName}
           onChange={(e) => setNewGroupName(e.target.value)}
-          className="flex-1 h-9 px-3 bg-canvas border border-hairline rounded-lg text-ink text-xs focus:border-2 focus:border-fb-blue focus:outline-none"
+          className="flex-1 min-w-[180px] h-9 px-3 bg-canvas border border-hairline rounded-lg text-ink text-xs focus:border-2 focus:border-fb-blue focus:outline-none"
         />
         <button
           type="button"

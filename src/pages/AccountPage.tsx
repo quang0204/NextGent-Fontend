@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import { OtpInput, OtpInputStatus } from '../components/common/OtpInput';
 import { PasswordInput } from '../components/common/PasswordInput';
+import { AccessibleModal } from '../components/common/AccessibleModal';
 import { ticketService } from '../services/feedbackService';
 import { userService } from '../services/userService';
 import { UserAddress, parseAddressComponents, formatFullAddress } from '../types/user';
@@ -870,16 +871,21 @@ export const AccountPage: React.FC = () => {
               )}
 
               {/* Edit Address Modal */}
-              {editingAddr && (
-                <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-                  <form onSubmit={handleSaveEditAddress} className="max-w-lg w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs animate-in fade-in duration-150">
+              <AccessibleModal
+                isOpen={Boolean(editingAddr)}
+                onClose={() => setEditingAddr(null)}
+                labelledBy="account-edit-address-title"
+                className="max-w-lg w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs animate-in fade-in duration-150"
+              >
+                  <form onSubmit={handleSaveEditAddress} className="space-y-4">
                     <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
-                      <h4 className="font-bold text-ink-deep text-sm flex items-center gap-2">
+                      <h4 id="account-edit-address-title" className="font-bold text-ink-deep text-sm flex items-center gap-2">
                         <Edit3 size={15} className="text-primary" />
                         <span>Chỉnh sửa địa chỉ nhận hàng</span>
                       </h4>
                       <button
                         type="button"
+                        aria-label="Đóng"
                         onClick={() => setEditingAddr(null)}
                         className="p-1 text-steel hover:text-ink rounded-lg hover:bg-surface-soft"
                       >
@@ -980,8 +986,7 @@ export const AccountPage: React.FC = () => {
                       </button>
                     </div>
                   </form>
-                </div>
-              )}
+              </AccessibleModal>
 
               {/* Address list */}
               <div className="space-y-3">
@@ -1132,16 +1137,20 @@ export const AccountPage: React.FC = () => {
       </div>
 
       {/* Modal xác nhận đăng xuất */}
-      {showLogoutModal && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="max-w-sm w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs animate-in fade-in duration-150">
+      <AccessibleModal
+        isOpen={showLogoutModal}
+        onClose={() => setShowLogoutModal(false)}
+        labelledBy="account-logout-modal-title"
+        className="max-w-sm w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs animate-in fade-in duration-150"
+      >
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
-              <h4 className="font-bold text-ink-deep text-sm flex items-center gap-2">
+              <h4 id="account-logout-modal-title" className="font-bold text-ink-deep text-sm flex items-center gap-2">
                 <LogOut size={16} className="text-critical" />
                 <span>Xác nhận đăng xuất</span>
               </h4>
               <button
                 type="button"
+                aria-label="Đóng"
                 onClick={() => setShowLogoutModal(false)}
                 className="p-1 text-steel hover:text-ink rounded-lg hover:bg-surface-soft transition-colors"
               >
@@ -1173,21 +1182,27 @@ export const AccountPage: React.FC = () => {
                 Đăng xuất
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </AccessibleModal>
 
       {/* Modal Xác thực OTP Cập nhật Thông tin Cá nhân */}
-      {showProfileOtpModal && pendingProfileData && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs animate-in fade-in duration-150">
+      <AccessibleModal
+        isOpen={Boolean(showProfileOtpModal && pendingProfileData)}
+        onClose={() => {
+          if (profileOtpStatus !== 'success') {
+            closeProfileOtpModal();
+          }
+        }}
+        labelledBy="account-otp-modal-title"
+        className="max-w-md w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs animate-in fade-in duration-150"
+      >
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
-              <h4 className="font-bold text-ink-deep text-sm flex items-center gap-2">
+              <h4 id="account-otp-modal-title" className="font-bold text-ink-deep text-sm flex items-center gap-2">
                 <ShieldCheck size={16} className="text-primary" />
                 <span>Xác thực OTP đổi thông tin</span>
               </h4>
               <button
                 type="button"
+                aria-label="Đóng"
                 disabled={profileOtpStatus === 'success'}
                 onClick={closeProfileOtpModal}
                 className="p-1 text-steel hover:text-ink rounded-lg hover:bg-surface-soft transition-colors cursor-pointer disabled:opacity-50"
@@ -1266,9 +1281,7 @@ export const AccountPage: React.FC = () => {
                 <span>Xác nhận & Cập nhật</span>
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </AccessibleModal>
 
     </div>
   );

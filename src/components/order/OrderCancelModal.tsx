@@ -1,6 +1,7 @@
 import React from 'react';
 import { OrderDetail } from '../../types/order';
 import { formatVND } from '../common/PriceDisplay';
+import { AccessibleModal } from '../common/AccessibleModal';
 
 interface OrderCancelModalProps {
   isOpen: boolean;
@@ -31,14 +32,16 @@ export const OrderCancelModal: React.FC<OrderCancelModalProps> = ({
   onClose,
   onConfirm,
 }) => {
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-canvas border border-hairline-soft rounded-xxl max-w-md w-full p-6 sm:p-8 shadow-sticky space-y-4 text-xs">
-        <h3 className="text-base font-medium text-ink-deep">
-          Xác nhận hủy đơn hàng #{order?.orderCode}
-        </h3>
+    <AccessibleModal
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy="order-cancel-modal-title"
+      className="bg-canvas border border-hairline-soft rounded-xxl max-w-md w-full p-6 sm:p-8 shadow-sticky space-y-4 text-xs"
+    >
+      <h3 id="order-cancel-modal-title" className="text-base font-medium text-ink-deep">
+        Xác nhận hủy đơn hàng #{order?.orderCode}
+      </h3>
         <p className="text-steel leading-relaxed">
           Bạn có chắc chắn muốn hủy đơn hàng này không? Sau khi hủy, suất sản phẩm đang được <strong>giữ chỗ trong kho sẽ được giải phóng</strong> và hoàn lại cho khách hàng khác mua.
         </p>
@@ -102,7 +105,6 @@ export const OrderCancelModal: React.FC<OrderCancelModalProps> = ({
             Xác nhận hủy đơn
           </button>
         </div>
-      </div>
-    </div>
+    </AccessibleModal>
   );
 };

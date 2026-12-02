@@ -4,6 +4,7 @@ import { categoryService, CategoryItem } from '../../services/categoryService';
 import { sharedStore } from '../../services/sharedStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useToastStore } from '../../stores/toastStore';
+import { confirmAction } from '../../stores/confirmStore';
 import { 
   Award, 
   Plus, 
@@ -275,7 +276,13 @@ export const PortalBrandsView: React.FC = () => {
   // Xóa logo riêng của thương hiệu
   const handleRemoveLogo = async () => {
     if (editingBrand && editingBrand.logoUrl) {
-      if (!window.confirm(`Bạn có chắc chắn muốn xóa logo của thương hiệu "${editingBrand.name}"?`)) {
+      const confirmed = await confirmAction({
+        title: 'Xóa logo thương hiệu',
+        message: `Bạn có chắc chắn muốn xóa logo của thương hiệu "${editingBrand.name}"?`,
+        confirmText: 'Xóa logo',
+        variant: 'danger',
+      });
+      if (!confirmed) {
         return;
       }
       try {
@@ -320,9 +327,12 @@ export const PortalBrandsView: React.FC = () => {
     };
 
     if (editingBrand && editingBrand.isVisible && !isVisible && (editingBrand.totalProducts || 0) > 0) {
-      const confirmed = window.confirm(
-        `CẢNH BÁO RÀNG BUỘC TOÀN VẸN:\nThương hiệu "${name}" hiện có ${editingBrand.totalProducts} sản phẩm đang liên kết!\n\nKhi chuyển sang trạng thái Ẩn, các sản phẩm thuộc hãng này sẽ bị ảnh hưởng hiển thị trên trang bán lẻ.\nBạn có chắc chắn muốn lưu thay đổi này?`
-      );
+      const confirmed = await confirmAction({
+        title: 'Cảnh báo ràng buộc toàn vẹn',
+        message: `Thương hiệu "${name}" hiện có ${editingBrand.totalProducts} sản phẩm đang liên kết! Khi chuyển sang trạng thái Ẩn, các sản phẩm thuộc hãng này sẽ bị ảnh hưởng hiển thị trên trang bán lẻ. Bạn có chắc chắn muốn lưu thay đổi này?`,
+        confirmText: 'Tiếp tục lưu',
+        variant: 'danger',
+      });
       if (!confirmed) return;
     }
 
@@ -356,9 +366,12 @@ export const PortalBrandsView: React.FC = () => {
   const handleToggleVisibility = async (b: BrandItem) => {
     const nextVisible = !b.isVisible;
     if (!nextVisible && (b.totalProducts || 0) > 0) {
-      const confirmed = window.confirm(
-        `CẢNH BÁO RÀNG BUỘC TOÀN VẸN:\nThương hiệu "${b.name}" hiện đang có ${b.totalProducts} sản phẩm kinh doanh liên kết!\n\nKhi tạm ẩn thương hiệu, các sản phẩm thuộc hãng này sẽ bị ảnh hưởng hiển thị trên trang bán lẻ.\nBạn có chắc chắn muốn tạm ẩn thương hiệu này không?`
-      );
+      const confirmed = await confirmAction({
+        title: 'Cảnh báo ràng buộc toàn vẹn',
+        message: `Thương hiệu "${b.name}" hiện đang có ${b.totalProducts} sản phẩm kinh doanh liên kết! Khi tạm ẩn thương hiệu, các sản phẩm thuộc hãng này sẽ bị ảnh hưởng hiển thị trên trang bán lẻ. Bạn có chắc chắn muốn tạm ẩn thương hiệu này không?`,
+        confirmText: 'Tạm ẩn',
+        variant: 'danger',
+      });
       if (!confirmed) return;
     }
 
@@ -389,7 +402,13 @@ export const PortalBrandsView: React.FC = () => {
       showToast('Chỉ tài khoản Quản trị viên (ADMIN) mới có quyền xóa logo thương hiệu!', 'error');
       return;
     }
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa logo của thương hiệu "${b.name}"?`)) {
+    const confirmed = await confirmAction({
+      title: 'Xóa logo thương hiệu',
+      message: `Bạn có chắc chắn muốn xóa logo của thương hiệu "${b.name}"?`,
+      confirmText: 'Xóa logo',
+      variant: 'danger',
+    });
+    if (!confirmed) {
       return;
     }
     try {
@@ -418,7 +437,13 @@ export const PortalBrandsView: React.FC = () => {
       return;
     }
 
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa vĩnh viễn thương hiệu "${b.name}"?`)) {
+    const confirmed = await confirmAction({
+      title: 'Xóa vĩnh viễn thương hiệu',
+      message: `Bạn có chắc chắn muốn xóa vĩnh viễn thương hiệu "${b.name}"?`,
+      confirmText: 'Xóa vĩnh viễn',
+      variant: 'danger',
+    });
+    if (!confirmed) {
       return;
     }
 
@@ -551,7 +576,7 @@ export const PortalBrandsView: React.FC = () => {
                     {/* Logo & Tên */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 p-1 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-2xs brand-logo-plate">
+                        <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 p-1 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-xs brand-logo-plate">
                           {b.logoUrl ? (
                             <img
                               src={b.logoUrl}
@@ -673,7 +698,7 @@ export const PortalBrandsView: React.FC = () => {
 
       {/* Modal Add / Edit Brand */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <form 
             onSubmit={handleSaveBrand} 
             className="max-w-md w-full bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
@@ -774,7 +799,7 @@ export const PortalBrandsView: React.FC = () => {
 
                 {/* Xem trước Logo & Tùy chọn Xóa */}
                 {logoUrl && (
-                  <div className="mt-3 p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between shadow-2xs">
+                  <div className="mt-3 p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between shadow-xs">
                     <div className="flex items-center gap-3 overflow-hidden">
                       <div className="w-12 h-12 rounded-lg bg-white border border-slate-200 p-1 flex items-center justify-center shrink-0 brand-logo-plate">
                         <img

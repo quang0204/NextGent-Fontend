@@ -8,12 +8,14 @@ import { inventoryService } from '../../services/inventoryService';
 import { Product, Brand, ProductVariant, ProductSpecGroup, VariantSchemaField } from '../../types/product';
 import { variantSchemaService } from '../../services/variantSchemaService';
 import { useToastStore } from '../../stores/toastStore';
+import { confirmAction } from '../../stores/confirmStore';
 import { DynamicVariantInputs } from '../../components/portal/DynamicVariantInputs';
 import { ProductSpecsEditor } from '../../components/portal/ProductSpecsEditor';
 import { ProductImagesManager } from '../../components/portal/ProductImagesManager';
 import { PortalPagination } from '../../components/portal/PortalPagination';
 import { StockAdjustmentModal } from '../../components/portal/StockAdjustmentModal';
 import { formatVND } from '../../components/common/PriceDisplay';
+import { AccessibleModal } from '../../components/common/AccessibleModal';
 import { 
   Smartphone, 
   Tag, 
@@ -180,7 +182,7 @@ export const PortalProductsView: React.FC = () => {
 
   const handleRemoveDraftVariant = (idx: number) => {
     if (draftVariants.length <= 1) {
-      alert('Sản phẩm phải có ít nhất một biến thể SKU!');
+      showToast('Sản phẩm phải có ít nhất một biến thể SKU!', 'warning');
       return;
     }
     setDraftVariants(draftVariants.filter((_, i) => i!== idx));
@@ -524,7 +526,13 @@ export const PortalProductsView: React.FC = () => {
     const isCurrentlyActive = p.status !== 'INACTIVE';
 
     if (isCurrentlyActive) {
-      if (!confirm(`Bạn có chắc chắn muốn ngừng kinh doanh sản phẩm "${p.name}"? Các biến thể SKU đang mở bán sẽ tạm ngừng bán (trạng thái tắt riêng của các SKU đã tạm dừng trước đó vẫn được ghi nhớ).`)) {
+      const confirmed = await confirmAction({
+        title: 'Ngừng kinh doanh sản phẩm',
+        message: `Bạn có chắc chắn muốn ngừng kinh doanh sản phẩm "${p.name}"? Các biến thể SKU đang mở bán sẽ tạm ngừng bán (trạng thái tắt riêng của các SKU đã tạm dừng trước đó vẫn được ghi nhớ).`,
+        confirmText: 'Ngừng kinh doanh',
+        variant: 'danger',
+      });
+      if (!confirmed) {
         return;
       }
       const alreadyPausedIds = Array.isArray(p.variants)
@@ -727,7 +735,7 @@ export const PortalProductsView: React.FC = () => {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('Vui lòng chọn file hình ảnh hợp lệ (PNG, JPG, WEBP)!');
+      showToast('Vui lòng chọn file hình ảnh hợp lệ (PNG, JPG, WEBP)!', 'warning');
       return;
     }
 
@@ -744,7 +752,7 @@ export const PortalProductsView: React.FC = () => {
       setEditProdThumbnail(uploaded.imageUrl);
       setEditProdGallery(prev => (prev.includes(uploaded.imageUrl) ? prev : [uploaded.imageUrl, ...prev]));
     } catch (err: any) {
-      alert(`Lỗi tải ảnh đại diện lên MinIO: ${err.message}`);
+      showToast(`Lỗi tải ảnh đại diện lên MinIO: ${err.message}`, 'error');
     } finally {
       setIsUploadingThumbnail(false);
       e.target.value = '';
@@ -842,13 +850,13 @@ export const PortalProductsView: React.FC = () => {
         return { ...p, variants: nextVariants };
       }));
 
-      alert(`Đã cập nhật thành công biến thể SKU [${sku}]!`);
+      showToast(`Đã cập nhật thành công biến thể SKU [${sku}]!`, 'success');
       productService.getAdminProducts().then(prods => {
         if (prods && prods.length > 0) setProducts(prods);
       });
     } catch (err: any) {
       const msg = err.response?.data?.message || err.message || 'Lỗi cập nhật biến thể';
-      alert(`LỖI CẬP NHẬT BIẾN THỂ: ${msg}`);
+      showToast(`LỖI CẬP NHẬT BIẾN THỂ: ${msg}`, 'error');
     } finally {
       setSavingVariantId(null);
     }
@@ -929,10 +937,10 @@ export const PortalProductsView: React.FC = () => {
         setEditProdVariants(detail.variants);
       }
       setShowAddVariantInEdit(false);
-      alert(`Đã thêm biến thể mới SKU [${sku}] thành công!`);
+      showToast(`Đã thêm biến thể mới SKU [${sku}] thành công!`, 'success');
     } catch (err: any) {
       const msg = err.response?.data?.message || err.message || 'Lỗi khi thêm biến thể';
-      alert(`LỖI THÊM BIẾN THỂ: ${msg}`);
+      showToast(`LỖI THÊM BIẾN THỂ: ${msg}`, 'error');
     } finally {
       setIsAddingVariantInEdit(false);
     }
@@ -964,7 +972,7 @@ export const PortalProductsView: React.FC = () => {
   const handleSaveProductEdit = async () => {
     if (!editingProduct) return;
     if (!editProdName.trim()) {
-      alert('Tên sản phẩm không được để trống!');
+      showToast('Tên sản phẩm không được để trống!', 'warning');
       return;
     }
     if (!editProdThumbnail.trim()) {
@@ -1084,11 +1092,11 @@ export const PortalProductsView: React.FC = () => {
 
       const prods = await productService.getAdminProducts().catch(() => []);
       if (prods && prods.length > 0) setProducts(prods);
-      alert(`Đã cập nhật thông tin sản phẩm và thông số kỹ thuật thành công!`);
+      showToast('Đã cập nhật thông tin sản phẩm và thông số kỹ thuật thành công!', 'success');
       handleCloseEditModal();
     } catch (err: any) {
       const msg = err.response?.data?.message || err.message || 'Lỗi khi cập nhật sản phẩm';
-      alert(`LỖI LƯU SẢN PHẨM: ${msg}`);
+      showToast(`LỖI LƯU SẢN PHẨM: ${msg}`, 'error');
     } finally {
       setIsSavingProduct(false);
     }
@@ -1125,7 +1133,7 @@ export const PortalProductsView: React.FC = () => {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('Vui lòng chọn file hình ảnh hợp lệ (PNG, JPG, WEBP)!');
+      showToast('Vui lòng chọn file hình ảnh hợp lệ (PNG, JPG, WEBP)!', 'warning');
       return;
     }
 
@@ -1134,7 +1142,7 @@ export const PortalProductsView: React.FC = () => {
       const uploaded = await uploadProductImageToMinio(file);
       setEditVariantImage(uploaded.imageUrl);
     } catch (err: any) {
-      alert(`Lỗi tải ảnh biến thể lên MinIO: ${err.message}`);
+      showToast(`Lỗi tải ảnh biến thể lên MinIO: ${err.message}`, 'error');
     } finally {
       setIsUploadingVariantImage(false);
       e.target.value = '';
@@ -1204,7 +1212,7 @@ export const PortalProductsView: React.FC = () => {
     } catch (err: any) {
       const msg = err.response?.data?.message || err.message || 'Lỗi khi cập nhật biến thể lên máy chủ';
       console.warn('[PortalProductsView] updateAdminVariant error', err);
-      alert(`LỖI CẬP NHẬT BIẾN THỂ: ${msg}`);
+      showToast(`LỖI CẬP NHẬT BIẾN THỂ: ${msg}`, 'error');
       return;
     }
 
@@ -1218,7 +1226,7 @@ export const PortalProductsView: React.FC = () => {
       return { ...p, variants: nextVariants };
     }));
 
-    alert(`Đã cập nhật thông số và giá cho biến thể SKU ${editingVariant.variant.sku} thành công!`);
+    showToast(`Đã cập nhật thông số và giá cho biến thể SKU ${editingVariant.variant.sku} thành công!`, 'success');
     productService.getAdminProducts().then(prods => {
       if (prods && prods.length > 0) setProducts(prods);
     }).catch(() => {});
@@ -1486,12 +1494,15 @@ export const PortalProductsView: React.FC = () => {
       </div>
 
       {/* MODAL THÊM SẢN PHẨM MỚI KÈM ĐA BIẾN THỂ, ẢNH & THÔNG SỐ */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-canvas border border-hairline-soft rounded-2xl max-w-4xl w-full p-6 sm:p-8 shadow-2xl space-y-6 text-xs max-h-[92vh] overflow-y-auto animate-in fade-in duration-150">
+      <AccessibleModal
+        isOpen={showAddModal}
+        onClose={handleCloseAddModal}
+        labelledBy="portal-add-product-modal-title"
+        className="bg-canvas border border-hairline-soft rounded-2xl max-w-4xl w-full p-6 sm:p-8 shadow-2xl space-y-6 text-xs max-h-[92vh] overflow-y-auto animate-in fade-in duration-150"
+      >
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
               <div>
-                <h3 className="text-base font-bold text-ink-deep uppercase tracking-tight flex items-center gap-2">
+                <h3 id="portal-add-product-modal-title" className="text-base font-bold text-ink-deep uppercase tracking-tight flex items-center gap-2">
                   <Smartphone size={18} className="text-primary" />
                   <span>Khai báo Sản phẩm & Ma trận Biến thể SKU</span>
                 </h3>
@@ -1501,6 +1512,7 @@ export const PortalProductsView: React.FC = () => {
               </div>
               <button
                 type="button"
+                aria-label="Đóng"
                 onClick={handleCloseAddModal}
                 className="p-1.5 text-steel hover:text-ink rounded-lg hover:bg-surface-soft"
               >
@@ -1811,14 +1823,18 @@ export const PortalProductsView: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </AccessibleModal>
 
       {/* ================= MODAL CHỈNH SỬA SẢN PHẨM & BIẾN THỂ ĐẦY ĐỦ (ADMIN MASTER-DETAIL) ================= */}
-      {editingProduct && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-5xl w-full p-6 shadow-2xl space-y-6 text-xs max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
+      <AccessibleModal
+        isOpen={Boolean(editingProduct)}
+        onClose={handleCloseEditModal}
+        labelledBy="portal-edit-product-modal-title"
+        backdropClassName="bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto"
+        className="bg-white rounded-2xl max-w-5xl w-full p-6 shadow-2xl space-y-6 text-xs max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200"
+      >
+        {editingProduct && (
+          <>
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-4 border-b border-slate-200">
               <div className="flex items-center gap-3">
@@ -1827,7 +1843,7 @@ export const PortalProductsView: React.FC = () => {
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-base font-extrabold text-slate-900 uppercase">
+                    <h3 id="portal-edit-product-modal-title" className="text-base font-extrabold text-slate-900 uppercase">
                       Chỉnh sửa sản phẩm & Biến thể SKU
                     </h3>
                     <span className="text-[11px] font-mono bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-bold">
@@ -1846,6 +1862,7 @@ export const PortalProductsView: React.FC = () => {
               </div>
               <button
                 type="button"
+                aria-label="Đóng"
                 onClick={handleCloseEditModal}
                 className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition"
               >
@@ -2141,7 +2158,7 @@ export const PortalProductsView: React.FC = () => {
                               type="button"
                               onClick={() => handleSaveSingleVariant(varIdx)}
                               disabled={isSaving}
-                              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold rounded-lg text-xs flex items-center gap-1.5 shadow-2xs transition"
+                              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold rounded-lg text-xs flex items-center gap-1.5 shadow-xs transition"
                             >
                               {isSaving ? (
                                 <>
@@ -2295,7 +2312,7 @@ export const PortalProductsView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleOpenStockAdjust(v)}
-                              className="px-3 py-1.5 bg-white hover:bg-slate-50 text-indigo-700 font-bold border border-indigo-200 rounded-lg text-xs flex items-center gap-1.5 shadow-2xs transition"
+                              className="px-3 py-1.5 bg-white hover:bg-slate-50 text-indigo-700 font-bold border border-indigo-200 rounded-lg text-xs flex items-center gap-1.5 shadow-xs transition"
                             >
                               <Package size={13} />
                               <span>Điều chỉnh tồn kho</span>
@@ -2353,9 +2370,9 @@ export const PortalProductsView: React.FC = () => {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AccessibleModal>
 
       {/* ================= MODAL ĐIỀU CHỈNH TỒN KHO CHO BIẾN THỂ ================= */}
       <StockAdjustmentModal
@@ -2365,16 +2382,20 @@ export const PortalProductsView: React.FC = () => {
       />
 
       {/* ================= MODAL THÊM BIẾN THỂ MỚI TRONG SỬA SẢN PHẨM ================= */}
-      {showAddVariantInEdit && (
-        <div className="fixed inset-0 z-[70] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-xs max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
+      <AccessibleModal
+        isOpen={showAddVariantInEdit}
+        onClose={() => setShowAddVariantInEdit(false)}
+        labelledBy="portal-add-variant-modal-title"
+        backdropClassName="!z-[70] bg-slate-900/70 backdrop-blur-sm overflow-y-auto"
+        className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-xs max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200"
+      >
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
                   <Plus size={16} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-extrabold text-slate-900 uppercase">
+                  <h3 id="portal-add-variant-modal-title" className="text-sm font-extrabold text-slate-900 uppercase">
                     Thêm biến thể SKU mới
                   </h3>
                   <span className="text-[11px] text-slate-400">
@@ -2384,6 +2405,7 @@ export const PortalProductsView: React.FC = () => {
               </div>
               <button
                 type="button"
+                aria-label="Đóng"
                 onClick={() => setShowAddVariantInEdit(false)}
                 className="text-slate-400 hover:text-slate-700 p-1"
               >
@@ -2446,7 +2468,7 @@ export const PortalProductsView: React.FC = () => {
                     </p>
 
                     <div className="flex items-center gap-2">
-                      <label className={`px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg text-slate-700 font-semibold text-[11px] flex items-center gap-1 cursor-pointer transition shadow-2xs ${
+                      <label className={`px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg text-slate-700 font-semibold text-[11px] flex items-center gap-1 cursor-pointer transition shadow-xs ${
                         isUploadingNewVarImg ? 'opacity-50 pointer-events-none' : ''
                       }`}>
                         {isUploadingNewVarImg ? (
@@ -2462,7 +2484,7 @@ export const PortalProductsView: React.FC = () => {
                             const file = e.target.files?.[0];
                             if (!file) return;
                             if (!file.type.startsWith('image/')) {
-                              alert('Vui lòng chọn file hình ảnh hợp lệ (PNG, JPG, WEBP)!');
+                              showToast('Vui lòng chọn file hình ảnh hợp lệ (PNG, JPG, WEBP)!', 'warning');
                               return;
                             }
                             setIsUploadingNewVarImg(true);
@@ -2470,7 +2492,7 @@ export const PortalProductsView: React.FC = () => {
                               const uploaded = await uploadProductImageToMinio(file);
                               setNewVarDraftInEdit(prev => ({ ...prev, imageUrl: uploaded.imageUrl }));
                             } catch (err: any) {
-                              alert(`Lỗi tải ảnh biến thể lên MinIO: ${err.message}`);
+                              showToast(`Lỗi tải ảnh biến thể lên MinIO: ${err.message}`, 'error');
                             } finally {
                               setIsUploadingNewVarImg(false);
                               e.target.value = '';
@@ -2611,24 +2633,28 @@ export const PortalProductsView: React.FC = () => {
                 )}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </AccessibleModal>
 
       {/* ================= MODAL CHỈNH SỬA BIẾN THỂ SKU (ẢNH & GIÁ) ĐÃ THÊM ================= */}
-      {editingVariant && (() => {
+      <AccessibleModal
+        isOpen={Boolean(editingVariant)}
+        onClose={() => setEditingVariant(null)}
+        labelledBy="portal-edit-variant-modal-title"
+        backdropClassName="!z-[70] bg-slate-900/70 backdrop-blur-sm overflow-y-auto"
+        className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-xs max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200"
+      >
+        {editingVariant && (() => {
         const currentProd = products.find(p => p.productId === editingVariant.prodId);
 
         return (
-          <div className="fixed inset-0 z-[70] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-            <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-xs max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
+          <>
               <div className="flex items-center justify-between pb-3 border-b border-slate-200">
                 <div className="flex items-center gap-2">
                   <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
                     <Tag size={16} />
                   </div>
                   <div>
-                    <h3 className="text-sm font-extrabold text-slate-900 uppercase">
+                    <h3 id="portal-edit-variant-modal-title" className="text-sm font-extrabold text-slate-900 uppercase">
                       Chỉnh sửa biến thể SKU & Ảnh
                     </h3>
                     <span className="text-[11px] font-mono text-indigo-600 font-bold">
@@ -2638,6 +2664,7 @@ export const PortalProductsView: React.FC = () => {
                 </div>
                 <button
                   type="button"
+                  aria-label="Đóng"
                   onClick={() => setEditingVariant(null)}
                   className="text-slate-400 hover:text-slate-700 p-1"
                 >
@@ -2895,22 +2922,30 @@ export const PortalProductsView: React.FC = () => {
                   Lưu thay đổi biến thể & Ảnh
                 </button>
               </div>
-            </div>
-          </div>
+          </>
         );
       })()}
+      </AccessibleModal>
 
       {/* ================= MODAL XÁC NHẬN MỞ BÁN LẠI SẢN PHẨM & BIẾN THỂ ================= */}
-      {reactivatingModal && (
-        <div className="fixed inset-0 z-[75] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-xs animate-in fade-in zoom-in-95 duration-150">
+      <AccessibleModal
+        isOpen={Boolean(reactivatingModal)}
+        onClose={() => {
+          if (!isReactivatingProduct) setReactivatingModal(null);
+        }}
+        labelledBy="portal-reactivate-modal-title"
+        backdropClassName="!z-[75] bg-slate-900/65 backdrop-blur-sm"
+        className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-xs animate-in fade-in zoom-in-95 duration-150"
+      >
+        {reactivatingModal && (
+          <>
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
                   <Eye size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-extrabold text-slate-900 uppercase">
+                  <h3 id="portal-reactivate-modal-title" className="text-sm font-extrabold text-slate-900 uppercase">
                     Xác nhận mở bán lại sản phẩm
                   </h3>
                   <p className="text-[11px] text-slate-500 mt-0.5">
@@ -2920,6 +2955,7 @@ export const PortalProductsView: React.FC = () => {
               </div>
               <button
                 type="button"
+                aria-label="Đóng"
                 disabled={isReactivatingProduct}
                 onClick={() => setReactivatingModal(null)}
                 className="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100"
@@ -3029,9 +3065,9 @@ export const PortalProductsView: React.FC = () => {
                 <span>Xác nhận mở bán theo lựa chọn</span>
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AccessibleModal>
 
     </div>
   );

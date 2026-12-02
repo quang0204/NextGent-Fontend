@@ -11,6 +11,7 @@ import { Product } from '../../types/product';
 import { formatVND } from '../common/PriceDisplay';
 import { NotificationBell } from '../common/NotificationBell';
 import { ThemeToggle } from '../common/ThemeToggle';
+import { AccessibleModal } from '../common/AccessibleModal';
 import { CategoryMegaMenu } from './CategoryMegaMenu';
 import { getRoleLabel } from '../../utils/vietnameseLabels';
 
@@ -23,7 +24,10 @@ export const Header: React.FC = () => {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isSearchingSuggest, setIsSearchingSuggest] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const searchContainerRef = useRef<HTMLFormElement>(null);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+  const accountTriggerRef = useRef<HTMLAnchorElement>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -155,16 +159,16 @@ export const Header: React.FC = () => {
               if (e.key === 'Escape') setShowSuggestions(false);
             }}
             placeholder="Bạn muốn mua gì hôm nay?"
-            className="w-full h-10 pl-11 pr-28 bg-surface-soft hover:bg-hairline-soft/30 focus:bg-canvas text-sm text-ink placeholder:text-steel rounded-full border border-hairline-soft focus:border-fb-blue focus:outline-none transition-all"
+            className="w-full h-10 pl-10 pr-20 sm:pr-32 bg-surface-soft hover:bg-hairline-soft/30 focus:bg-canvas text-sm text-ink placeholder:text-steel rounded-full border border-hairline-soft focus:border-fb-blue focus:outline-none transition-all"
           />
-          <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-steel" />
+          <Search size={16} className="absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 text-steel" />
           {searchTerm && (
             <button
               type="button"
               onClick={handleClearSearch}
               aria-label="Xóa tìm kiếm"
               title="Xóa tìm kiếm"
-              className="absolute right-20 top-1/2 -translate-y-1/2 p-1 text-steel hover:text-ink rounded-full hover:bg-hairline-soft/50 transition-colors"
+              className="absolute right-10 sm:right-24 top-1/2 -translate-y-1/2 p-2 text-steel hover:text-ink rounded-full hover:bg-hairline-soft/50 transition-colors"
             >
               <X size={14} />
             </button>
@@ -272,6 +276,7 @@ export const Header: React.FC = () => {
             to="/compare"
             className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-canvas border border-hairline-soft text-ink flex items-center justify-center hover:bg-surface-soft active:bg-hairline-soft transition-colors relative flex-shrink-0"
             title="So sánh cấu hình sản phẩm"
+            aria-label={compareCount > 0 ? `So sánh cấu hình sản phẩm (${compareCount})` : 'So sánh cấu hình sản phẩm'}
           >
             <Scale size={16} className="sm:w-[18px] sm:h-[18px]" />
             {compareCount > 0 && (
@@ -286,6 +291,7 @@ export const Header: React.FC = () => {
             to="/wishlist"
             className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-canvas border border-hairline-soft text-ink flex items-center justify-center hover:bg-surface-soft active:bg-hairline-soft transition-colors relative flex-shrink-0"
             title="Danh sách sản phẩm yêu thích"
+            aria-label={wishlistCount > 0 ? `Danh sách sản phẩm yêu thích (${wishlistCount})` : 'Danh sách sản phẩm yêu thích'}
           >
             <Heart size={16} className="sm:w-[18px] sm:h-[18px]" />
             {wishlistCount > 0 && (
@@ -304,9 +310,29 @@ export const Header: React.FC = () => {
           </div>
 
           {/* User Account Popover (hiện trên màn hình tablet/desktop, mobile dùng thanh MobileBottomNav) */}
-          <div className="relative group hidden md:block">
+          <div
+            ref={accountMenuRef}
+            className="relative group hidden md:block"
+            onMouseEnter={() => setIsAccountMenuOpen(true)}
+            onMouseLeave={() => setIsAccountMenuOpen(false)}
+            onFocus={() => setIsAccountMenuOpen(true)}
+            onBlur={(e) => {
+              if (!accountMenuRef.current?.contains(e.relatedTarget as Node)) {
+                setIsAccountMenuOpen(false);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setIsAccountMenuOpen(false);
+                accountTriggerRef.current?.blur();
+              }
+            }}
+          >
             <Link
+              ref={accountTriggerRef}
               to={isAuthenticated? "/account": "/auth"}
+              aria-haspopup="menu"
+              aria-expanded={isAccountMenuOpen}
               className="flex items-center gap-2 text-xs font-bold text-ink hover:text-ink-deep px-3 py-1.5 rounded-full border border-hairline-soft hover:bg-surface-soft transition-colors"
             >
               <div className="w-6 h-6 rounded-full bg-surface-soft flex items-center justify-center text-ink font-bold text-xs">
@@ -319,7 +345,13 @@ export const Header: React.FC = () => {
             </Link>
 
             {/* Account Quick Popover Menu */}
-            <div className="absolute right-0 top-full pt-2 hidden group-hover:block z-50 min-w-[220px] animate-in fade-in duration-150">
+            <div
+              role="menu"
+              aria-label="Menu tài khoản"
+              className={`absolute right-0 top-full pt-2 z-50 min-w-[220px] animate-in fade-in duration-150 ${
+                isAccountMenuOpen ? 'block' : 'hidden group-hover:block group-focus-within:block'
+              }`}
+            >
               <div className="bg-canvas border border-hairline-soft rounded-xl shadow-summary p-2 text-xs space-y-1">
                 {isAuthenticated && user? (
                   <>
@@ -397,13 +429,14 @@ export const Header: React.FC = () => {
           {/* Cart Pill Button (Hiện trên tablet/desktop, mobile dùng thanh MobileBottomNav) */}
           <Link
             to="/cart"
+            aria-label={totalCartCount > 0 ? `Giỏ hàng (${totalCartCount} sản phẩm)` : 'Giỏ hàng'}
             className="hidden md:flex items-center gap-2 bg-primary hover:bg-primary-deep active:bg-primary-deep text-on-primary px-4 py-2 rounded-full transition-colors flex-shrink-0"
           >
             <div className="relative">
               <ShoppingBag size={17} />
               {totalCartCount > 0 && (
                 <span
-                  className={`absolute -top-2 -right-2 bg-warning text-ink-deep text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center transition-transform duration-300 ease-out ${
+                  className={`absolute -top-2 -right-2 bg-warning text-slate-950 text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center transition-transform duration-300 ease-out ${
                     cartPop ? 'ng-cart-bump ring-2 ring-warning/50' : 'scale-100'
                   }`}
                 >
@@ -419,51 +452,53 @@ export const Header: React.FC = () => {
       </div>
 
       {/* Hộp thoại xác nhận đăng xuất */}
-      {showLogoutModal && (
-        <div className="ng-modal-backdrop fixed inset-0 z-50 bg-ink-deep/60 flex items-center justify-center p-4">
-          <div className="ng-modal-panel max-w-sm w-full bg-canvas border border-hairline-soft rounded-xl p-6 shadow-elevated space-y-4 text-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
-              <h4 className="font-bold text-ink-deep text-sm flex items-center gap-2">
-                <LogOut size={16} className="text-critical" />
-                <span>Xác nhận đăng xuất</span>
-              </h4>
-              <button
-                type="button"
-                onClick={() => setShowLogoutModal(false)}
-                className="p-1 text-steel hover:text-ink rounded-lg hover:bg-surface-soft transition-colors"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <p className="text-charcoal text-xs leading-relaxed">
-              Bạn có chắc chắn muốn đăng xuất khỏi tài khoản không?
-            </p>
-
-            <div className="flex gap-2.5 justify-end pt-2 border-t border-hairline-soft">
-              <button
-                type="button"
-                onClick={() => setShowLogoutModal(false)}
-                className="btn-ghost px-4 py-2 text-xs font-bold rounded-full"
-              >
-                Hủy bỏ
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLogoutModal(false);
-                  logout();
-                  showToast('Đã đăng xuất tài khoản thành công', 'info');
-                  navigate('/');
-                }}
-                className="bg-critical hover:bg-critical-strong text-canvas px-5 py-2 text-xs font-bold rounded-full shadow-xs transition-colors"
-              >
-                Đăng xuất
-              </button>
-            </div>
-          </div>
+      <AccessibleModal
+        isOpen={showLogoutModal}
+        onClose={() => setShowLogoutModal(false)}
+        labelledBy="logout-modal-title"
+        className="max-w-sm w-full bg-canvas border border-hairline-soft rounded-xl p-6 shadow-elevated space-y-4 text-xs"
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
+          <h4 id="logout-modal-title" className="font-bold text-ink-deep text-sm flex items-center gap-2">
+            <LogOut size={16} className="text-critical" />
+            <span>Xác nhận đăng xuất</span>
+          </h4>
+          <button
+            type="button"
+            onClick={() => setShowLogoutModal(false)}
+            aria-label="Đóng hộp thoại xác nhận đăng xuất"
+            className="p-1 text-steel hover:text-ink rounded-lg hover:bg-surface-soft transition-colors"
+          >
+            <X size={16} />
+          </button>
         </div>
-      )}
+
+        <p className="text-charcoal text-xs leading-relaxed">
+          Bạn có chắc chắn muốn đăng xuất khỏi tài khoản không?
+        </p>
+
+        <div className="flex gap-2.5 justify-end pt-2 border-t border-hairline-soft">
+          <button
+            type="button"
+            onClick={() => setShowLogoutModal(false)}
+            className="btn-ghost px-4 py-2 text-xs font-bold rounded-full"
+          >
+            Hủy bỏ
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowLogoutModal(false);
+              logout();
+              showToast('Đã đăng xuất tài khoản thành công', 'info');
+              navigate('/');
+            }}
+            className="bg-critical hover:bg-critical-strong text-canvas px-5 py-2 text-xs font-bold rounded-full shadow-xs transition-colors"
+          >
+            Đăng xuất
+          </button>
+        </div>
+      </AccessibleModal>
     </header>
   );
 };

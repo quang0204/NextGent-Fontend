@@ -42,9 +42,9 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
       {/* Nút con mắt Toggle Ẩn / Hiện mật khẩu */}
       <button
         type="button"
-        tabIndex={-1}
         onClick={() => setShowPassword(!showPassword)}
         disabled={disabled}
+        aria-pressed={showPassword}
         aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
         title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
         className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-steel hover:text-ink-deep rounded-md transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"

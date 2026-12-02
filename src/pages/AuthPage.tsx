@@ -127,6 +127,7 @@ export const AuthPage: React.FC = () => {
   const [showRegConfirmPassword, setShowRegConfirmPassword] = useState(false);
 
   const regUid = useId();
+  const forgotUid = useId();
   const regBoxRefs = useRef<Partial<Record<RegFieldKey, HTMLDivElement | null>>>({});
   const regInputRefs = useRef<Partial<Record<RegFieldKey, HTMLElement | null>>>({});
 
@@ -699,8 +700,15 @@ export const AuthPage: React.FC = () => {
 
         {/* Primary Switcher: Đăng nhập vs Đăng ký vs Quên mật khẩu */}
         {activeTab !== 'forgot' ? (
-          <div className="grid grid-cols-2 bg-surface-soft p-1 rounded-full text-xs font-bold text-steel">
+          <div
+            role="tablist"
+            aria-label="Chế độ xác thực"
+            className="grid grid-cols-2 bg-surface-soft p-1 rounded-full text-xs font-bold text-steel"
+          >
             <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'login'}
               onClick={() => switchTab('login')}
               disabled={loading || loginPhase !== 'idle'}
               className={`py-2 rounded-full transition-all flex items-center justify-center gap-1.5 ${
@@ -711,6 +719,9 @@ export const AuthPage: React.FC = () => {
               <span>Đăng nhập</span>
             </button>
             <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'register'}
               onClick={() => switchTab('register')}
               disabled={loading || loginPhase !== 'idle'}
               className={`py-2 rounded-full transition-all flex items-center justify-center gap-1.5 ${
@@ -740,7 +751,11 @@ export const AuthPage: React.FC = () => {
 
         {/* Cảnh báo lỗi */}
         {errorMsg && (
-          <div className="p-3.5 bg-critical/5 border border-critical/30 text-critical text-xs rounded-xl space-y-1">
+          <div
+            role="alert"
+            aria-live="polite"
+            className="p-3.5 bg-critical/5 border border-critical/30 text-critical text-xs rounded-xl space-y-1"
+          >
             <div className="flex items-center gap-1.5 font-bold">
               <AlertTriangle size={15} />
               <span>{errorMsg}</span>
@@ -891,7 +906,7 @@ export const AuthPage: React.FC = () => {
               /* Bước 2: API 2 & 3 - login-verify-otp & login-resend-otp */
               <form onSubmit={handleVerifyLoginOtp} className="space-y-5 text-xs text-center">
                 <div className="space-y-2 pt-1">
-                  <div className="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto border border-primary/20 shadow-2xs">
+                  <div className="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto border border-primary/20 shadow-xs">
                     {loginChannel === 'PHONE' ? <Smartphone size={26} strokeWidth={2.2} /> : <Mail size={26} strokeWidth={2.2} />}
                   </div>
                   <h3 className="text-base font-bold text-ink-deep tracking-tight">
@@ -901,7 +916,7 @@ export const AuthPage: React.FC = () => {
                     Mã xác thực OTP đã được gửi qua {loginChannel === 'PHONE' ? 'SMS' : 'Email'} đến
                   </p>
                   <div className="pt-0.5">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-charcoal bg-surface-soft px-3.5 py-1 rounded-full border border-hairline-soft font-mono text-xs shadow-2xs">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-charcoal bg-surface-soft px-3.5 py-1 rounded-full border border-hairline-soft font-mono text-xs shadow-xs">
                       {loginChannel === 'PHONE' ? <Smartphone size={13} className="text-primary" /> : <Mail size={13} className="text-primary" />}
                       <span>{loginTargetMasked || loginIdentity}</span>
                     </span>
@@ -1006,7 +1021,7 @@ export const AuthPage: React.FC = () => {
                 /* Bước 1: API 4 - register-initiate (Lucian UX/UI #244 smart validation & summary card) */
                 <div className={`u244${hasActiveSummary ? ' is-err' : ''}`}>
                   <form onSubmit={handleInitiateRegister} noValidate aria-label="Biểu mẫu đăng ký tài khoản">
-                    <div className="u244-sm" role="alert">
+                    <div className="u244-sm" role="alert" aria-live="polite">
                       <div>
                         <div className="u244-sb">
                           <b>
@@ -1048,7 +1063,7 @@ export const AuthPage: React.FC = () => {
                           placeholder="Nhập họ và tên"
                           value={regFullName}
                           aria-invalid={regTried && Boolean(liveRegErrors.fullName)}
-                          aria-describedby={`${regUid}-msg-fullName`}
+                          aria-describedby={regTried && liveRegErrors.fullName ? `${regUid}-msg-fullName` : undefined}
                           onChange={(e) => setRegFullName(e.target.value)}
                           className="u244-in"
                         />
@@ -1082,7 +1097,7 @@ export const AuthPage: React.FC = () => {
                           placeholder="Nhập số điện thoại (10 số)"
                           value={regPhone}
                           aria-invalid={regTried && Boolean(liveRegErrors.phone)}
-                          aria-describedby={`${regUid}-msg-phone`}
+                          aria-describedby={regTried && liveRegErrors.phone ? `${regUid}-msg-phone` : undefined}
                           onChange={(e) => setRegPhone(e.target.value)}
                           className="u244-in font-mono"
                         />
@@ -1116,7 +1131,7 @@ export const AuthPage: React.FC = () => {
                           placeholder="Nhập email nhận mã kích hoạt"
                           value={regEmail}
                           aria-invalid={regTried && Boolean(liveRegErrors.email)}
-                          aria-describedby={`${regUid}-msg-email`}
+                          aria-describedby={regTried && liveRegErrors.email ? `${regUid}-msg-email` : undefined}
                           onChange={(e) => setRegEmail(e.target.value)}
                           className="u244-in"
                         />
@@ -1153,7 +1168,7 @@ export const AuthPage: React.FC = () => {
                           placeholder="Tối thiểu 8 ký tự (hoa, thường, số, đặc biệt)"
                           value={regPassword}
                           aria-invalid={regTried && Boolean(liveRegErrors.password)}
-                          aria-describedby={`${regUid}-msg-password`}
+                          aria-describedby={regTried && liveRegErrors.password ? `${regUid}-msg-password` : undefined}
                           onChange={(e) => setRegPassword(e.target.value)}
                           className="u244-in u244-in-pw"
                         />
@@ -1199,7 +1214,7 @@ export const AuthPage: React.FC = () => {
                           placeholder="Nhập lại mật khẩu của bạn"
                           value={regConfirmPassword}
                           aria-invalid={regTried && Boolean(liveRegErrors.confirmPassword)}
-                          aria-describedby={`${regUid}-msg-confirmPassword`}
+                          aria-describedby={regTried && liveRegErrors.confirmPassword ? `${regUid}-msg-confirmPassword` : undefined}
                           onChange={(e) => setRegConfirmPassword(e.target.value)}
                           className="u244-in u244-in-pw"
                         />
@@ -1293,7 +1308,7 @@ export const AuthPage: React.FC = () => {
               /* Bước 2: API 5 & 6 - register-verify-otp & register-resend-otp */
               <form onSubmit={handleConfirmRegister} className="space-y-5 text-xs text-center">
                 <div className="space-y-2 pt-1">
-                  <div className="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto border border-primary/20 shadow-2xs">
+                  <div className="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto border border-primary/20 shadow-xs">
                     <Mail size={26} strokeWidth={2.2} />
                   </div>
                   <h3 className="text-base font-bold text-ink-deep tracking-tight">
@@ -1303,7 +1318,7 @@ export const AuthPage: React.FC = () => {
                     Mã xác thực 6 số kích hoạt đã được gửi về Email:
                   </p>
                   <div className="pt-0.5">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-charcoal bg-surface-soft px-3.5 py-1 rounded-full border border-hairline-soft font-mono text-xs shadow-2xs">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-charcoal bg-surface-soft px-3.5 py-1 rounded-full border border-hairline-soft font-mono text-xs shadow-xs">
                       <Mail size={13} className="text-primary" />
                       <span>{regEmail}</span>
                     </span>
@@ -1411,11 +1426,13 @@ export const AuthPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-charcoal mb-1.5">
+                  <label htmlFor={`${forgotUid}-identity`} className="block font-medium text-charcoal mb-1.5">
                     Số điện thoại hoặc Email đã đăng ký:
                   </label>
                   <input
+                    id={`${forgotUid}-identity`}
                     type="text"
+                    autoComplete="email"
                     required
                     disabled={loading}
                     placeholder="Nhập số điện thoại hoặc email của bạn"
@@ -1450,7 +1467,7 @@ export const AuthPage: React.FC = () => {
               /* Bước 2: API 8 & 9 - reset-password & forgot-resend-otp */
               <form onSubmit={handleResetPasswordSubmit} className="space-y-4 text-xs">
                 <div className="space-y-2 text-center pb-1">
-                  <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto border border-primary/20 shadow-2xs">
+                  <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto border border-primary/20 shadow-xs">
                     <KeyRound size={22} />
                   </div>
                   <h3 className="text-sm font-bold text-ink-deep">
@@ -1459,7 +1476,7 @@ export const AuthPage: React.FC = () => {
                   <div className="text-[12px] text-steel leading-relaxed">
                     Mã xác thực 6 số đã được gửi qua {forgotChannel === 'PHONE' ? 'SMS' : 'Email'} đến
                     <div className="mt-1">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-charcoal bg-surface-soft px-3 py-1 rounded-full border border-hairline-soft font-mono text-xs shadow-2xs">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-charcoal bg-surface-soft px-3 py-1 rounded-full border border-hairline-soft font-mono text-xs shadow-xs">
                         {forgotChannel === 'PHONE' ? <Smartphone size={13} className="text-primary" /> : <Mail size={13} className="text-primary" />}
                         <span>{forgotTargetMasked || forgotIdentity}</span>
                       </span>
@@ -1501,10 +1518,12 @@ export const AuthPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-charcoal mb-1.5">
+                  <label htmlFor={`${forgotUid}-new-password`} className="block font-medium text-charcoal mb-1.5">
                     Mật khẩu mới (tối thiểu 8 ký tự, gồm hoa, thường, số, ký tự đặc biệt):
                   </label>
                   <PasswordInput
+                    id={`${forgotUid}-new-password`}
+                    autoComplete="new-password"
                     required
                     disabled={loading}
                     placeholder="Nhập mật khẩu mới..."
@@ -1514,10 +1533,12 @@ export const AuthPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-medium text-charcoal mb-1.5">
+                  <label htmlFor={`${forgotUid}-confirm-password`} className="block font-medium text-charcoal mb-1.5">
                     Xác nhận mật khẩu mới:
                   </label>
                   <PasswordInput
+                    id={`${forgotUid}-confirm-password`}
+                    autoComplete="new-password"
                     required
                     disabled={loading}
                     placeholder="Nhập lại mật khẩu mới..."

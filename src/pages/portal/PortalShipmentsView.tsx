@@ -4,6 +4,7 @@ import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 import { PortalShipment, ShipmentStatus } from '../../types/portal';
 import { formatVND } from '../../components/common/PriceDisplay';
 import { PortalPagination } from '../../components/portal/PortalPagination';
+import { useToastStore } from '../../stores/toastStore';
 import { 
   Truck, 
   Search, 
@@ -169,7 +170,7 @@ export const PortalShipmentsView: React.FC = () => {
     if (!failingShipment) return;
 
     if (!failReason.trim()) {
-      alert('Vui lòng chọn hoặc nhập lý do thất bại để hệ thống ghi nhận đối soát!');
+      useToastStore.getState().showToast('Vui lòng chọn hoặc nhập lý do thất bại để hệ thống ghi nhận đối soát!', 'warning');
       return;
     }
 
@@ -200,7 +201,7 @@ export const PortalShipmentsView: React.FC = () => {
     if (selectedShipmentIds.length === 0 || isBulkUpdating) return;
     const isFail = bulkStatusTarget === 'DELIVERY_FAILED';
     if (isFail && !bulkFailReason.trim()) {
-      alert('Bắt buộc nhập nguyên nhân giao hàng thất bại (sai địa chỉ, không nghe máy...)!');
+      useToastStore.getState().showToast('Bắt buộc nhập nguyên nhân giao hàng thất bại (sai địa chỉ, không nghe máy...)!', 'warning');
       return;
     }
     setIsBulkUpdating(true);
@@ -755,7 +756,7 @@ export const PortalShipmentsView: React.FC = () => {
                                   type="button"
                                   disabled={updatingShipmentId !== null}
                                   onClick={() => handleQuickTransition(ship, 'PICKED_UP')}
-                                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-xl font-bold text-xs inline-flex items-center gap-1.5 transition shadow-2xs"
+                                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-xl font-bold text-xs inline-flex items-center gap-1.5 transition shadow-xs"
                                   title="Xác nhận shipper đã lấy hàng từ kho"
                                 >
                                   <Boxes size={13} />
@@ -770,7 +771,7 @@ export const PortalShipmentsView: React.FC = () => {
                                   type="button"
                                   disabled={updatingShipmentId !== null}
                                   onClick={() => handleQuickTransition(ship, 'IN_TRANSIT')}
-                                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white rounded-xl font-bold text-xs inline-flex items-center gap-1.5 transition shadow-2xs"
+                                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white rounded-xl font-bold text-xs inline-flex items-center gap-1.5 transition shadow-xs"
                                   title="Chuyển vận đơn sang trạng thái Đang giao hàng"
                                 >
                                   <Truck size={13} />
@@ -785,7 +786,7 @@ export const PortalShipmentsView: React.FC = () => {
                                   type="button"
                                   disabled={updatingShipmentId !== null}
                                   onClick={() => handleQuickTransition(ship, 'DELIVERED')}
-                                  className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-xl font-bold text-xs inline-flex items-center gap-1 transition shadow-2xs"
+                                  className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-xl font-bold text-xs inline-flex items-center gap-1 transition shadow-xs"
                                   title="Xác nhận giao thành công & hoàn tất đơn hàng"
                                 >
                                   <CheckCircle2 size={13} />
@@ -799,7 +800,7 @@ export const PortalShipmentsView: React.FC = () => {
                                 type="button"
                                 disabled={updatingShipmentId !== null}
                                 onClick={() => handleQuickTransition(ship, 'DELIVERY_FAILED')}
-                                className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-600 disabled:opacity-60 text-rose-700 hover:text-white border border-rose-200 rounded-xl font-bold text-xs inline-flex items-center gap-1 transition shadow-2xs"
+                                className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-600 disabled:opacity-60 text-rose-700 hover:text-white border border-rose-200 rounded-xl font-bold text-xs inline-flex items-center gap-1 transition shadow-xs"
                                 title="Ghi nhận giao thất bại và chuyển hoàn về kho"
                               >
                                 <XCircle size={13} />
@@ -831,7 +832,7 @@ export const PortalShipmentsView: React.FC = () => {
 
       {/* 5. Modal xác nhận lý do Giao hàng thất bại (chỉ mở khi bấm nút Giao thất bại) */}
       {failingShipment && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <form 
             onSubmit={handleConfirmFailDelivery} 
             className="max-w-lg w-full bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 text-xs animate-in zoom-in-95 duration-150"

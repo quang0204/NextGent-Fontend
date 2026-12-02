@@ -5,6 +5,7 @@ import { productService } from '../../services/productService';
 import { Product } from '../../types/product';
 import { PromotionStatus } from '../../types/portal';
 import { formatVND } from '../common/PriceDisplay';
+import { AccessibleModal } from '../common/AccessibleModal';
 import { 
   X, 
   Flame, 
@@ -262,9 +263,13 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-canvas border border-hairline-soft rounded-2xl max-w-3xl w-full p-6 shadow-2xl space-y-5 text-xs my-8 animate-in fade-in duration-150">
-        
+    <AccessibleModal
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy="promotion-campaign-modal-title"
+      backdropClassName="bg-slate-900/60 backdrop-blur-sm overflow-y-auto"
+      className="bg-canvas border border-hairline-soft rounded-2xl max-w-3xl w-full p-6 shadow-2xl space-y-5 text-xs my-8 animate-in fade-in duration-150"
+    >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
           <div className="flex items-center gap-2">
@@ -272,7 +277,7 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
               <Flame size={18} />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-ink-deep uppercase tracking-tight">
+              <h3 id="promotion-campaign-modal-title" className="text-sm font-bold text-ink-deep uppercase tracking-tight">
                 Tạo Chiến dịch Khuyến mãi / Flash Sale
               </h3>
               <p className="text-[11px] text-steel">
@@ -282,6 +287,7 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
           </div>
           <button
             type="button"
+            aria-label="Đóng"
             onClick={onClose}
             className="p-1.5 text-steel hover:text-ink rounded-lg hover:bg-surface-soft transition"
           >
@@ -553,7 +559,6 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
 
         </form>
 
-      </div>
-    </div>
+    </AccessibleModal>
   );
 };

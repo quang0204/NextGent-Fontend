@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CreditCard, X, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatVND } from '../common/PriceDisplay';
+import { AccessibleModal } from '../common/AccessibleModal';
 import {
   paymentService,
   AdminPaymentItem,
@@ -82,18 +83,21 @@ export const PaymentLedgerModal: React.FC<PaymentLedgerModalProps> = ({ isOpen, 
     };
   }, [isOpen, page, status, method, refreshCount]);
 
-  if (!isOpen) return null;
-
   return (
-    <div className="ng-modal-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="ng-modal-panel bg-white rounded-2xl border border-slate-200 max-w-4xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+    <AccessibleModal
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy="payment-ledger-modal-title"
+      backdropClassName="ng-modal-backdrop bg-slate-900/50 backdrop-blur-sm"
+      className="ng-modal-panel bg-white rounded-2xl border border-slate-200 max-w-4xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+    >
         <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs">
               <CreditCard size={18} />
             </div>
             <div>
-              <h3 className="font-extrabold text-sm text-slate-900">
+              <h3 id="payment-ledger-modal-title" className="font-extrabold text-sm text-slate-900">
                 Sổ cái giao dịch thanh toán
               </h3>
               <p className="text-[11px] text-slate-500">
@@ -103,6 +107,7 @@ export const PaymentLedgerModal: React.FC<PaymentLedgerModalProps> = ({ isOpen, 
           </div>
           <button
             type="button"
+            aria-label="Đóng"
             onClick={onClose}
             className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white flex items-center justify-center transition"
           >
@@ -275,7 +280,6 @@ export const PaymentLedgerModal: React.FC<PaymentLedgerModalProps> = ({ isOpen, 
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </AccessibleModal>
   );
 };

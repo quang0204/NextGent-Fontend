@@ -11,6 +11,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useCartStore } from '../../stores/cartStore';
+import { AccessibleModal } from '../common/AccessibleModal';
 import { categoryService, CategoryItem } from '../../services/categoryService';
 import {
   DEFAULT_ROOT_CATEGORIES,
@@ -80,63 +81,62 @@ export const MobileBottomNav: React.FC = () => {
   return (
     <>
       {/* Category Bottom Sheet Modal trên Mobile */}
-      {isCategorySheetOpen && (
-        <div className="md:hidden fixed inset-0 z-50 bg-ink-deep/60 flex flex-col justify-end">
-          <div 
-            className="fixed inset-0" 
-            onClick={() => setIsCategorySheetOpen(false)}
-          />
-          <div className="relative bg-canvas border-t border-hairline-soft rounded-t-2xl p-5 shadow-elevated max-h-[80vh] overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
-              <div className="flex items-center gap-2">
-                <LayoutGrid size={18} className="text-primary" />
-                <h3 className="font-semibold text-sm text-ink-deep">
-                  Ngành hàng kinh doanh
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCategorySheetOpen(false)}
-                className="p-1 rounded-full text-steel hover:text-ink hover:bg-surface-soft transition"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2">
-              {categories.map((cat) => {
-                const CatIcon = cat.icon;
-                const isSelected = cat.path === '/products' 
-                  ? location.pathname === '/products' && !location.search
-                  : `${location.pathname}${location.search}` === cat.path;
-
-                return (
-                  <button
-                    key={cat.path}
-                    type="button"
-                    onClick={() => handleCategorySelect(cat.path)}
-                    className={`flex items-center justify-between p-3.5 rounded-2xl border transition-all text-left ${
-                      isSelected
-                        ? 'border-ink-deep bg-ink-deep text-canvas shadow-xs font-bold'
-                        : 'border-hairline-soft bg-surface-soft/60 text-ink hover:bg-surface-soft hover:border-slate'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                        isSelected ? 'bg-canvas/20 text-canvas' : 'bg-canvas border border-hairline-soft ' + cat.color
-                      }`}>
-                        <CatIcon size={18} />
-                      </div>
-                      <span className="text-xs sm:text-sm font-semibold">{cat.label}</span>
-                    </div>
-                    <ChevronRight size={16} className={isSelected ? 'text-canvas' : 'text-steel'} />
-                  </button>
-                );
-              })}
-            </div>
+      <AccessibleModal
+        isOpen={isCategorySheetOpen}
+        onClose={() => setIsCategorySheetOpen(false)}
+        labelledBy="mobile-category-sheet-title"
+        backdropClassName="md:hidden fixed inset-0 z-50 bg-slate-950/65 flex flex-col justify-end"
+        className="w-full bg-canvas border-t border-hairline-soft rounded-t-2xl p-5 shadow-elevated max-h-[80vh] overflow-y-auto space-y-4"
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
+          <div className="flex items-center gap-2">
+            <LayoutGrid size={18} className="text-primary" />
+            <h3 id="mobile-category-sheet-title" className="font-semibold text-sm text-ink-deep">
+              Ngành hàng kinh doanh
+            </h3>
           </div>
+          <button
+            type="button"
+            onClick={() => setIsCategorySheetOpen(false)}
+            aria-label="Đóng danh mục"
+            className="p-1 rounded-full text-steel hover:text-ink hover:bg-surface-soft transition"
+          >
+            <X size={20} />
+          </button>
         </div>
-      )}
+
+        <div className="grid grid-cols-1 gap-2">
+          {categories.map((cat) => {
+            const CatIcon = cat.icon;
+            const isSelected = cat.path === '/products' 
+              ? location.pathname === '/products' && !location.search
+              : `${location.pathname}${location.search}` === cat.path;
+
+            return (
+              <button
+                key={cat.path}
+                type="button"
+                onClick={() => handleCategorySelect(cat.path)}
+                className={`flex items-center justify-between p-3.5 rounded-2xl border transition-all text-left ${
+                  isSelected
+                    ? 'border-ink-deep bg-ink-deep text-canvas shadow-xs font-bold'
+                    : 'border-hairline-soft bg-surface-soft/60 text-ink hover:bg-surface-soft hover:border-slate'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                    isSelected ? 'bg-canvas/20 text-canvas' : 'bg-canvas border border-hairline-soft ' + cat.color
+                  }`}>
+                    <CatIcon size={18} />
+                  </div>
+                  <span className="text-xs sm:text-sm font-semibold">{cat.label}</span>
+                </div>
+                <ChevronRight size={16} className={isSelected ? 'text-canvas' : 'text-steel'} />
+              </button>
+            );
+          })}
+        </div>
+      </AccessibleModal>
 
       {/* Mobile Bottom Navigation Bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-canvas border-t border-hairline-soft z-40 py-2 px-3 flex items-center justify-around shadow-sticky">
@@ -150,6 +150,9 @@ export const MobileBottomNav: React.FC = () => {
                 key={item.to}
                 type="button"
                 onClick={() => setIsCategorySheetOpen(true)}
+                aria-label="Mở danh mục sản phẩm"
+                aria-haspopup="dialog"
+                aria-expanded={isCategorySheetOpen}
                 className={`flex flex-col items-center justify-center min-w-[50px] py-1 transition-colors relative cursor-pointer ${
                   active ? 'text-primary font-bold' : 'text-steel hover:text-ink'
                 }`}

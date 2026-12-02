@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Image, Trash2, ArrowUp, ArrowDown, Star, Loader2, AlertCircle, UploadCloud } from 'lucide-react';
 import { storageService } from '../../services/storageService';
+import { useToastStore } from '../../stores/toastStore';
 
 interface ProductImagesManagerProps {
   gallery: string[];
@@ -43,12 +44,12 @@ export const ProductImagesManager: React.FC<ProductImagesManagerProps> = ({
       : /\.(png|jpe?g|webp|gif|svg)$/i.test(file.name);
 
     if (!isValidImage) {
-      alert('Vui lòng chọn file hình ảnh hợp lệ (PNG, JPG, WEBP, JPEG, SVG)!');
+      useToastStore.getState().showToast('Vui lòng chọn file hình ảnh hợp lệ (PNG, JPG, WEBP, JPEG, SVG)!', 'warning');
       return;
     }
 
     if (file.size > 10 * 1024 * 1024) {
-      alert('Kích thước ảnh tối đa cho phép là 10MB!');
+      useToastStore.getState().showToast('Kích thước ảnh tối đa cho phép là 10MB!', 'warning');
       return;
     }
 
@@ -65,7 +66,7 @@ export const ProductImagesManager: React.FC<ProductImagesManagerProps> = ({
     } catch (err: any) {
       const msg = err.response?.data?.message || err.message || 'Tải ảnh lên MinIO thất bại!';
       setUploadError(msg);
-      alert(`LỖI TẢI ẢNH: ${msg}`);
+      useToastStore.getState().showToast(`LỖI TẢI ẢNH: ${msg}`, 'error');
     } finally {
       setIsUploading(false);
       e.target.value = '';

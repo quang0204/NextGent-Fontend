@@ -31,7 +31,9 @@ import {
   Cpu,
   Laptop,
   Flame,
-  Star
+  Star,
+  Pause,
+  Play
 } from 'lucide-react';
 
 const SECTION_META_BY_KEY: Record<string, { title: string; subtitle: string; ctaText: string }> = {
@@ -126,9 +128,25 @@ export const HomePage: React.FC = () => {
   // Flash Sale Auto-slide & Navigation Controls
   const flashSaleSliderRef = useRef<HTMLDivElement>(null);
   const [isFlashSalePaused, setIsFlashSalePaused] = useState(false);
+  const [isFlashSaleFocused, setIsFlashSaleFocused] = useState(false);
+  const [isFlashSaleManuallyPaused, setIsFlashSaleManuallyPaused] = useState(false);
   const [isFlashSaleInView, setIsFlashSaleInView] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
   const [flashSaleEndAt, setFlashSaleEndAt] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mediaQuery.matches);
+    const handleChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -210,14 +228,19 @@ export const HomePage: React.FC = () => {
   // Hero Banner Auto-slide & Navigation Controls
   const [currentBannerSlide, setCurrentBannerSlide] = useState(0);
   const [isBannerHovered, setIsBannerHovered] = useState(false);
+  const [isBannerFocused, setIsBannerFocused] = useState(false);
+  const [isBannerManuallyPaused, setIsBannerManuallyPaused] = useState(false);
+
+  const isBannerAutoPaused =
+    isBannerHovered || isBannerFocused || isBannerManuallyPaused || prefersReducedMotion;
 
   useEffect(() => {
-    if (isBannerHovered || banners.length <= 1) return;
+    if (isBannerAutoPaused || banners.length <= 1) return;
     const timer = setInterval(() => {
       setCurrentBannerSlide(prev => (prev + 1) % banners.length);
     }, 4500);
     return () => clearInterval(timer);
-  }, [isBannerHovered, banners.length]);
+  }, [isBannerAutoPaused, banners.length]);
 
   const handlePrevBanner = () => {
     if (banners.length === 0) return;
@@ -317,7 +340,16 @@ export const HomePage: React.FC = () => {
 
   // Tự động lướt ngay khi người dùng cuộn tới (không delay), lặp lại mượt mà mỗi 2.2 giây
   useEffect(() => {
-    if (!isFlashSaleInView || isFlashSalePaused || flashSaleProducts.length <= 1) return;
+    if (
+      !isFlashSaleInView ||
+      isFlashSalePaused ||
+      isFlashSaleFocused ||
+      isFlashSaleManuallyPaused ||
+      prefersReducedMotion ||
+      flashSaleProducts.length <= 1
+    ) {
+      return;
+    }
 
     // Kích hoạt lướt ngay sau 400ms khi vừa lướt đến vùng Flash Sale
     const kickTimer = setTimeout(() => {
@@ -332,10 +364,18 @@ export const HomePage: React.FC = () => {
       clearTimeout(kickTimer);
       clearInterval(timer);
     };
-  }, [isFlashSaleInView, isFlashSalePaused, flashSaleProducts.length]);
+  }, [
+    isFlashSaleInView,
+    isFlashSalePaused,
+    isFlashSaleFocused,
+    isFlashSaleManuallyPaused,
+    prefersReducedMotion,
+    flashSaleProducts.length,
+  ]);
 
   return (
     <div className="space-y-12 pb-20">
+      <h1 className="sr-only">NextGen — Hệ thống bán lẻ điện thoại &amp; công nghệ chính hãng</h1>
       
       {/* 1. HERO BANNER SECTION - 2 Banner MinIO lướt tự động, full viền không bị đen hai bên, thanh CTA cùng hàng với text */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
@@ -343,6 +383,12 @@ export const HomePage: React.FC = () => {
           className="relative rounded-2xl overflow-hidden group bg-[#0052cc] select-none"
           onMouseEnter={() => setIsBannerHovered(true)}
           onMouseLeave={() => setIsBannerHovered(false)}
+          onFocus={() => setIsBannerFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+              setIsBannerFocused(false);
+            }
+          }}
         >
           {/* Banner Slides Carousel Track */}
           <div 
@@ -371,7 +417,7 @@ export const HomePage: React.FC = () => {
                       loading={bannerIdx === 0 ? 'eager' : 'lazy'}
                       decoding={bannerIdx === 0 ? 'sync' : 'async'}
                       fetchPriority={bannerIdx === 0 ? 'high' : 'low'}
-                      style={{ animationPlayState: isBannerHovered ? 'paused' : 'running' }}
+                      style={{ animationPlayState: isBannerAutoPaused ? 'paused' : 'running' }}
                       className={`w-full h-full object-cover object-center select-none ${
                         currentBannerSlide === bannerIdx ? 'ng-hero-kenburns' : ''
                       }`}
@@ -388,7 +434,7 @@ export const HomePage: React.FC = () => {
                   {/* Thanh thông điệp & Nút hành động tông xanh đồng bộ với banner */}
                   <div className="bg-[#0052cc] px-4 py-3.5 sm:px-6 sm:py-4 flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4">
                     <div className="flex items-center gap-2.5 sm:gap-3 text-white flex-1 min-w-0 w-full md:w-auto">
-                      <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 animate-pulse ${
+                      <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 animate-pulse motion-reduce:animate-none ${
                         banner.type === 'FLASH_SALE'
                           ? 'bg-amber-400 text-[#0b1222]'
                           : 'bg-[#ffffff] text-[#0052cc]'
@@ -402,7 +448,7 @@ export const HomePage: React.FC = () => {
                             ? 'bg-amber-400 text-[#0b1222]'
                             : 'bg-[#ffffff] text-[#0052cc]'
                         }`}>
-                          <span className={`w-1.5 h-1.5 rounded-full animate-ping ${
+                          <span className={`w-1.5 h-1.5 rounded-full animate-ping motion-reduce:animate-none ${
                             banner.type === 'FLASH_SALE' ? 'bg-red-600' : 'bg-[#0064e0]'
                           }`} />
                           {banner.bottomBadge}
@@ -433,7 +479,7 @@ export const HomePage: React.FC = () => {
                           {currentBannerSlide === idx && (
                             <span
                               key={`dot-progress-${currentBannerSlide}`}
-                              style={{ animationPlayState: isBannerHovered ? 'paused' : 'running' }}
+                              style={{ animationPlayState: isBannerAutoPaused ? 'paused' : 'running' }}
                               className="ng-hero-progress absolute inset-0 bg-amber-400 rounded-full"
                             />
                           )}
@@ -462,26 +508,45 @@ export const HomePage: React.FC = () => {
             })}
           </div>
 
+          {/* Nút Tạm dừng / Tiếp tục trình chiếu banner */}
+          {banners.length > 1 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsBannerManuallyPaused((prev) => !prev);
+              }}
+              aria-label={isBannerManuallyPaused ? 'Tiếp tục trình chiếu banner' : 'Tạm dừng trình chiếu banner'}
+              aria-pressed={isBannerManuallyPaused}
+              className="absolute top-3 left-3 sm:top-4 sm:left-4 w-8 h-8 rounded-full bg-black/55 hover:bg-black/75 text-white border border-white/15 flex items-center justify-center transition-colors z-20 cursor-pointer"
+            >
+              {isBannerManuallyPaused ? <Play size={14} /> : <Pause size={14} />}
+            </button>
+          )}
+
           {/* Nút điều hướng trước / sau */}
           <button
+            type="button"
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
               handlePrevBanner();
             }}
             aria-label="Ảnh trước"
-            className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 text-white border border-white/15 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-20 cursor-pointer"
+            className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 text-white border border-white/15 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 z-20 cursor-pointer"
           >
             <ChevronLeft size={20} />
           </button>
           <button
+            type="button"
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
               handleNextBanner();
             }}
             aria-label="Ảnh tiếp theo"
-            className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 text-white border border-white/15 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-20 cursor-pointer"
+            className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-black/75 text-white border border-white/15 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 z-20 cursor-pointer"
           >
             <ChevronRight size={20} />
           </button>
@@ -537,6 +602,17 @@ export const HomePage: React.FC = () => {
 
               <div className="flex items-center gap-3 self-start sm:self-auto">
                 <FlashSaleCountdown endAt={flashSaleEndAt} />
+                {flashSaleProducts.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsFlashSaleManuallyPaused((prev) => !prev)}
+                    aria-label={isFlashSaleManuallyPaused ? 'Tiếp tục trượt Flash Sale' : 'Tạm dừng trượt Flash Sale'}
+                    aria-pressed={isFlashSaleManuallyPaused}
+                    className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/15 flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    {isFlashSaleManuallyPaused ? <Play size={14} /> : <Pause size={14} />}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -545,6 +621,12 @@ export const HomePage: React.FC = () => {
               className="relative group/slider"
               onMouseEnter={() => setIsFlashSalePaused(true)}
               onMouseLeave={() => setIsFlashSalePaused(false)}
+              onFocus={() => setIsFlashSaleFocused(true)}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                  setIsFlashSaleFocused(false);
+                }
+              }}
             >
               {/* Floating Left Arrow (button-icon-circular) */}
               <button
@@ -592,7 +674,7 @@ export const HomePage: React.FC = () => {
         {isLoading ? (
           <div className="space-y-12 sm:space-y-16">
             {[1, 2].map((idx) => (
-              <section key={idx} className="max-w-7xl mx-auto px-4 sm:px-6 animate-pulse">
+              <section key={idx} className="max-w-7xl mx-auto px-4 sm:px-6 animate-pulse motion-reduce:animate-none">
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-6 pb-4 border-b border-hairline-soft">
                   <div className="space-y-2">
                     <div className="h-6 w-48 bg-surface-soft rounded-lg" />

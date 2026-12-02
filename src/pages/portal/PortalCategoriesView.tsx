@@ -5,6 +5,7 @@ import { VariantSchemaField } from '../../types/product';
 import { sharedStore } from '../../services/sharedStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useToastStore } from '../../stores/toastStore';
+import { confirmAction } from '../../stores/confirmStore';
 import { 
   FolderTree, 
   Plus, 
@@ -241,13 +242,16 @@ export const PortalCategoriesView: React.FC = () => {
     }
   };
 
-  const confirmHideCategory = (cat: CategoryItem): boolean => {
+  const confirmHideCategory = async (cat: CategoryItem): Promise<boolean> => {
     const childCount = cat.children?.length || 0;
     const prodCount = cat.productCount || 0;
     if (childCount === 0 && prodCount === 0) return true;
-    return window.confirm(
-      `Ẩn danh mục "${cat.name}" sẽ tạm ẩn toàn bộ ${childCount} danh mục con và ${prodCount} sản phẩm trực thuộc khỏi website khách hàng (trạng thái riêng của từng sản phẩm và danh mục con vẫn được giữ nguyên). Bạn có muốn tiếp tục?`
-    );
+    return confirmAction({
+      title: 'Xác nhận ẩn danh mục',
+      message: `Ẩn danh mục "${cat.name}" sẽ tạm ẩn toàn bộ ${childCount} danh mục con và ${prodCount} sản phẩm trực thuộc khỏi website khách hàng (trạng thái riêng của từng sản phẩm và danh mục con vẫn được giữ nguyên). Bạn có muốn tiếp tục?`,
+      confirmText: 'Tiếp tục ẩn',
+      variant: 'danger',
+    });
   };
 
   // Xử lý lưu danh mục (API 3.3 Create hoặc API 3.4 Update)
@@ -258,7 +262,7 @@ export const PortalCategoriesView: React.FC = () => {
       return;
     }
 
-    if (editingCategory && editingCategory.isVisible && !isVisible && !confirmHideCategory(editingCategory)) {
+    if (editingCategory && editingCategory.isVisible && !isVisible && !(await confirmHideCategory(editingCategory))) {
       return;
     }
 
@@ -339,7 +343,7 @@ export const PortalCategoriesView: React.FC = () => {
   // Xử lý bật/tắt hiển thị danh mục nhanh
   const handleToggleVisibility = async (cat: CategoryItem) => {
     const nextVisible = !cat.isVisible;
-    if (!nextVisible && !confirmHideCategory(cat)) {
+    if (!nextVisible && !(await confirmHideCategory(cat))) {
       return;
     }
     try {
@@ -385,7 +389,13 @@ export const PortalCategoriesView: React.FC = () => {
       return;
     }
 
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa vĩnh viễn danh mục "${cat.name}"?`)) {
+    const confirmed = await confirmAction({
+      title: 'Xóa vĩnh viễn danh mục',
+      message: `Bạn có chắc chắn muốn xóa vĩnh viễn danh mục "${cat.name}"?`,
+      confirmText: 'Xóa vĩnh viễn',
+      variant: 'danger',
+    });
+    if (!confirmed) {
       return;
     }
 
@@ -698,7 +708,7 @@ export const PortalCategoriesView: React.FC = () => {
 
       {/* Modal Add / Edit Category */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <form 
             onSubmit={handleSaveCategory} 
             className="max-w-xl w-full max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"

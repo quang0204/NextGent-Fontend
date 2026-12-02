@@ -13,6 +13,7 @@ import { OrderDetail, OrderStatus, OrderItemSnapshot } from '../types/order';
 import { PortalReturnRequest } from '../types/portal';
 import { formatVND } from '../components/common/PriceDisplay';
 import { OrderCancelModal } from '../components/order/OrderCancelModal';
+import { AccessibleModal } from '../components/common/AccessibleModal';
 import {
   RETURN_POLICY_DAYS,
   type ReturnTimeEligibility,
@@ -1450,8 +1451,8 @@ export const OrderTrackingPage: React.FC = () => {
                 </div>
               </div>
             ): (
-              <div className="py-4">
-                <div className="grid grid-cols-5 gap-2 text-center relative">
+              <div className="py-4 overflow-x-auto pb-2">
+                <div className="grid grid-cols-5 gap-2 text-center relative min-w-[460px] sm:min-w-0">
                   <div
                     aria-hidden="true"
                     className="hidden sm:block absolute top-4 left-[10%] right-[10%] h-0.5 bg-hairline-soft rounded-full overflow-hidden z-0"
@@ -2406,14 +2407,32 @@ export const OrderTrackingPage: React.FC = () => {
       />
 
       {/* MODAL YÊU CẦU ĐỔI TRẢ TRONG 7 NGÀY */}
-      {showReturnModal && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-canvas border border-hairline-soft rounded-xxl max-w-lg w-full p-6 sm:p-7 shadow-sticky space-y-4 text-xs max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center gap-2 pb-3 border-b border-hairline-soft">
-              <RotateCcw className="text-attention" size={18} />
-              <h3 className="text-base font-medium text-ink-deep">
-                Yêu cầu Đổi trả đơn #{order?.orderCode}
-              </h3>
+      <AccessibleModal
+        isOpen={showReturnModal}
+        onClose={() => {
+          if (!isSubmittingReturn) {
+            setReturnImages([]);
+            setShowReturnModal(false);
+          }
+        }}
+        labelledBy="order-return-modal-title"
+        className="bg-canvas border border-hairline-soft rounded-xxl max-w-lg w-full p-6 sm:p-7 shadow-sticky space-y-4 text-xs max-h-[90vh] overflow-y-auto"
+      >
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-hairline-soft">
+              <div className="flex items-center gap-2 min-w-0">
+                <RotateCcw className="text-attention shrink-0" size={18} />
+                <h3 id="order-return-modal-title" className="text-base font-medium text-ink-deep truncate">
+                  Yêu cầu Đổi trả đơn #{order?.orderCode}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReturnModal(false)}
+                aria-label="Đóng"
+                className="p-2 -mr-2 text-steel hover:text-ink rounded-full hover:bg-surface-soft transition-colors shrink-0"
+              >
+                <X size={18} />
+              </button>
             </div>
             
             <div className="text-steel leading-relaxed space-y-1.5">
@@ -2640,25 +2659,29 @@ export const OrderTrackingPage: React.FC = () => {
                 {isSubmittingReturn ? 'Đang tải ảnh & gửi...' : 'Gửi yêu cầu đổi trả'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </AccessibleModal>
 
       {/* MODAL XEM BIỂU MẪU SỐ HÓA  */}
-      {viewFormModal && order && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-canvas border border-hairline-soft rounded-xxl max-w-2xl w-full p-6 sm:p-8 shadow-sticky space-y-5 text-xs max-h-[90vh] overflow-y-auto">
-            
+      <AccessibleModal
+        isOpen={Boolean(viewFormModal && order)}
+        onClose={() => setViewFormModal(null)}
+        labelledBy="order-form-modal-title"
+        className="bg-canvas border border-hairline-soft rounded-xxl max-w-2xl w-full p-6 sm:p-8 shadow-sticky space-y-5 text-xs max-h-[90vh] overflow-y-auto"
+      >
+            {order && (
+              <>
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
               <div className="flex items-center gap-2">
                 <FileText className="text-primary" size={18} />
-                <h3 className="text-sm font-bold text-ink-deep uppercase tracking-wider">
+                <h3 id="order-form-modal-title" className="text-sm font-bold text-ink-deep uppercase tracking-wider">
                   Biểu mẫu: {
                     viewFormModal === 'ORDER' ? 'ĐƠN ĐẶT HÀNG' : viewFormModal === 'CONFIRM' ? 'PHIẾU XÁC NHẬN ĐƠN HÀNG' : viewFormModal === 'EXPORT' ? 'PHIẾU XUẤT KHO' : 'PHIẾU NHẬP LẠI/HOÀN KHO'
                   }
                 </h3>
               </div>
               <button
+                type="button"
+                aria-label="Đóng"
                 onClick={() => setViewFormModal(null)}
                 className="text-steel hover:text-ink p-1 rounded-full text-xs font-bold"
               >
@@ -2700,32 +2723,34 @@ export const OrderTrackingPage: React.FC = () => {
               </div>
 
               {/* Bảng danh sách sản phẩm */}
-              <table className="w-full text-left text-[11px] border border-hairline-soft border-collapse bg-canvas rounded-lg overflow-hidden">
-                <thead>
-                  <tr className="bg-surface-soft border-b border-hairline-soft text-ink-deep font-bold">
-                    <th className="p-2.5 border-r border-hairline-soft">STT</th>
-                    <th className="p-2.5 border-r border-hairline-soft">Mã SKU</th>
-                    <th className="p-2.5 border-r border-hairline-soft">Tên sản phẩm & Biến thể</th>
-                    <th className="p-2.5 border-r border-hairline-soft text-center">SL</th>
-                    <th className="p-2.5 border-r border-hairline-soft text-right">Đơn giá</th>
-                    <th className="p-2.5 text-right">Thành tiền</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-hairline-soft">
-                  {order.items.map((it, idx) => (
-                    <tr key={it.orderItemId}>
-                      <td className="p-2.5 border-r border-hairline-soft text-center">{idx + 1}</td>
-                      <td className="p-2.5 border-r border-hairline-soft font-mono text-steel">{it.skuSnapshot}</td>
-                      <td className="p-2.5 border-r border-hairline-soft">
-                        {it.productNameSnapshot} ({it.colorSnapshot} - {it.romSnapshot})
-                      </td>
-                      <td className="p-2.5 border-r border-hairline-soft text-center">{it.quantity}</td>
-                      <td className="p-2.5 border-r border-hairline-soft text-right">{formatVND(it.unitPrice)}</td>
-                      <td className="p-2.5 text-right font-medium text-ink-deep">{formatVND(it.lineTotal)}</td>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[11px] border border-hairline-soft border-collapse bg-canvas rounded-lg overflow-hidden">
+                  <thead>
+                    <tr className="bg-surface-soft border-b border-hairline-soft text-ink-deep font-bold">
+                      <th className="p-2.5 border-r border-hairline-soft">STT</th>
+                      <th className="p-2.5 border-r border-hairline-soft">Mã SKU</th>
+                      <th className="p-2.5 border-r border-hairline-soft">Tên sản phẩm & Biến thể</th>
+                      <th className="p-2.5 border-r border-hairline-soft text-center">SL</th>
+                      <th className="p-2.5 border-r border-hairline-soft text-right">Đơn giá</th>
+                      <th className="p-2.5 text-right">Thành tiền</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-hairline-soft">
+                    {order.items.map((it, idx) => (
+                      <tr key={it.orderItemId}>
+                        <td className="p-2.5 border-r border-hairline-soft text-center">{idx + 1}</td>
+                        <td className="p-2.5 border-r border-hairline-soft font-mono text-steel">{it.skuSnapshot}</td>
+                        <td className="p-2.5 border-r border-hairline-soft">
+                          {it.productNameSnapshot} ({it.colorSnapshot} - {it.romSnapshot})
+                        </td>
+                        <td className="p-2.5 border-r border-hairline-soft text-center">{it.quantity}</td>
+                        <td className="p-2.5 border-r border-hairline-soft text-right">{formatVND(it.unitPrice)}</td>
+                        <td className="p-2.5 text-right font-medium text-ink-deep">{formatVND(it.lineTotal)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
               {/* Tổng cộng */}
               <div className="text-right text-[11px] space-y-1">
@@ -2767,21 +2792,28 @@ export const OrderTrackingPage: React.FC = () => {
                 Đóng
               </button>
             </div>
-
-          </div>
-        </div>
-      )}
+              </>
+            )}
+      </AccessibleModal>
 
       {/* MODAL ĐÁNH GIÁ SẢN PHẨM SAU KHI GIAO HÀNG THÀNH CÔNG */}
-      {reviewModalItem && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSubmitReview}
-            className="bg-canvas border border-hairline-soft rounded-xxl max-w-lg w-full p-6 sm:p-8 shadow-sticky space-y-4 text-xs max-h-[90vh] overflow-y-auto"
-          >
+      <AccessibleModal
+        isOpen={Boolean(reviewModalItem)}
+        onClose={() => {
+          if (reviewCloseTimerRef.current !== null) {
+            window.clearTimeout(reviewCloseTimerRef.current);
+            reviewCloseTimerRef.current = null;
+          }
+          setReviewModalItem(null);
+        }}
+        labelledBy="order-review-modal-title"
+        className="bg-canvas border border-hairline-soft rounded-xxl max-w-lg w-full p-6 sm:p-8 shadow-sticky space-y-4 text-xs max-h-[90vh] overflow-y-auto"
+      >
+        {reviewModalItem && (
+          <form onSubmit={handleSubmitReview} className="space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
               <div>
-                <h3 className="text-base font-bold text-ink-deep flex items-center gap-2">
+                <h3 id="order-review-modal-title" className="text-base font-bold text-ink-deep flex items-center gap-2">
                   <Star className="text-attention fill-attention" size={18} />
                   <span>Đánh giá sản phẩm</span>
                 </h3>
@@ -2791,6 +2823,7 @@ export const OrderTrackingPage: React.FC = () => {
               </div>
               <button
                 type="button"
+                aria-label="Đóng"
                 onClick={() => {
                   if (reviewCloseTimerRef.current !== null) {
                     window.clearTimeout(reviewCloseTimerRef.current);
@@ -2821,6 +2854,8 @@ export const OrderTrackingPage: React.FC = () => {
                   <button
                     key={star}
                     type="button"
+                    aria-label={`Đánh giá ${star} sao`}
+                    aria-pressed={star <= reviewRating}
                     onClick={() => setReviewRating(star)}
                     className="p-1 transition-transform hover:scale-110 cursor-pointer"
                   >
@@ -2897,8 +2932,8 @@ export const OrderTrackingPage: React.FC = () => {
               </button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </AccessibleModal>
 
     </div>
   );

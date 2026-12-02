@@ -783,11 +783,11 @@ export const PortalDashboardView: React.FC = () => {
       {/* Tiêu đề trang tối giản */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">
               Tổng quan Doanh thu & Báo cáo Thống kê
             </h1>
-            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
               Thời gian thực
             </span>
           </div>
@@ -1078,12 +1078,17 @@ export const PortalDashboardView: React.FC = () => {
                     return (
                       <div 
                         key={pointKey}
+                        tabIndex={0}
+                        role="button"
+                        aria-label={`${point.label}: ${formatVND(point.revenue)}, ${point.orderCount} đơn thành công`}
                         onMouseEnter={() => setHoveredPoint(point)}
                         onMouseLeave={() => setHoveredPoint(null)}
-                        className="flex-1 min-w-[38px] sm:min-w-0 flex flex-col items-center h-full justify-end group relative cursor-pointer"
+                        onFocus={() => setHoveredPoint(point)}
+                        onBlur={() => setHoveredPoint(null)}
+                        className="flex-1 min-w-[38px] sm:min-w-0 flex flex-col items-center h-full justify-end group relative cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md"
                       >
                         {/* Tooltip on hover - High contrast, explicitly styled, never cut off */}
-                        <div className="absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-all duration-200 bg-[#0f172a] text-white text-[11px] py-1.5 px-3 rounded-lg pointer-events-none whitespace-nowrap z-30 shadow-2xl border border-slate-700 flex flex-col items-center">
+                        <div className="absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-focus:opacity-100 transition-all duration-200 bg-[#0f172a] text-white text-[11px] py-1.5 px-3 rounded-lg pointer-events-none whitespace-nowrap z-30 shadow-2xl border border-slate-700 flex flex-col items-center">
                           <span className="font-bold text-slate-200">{point.label}</span>
                           <span className="font-black text-white text-xs">{formatVND(point.revenue)}</span>
                           <span className="text-[10px] text-blue-300 font-medium">{point.orderCount} đơn thành công</span>
@@ -1144,7 +1149,7 @@ export const PortalDashboardView: React.FC = () => {
                 </div>
 
                 {/* Tab switch Category / Brand */}
-                <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center bg-white p-0.5 rounded-lg border border-slate-200 shadow-2xs">
+                <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center bg-white p-0.5 rounded-lg border border-slate-200 shadow-xs">
                   <button
                     onClick={() => setBreakdownTab('CATEGORY')}
                     className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all flex items-center justify-center gap-1 ${
@@ -1469,7 +1474,7 @@ export const PortalDashboardView: React.FC = () => {
           </div>
 
           {/* Switcher Tab 1 & Tab 2 */}
-          <div className="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200/60 text-xs font-semibold self-start md:self-auto">
+          <div className="flex flex-wrap gap-2 p-1 bg-slate-100 rounded-xl border border-slate-200/60 text-xs font-semibold self-start md:self-auto max-w-full">
             <button
               onClick={() => setReportTab('TOP10')}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-lg transition-all ${
@@ -1511,9 +1516,9 @@ export const PortalDashboardView: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-slate-50/80 rounded-xl border border-slate-200/60 text-xs">
               <div className="flex flex-wrap items-center gap-3">
                 {/* Metric Sort */}
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 max-w-full">
                   <span className="text-slate-500 font-medium">Sắp xếp theo:</span>
-                  <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+                  <div className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-white p-0.5 max-w-full">
                     <button
                       onClick={() => setTop10Metric('REVENUE')}
                       className={`px-2.5 py-1 rounded-md font-semibold transition ${
@@ -1534,9 +1539,9 @@ export const PortalDashboardView: React.FC = () => {
                 </div>
 
                 {/* Scope */}
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 max-w-full">
                   <span className="text-slate-500 font-medium">Phân cấp:</span>
-                  <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+                  <div className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-white p-0.5 max-w-full">
                     <button
                       onClick={() => setTop10Scope('VARIANT')}
                       className={`px-2.5 py-1 rounded-md font-semibold transition ${
@@ -1591,7 +1596,7 @@ export const PortalDashboardView: React.FC = () => {
               {/* Action: Export CSV */}
               <button
                 onClick={exportTop10CSV}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-2xs transition"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-xs transition"
                 title="Tải tệp Excel báo cáo Top 10"
               >
                 <Download size={14} className="text-indigo-600" />
@@ -1790,7 +1795,7 @@ export const PortalDashboardView: React.FC = () => {
                 <div className="pt-1">
                   <button
                     onClick={exportSlowMovingCSV}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-bold transition shadow-2xs"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-bold transition shadow-xs"
                   >
                     <Download size={13} className="text-rose-600" />
                     <span>Xuất danh sách xả hàng (CSV)</span>
@@ -2018,7 +2023,7 @@ export const PortalDashboardView: React.FC = () => {
                                 setClearanceDiscountPercent(item.suggestedDiscountPercent);
                                 setClearanceNote(`Chính sách xả hàng cho SKU ${item.sku} tồn kho ${item.daysInStock} ngày`);
                               }}
-                              className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-[11px] shadow-2xs transition inline-flex items-center gap-1"
+                              className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-[11px] shadow-xs transition inline-flex items-center gap-1"
                             >
                               <Tag size={12} />
                               <span>Xả hàng</span>

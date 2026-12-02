@@ -4,6 +4,8 @@ import { PortalVoucher, PortalPromotion } from '../../types/portal';
 import { formatVND } from '../../components/common/PriceDisplay';
 import { PromotionCampaignModal } from '../../components/portal/PromotionCampaignModal';
 import { PortalPagination } from '../../components/portal/PortalPagination';
+import { useToastStore } from '../../stores/toastStore';
+import { confirmAction } from '../../stores/confirmStore';
 import { 
   Ticket, 
   Flame, 
@@ -223,14 +225,14 @@ export const PortalPromotionsView: React.FC = () => {
     } else {
       loadVouchers();
     }
-    alert(`Đã khởi tạo mã Voucher ${cleanCode} thành công! Khách hàng có thể áp dụng tại giỏ hàng.`);
+    useToastStore.getState().showToast(`Đã khởi tạo mã Voucher ${cleanCode} thành công! Khách hàng có thể áp dụng tại giỏ hàng.`, 'success');
   };
 
   // API 6.9: PATCH /api/v1/admin/vouchers/{id}/toggle
   const handleToggleVoucher = async (id: number) => {
     const res = await promotionService.toggleVoucherStatus(id);
     if (!res.success) {
-      alert(res.message || 'Không thể thay đổi trạng thái Voucher.');
+      useToastStore.getState().showToast(res.message || 'Không thể thay đổi trạng thái Voucher.', 'error');
       return;
     }
     loadVouchers();
@@ -243,19 +245,25 @@ export const PortalPromotionsView: React.FC = () => {
     const nextStatus = target.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
     const res = await promotionService.updatePromotionStatus(id, nextStatus);
     if (!res.success) {
-      alert(res.message || 'Không thể cập nhật trạng thái chiến dịch.');
+      useToastStore.getState().showToast(res.message || 'Không thể cập nhật trạng thái chiến dịch.', 'error');
       return;
     }
     loadPromotions();
   };
 
   const handleDeletePromotion = async (id: number, name: string) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa chiến dịch khuyến mãi "${name}"?`)) return;
+    const confirmed = await confirmAction({
+      title: 'Xóa chiến dịch khuyến mãi',
+      message: `Bạn có chắc chắn muốn xóa chiến dịch khuyến mãi "${name}"?`,
+      confirmText: 'Xóa',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
     try {
       await promotionService.deletePromotion(id);
       loadPromotions();
     } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Không thể xóa chiến dịch khuyến mãi.');
+      useToastStore.getState().showToast(err?.response?.data?.message || err?.message || 'Không thể xóa chiến dịch khuyến mãi.', 'error');
     }
   };
 
@@ -621,7 +629,7 @@ export const PortalPromotionsView: React.FC = () => {
 
       {/* Modal 2: Thêm Voucher mới */}
       {showAddVoucherModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-canvas border border-hairline-soft rounded-xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-xs my-8 animate-in fade-in duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-hairline-soft">
               <div>

@@ -528,6 +528,7 @@ export const ProductDetailPage: React.FC = () => {
               setZoomState({ active: true, x, y });
             }}
             onMouseLeave={() => setZoomState((prev) => ({ ...prev, active: false }))}
+            onClick={() => setZoomState((prev) => ({ active: !prev.active, x: 50, y: 50 }))}
             className="h-80 sm:h-96 flex items-center justify-center p-6 bg-surface-soft rounded-xl relative overflow-hidden cursor-zoom-in group"
           >
             {product.isFlashSale && (
@@ -550,22 +551,27 @@ export const ProductDetailPage: React.FC = () => {
                 (e.target as HTMLImageElement).src = 'https://placehold.co/500x500/f1f4f7/5d6c7b?text=San+pham';
               }}
             />
-            <span
-              className={`hidden lg:inline-flex items-center gap-1 absolute bottom-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-medium bg-canvas/85 backdrop-blur-sm border border-hairline-soft text-steel transition-opacity duration-150 pointer-events-none ${
-                zoomState.active ? 'opacity-0' : 'opacity-80 group-hover:opacity-100'
-              }`}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setZoomState((prev) => ({ active: !prev.active, x: 50, y: 50 }));
+              }}
+              aria-label={zoomState.active ? 'Thu nhỏ ảnh sản phẩm' : 'Phóng to ảnh sản phẩm'}
+              aria-pressed={zoomState.active}
+              className="inline-flex items-center gap-1 absolute bottom-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-medium bg-canvas/85 backdrop-blur-sm border border-hairline-soft text-steel hover:text-ink transition-opacity duration-150 opacity-85 group-hover:opacity-100 focus-visible:opacity-100 z-10 cursor-pointer"
             >
               <ZoomIn size={12} />
-              Rê chuột để phóng to
-            </span>
+              <span>{zoomState.active ? 'Thu nhỏ' : 'Phóng to'}</span>
+            </button>
           </div>
 
-          <div className="flex gap-2.5 mt-4 overflow-x-auto pb-1 justify-center">
+          <div className="flex gap-2.5 mt-4 overflow-x-auto pb-1 justify-start sm:justify-center">
             {product.gallery.map((img, idx) => (
               <button
                 key={idx}
                 onClick={() => setActiveImage(img)}
-                className={`w-14 h-14 rounded-lg border p-1 bg-canvas flex items-center justify-center transition-all ${
+                className={`w-14 h-14 flex-shrink-0 rounded-lg border p-1 bg-canvas flex items-center justify-center transition-all ${
                   activeImage === img? 'border-ink-deep ring-2 ring-ink-deep': 'border-hairline-soft hover:border-charcoal'
                 }`}
               >
@@ -846,12 +852,14 @@ export const ProductDetailPage: React.FC = () => {
             {/* Star selector */}
             <div className="flex items-center gap-2.5">
               <span className="font-semibold text-charcoal">Chọn số sao:</span>
-              <div className="flex gap-1">
+              <div className="flex gap-1" role="group" aria-label="Chọn số sao đánh giá">
                 {[1, 2, 3, 4, 5].map((s) => (
                   <button
                     type="button"
                     key={s}
                     onClick={() => setRatingScore(s)}
+                    aria-label={`Đánh giá ${s} sao`}
+                    aria-pressed={s === ratingScore}
                     className="p-1 hover:scale-110 transition-transform"
                   >
                     <Star
@@ -865,31 +873,49 @@ export const ProductDetailPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                type="text"
-                required
-                placeholder="Họ và tên của bạn..."
-                value={reviewerName}
-                onChange={(e) => setReviewerName(e.target.value)}
-                className="h-11 px-4 bg-canvas border border-hairline rounded-lg text-ink text-xs focus:border-2 focus:border-fb-blue focus:outline-none"
-              />
-              <input
-                type="tel"
-                placeholder="Số điện thoại đã mua hàng..."
-                value={reviewerPhone}
-                onChange={(e) => setReviewerPhone(e.target.value)}
-                className="h-11 px-4 bg-canvas border border-hairline rounded-lg text-ink text-xs focus:border-2 focus:border-fb-blue focus:outline-none"
-              />
+              <div>
+                <label htmlFor="review-author-name" className="sr-only">
+                  Họ và tên của bạn
+                </label>
+                <input
+                  id="review-author-name"
+                  type="text"
+                  required
+                  placeholder="Họ và tên của bạn..."
+                  value={reviewerName}
+                  onChange={(e) => setReviewerName(e.target.value)}
+                  className="w-full h-11 px-4 bg-canvas border border-hairline rounded-lg text-ink text-xs focus:border-2 focus:border-fb-blue focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="review-author-phone" className="sr-only">
+                  Số điện thoại đã mua hàng
+                </label>
+                <input
+                  id="review-author-phone"
+                  type="tel"
+                  placeholder="Số điện thoại đã mua hàng..."
+                  value={reviewerPhone}
+                  onChange={(e) => setReviewerPhone(e.target.value)}
+                  className="w-full h-11 px-4 bg-canvas border border-hairline rounded-lg text-ink text-xs focus:border-2 focus:border-fb-blue focus:outline-none"
+                />
+              </div>
             </div>
 
-            <textarea
-              required
-              rows={3}
-              placeholder="Chia sẻ cảm nhận thực tế về thiết kế, hiệu năng, camera hoặc pin của máy..."
-              value={reviewComment}
-              onChange={(e) => setReviewComment(e.target.value)}
-              className="w-full p-4 bg-canvas border border-hairline rounded-lg text-ink text-xs focus:border-2 focus:border-fb-blue focus:outline-none"
-            />
+            <div>
+              <label htmlFor="review-comment" className="sr-only">
+                Nội dung nhận xét sản phẩm
+              </label>
+              <textarea
+                id="review-comment"
+                required
+                rows={3}
+                placeholder="Chia sẻ cảm nhận thực tế về thiết kế, hiệu năng, camera hoặc pin của máy..."
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                className="w-full p-4 bg-canvas border border-hairline rounded-lg text-ink text-xs focus:border-2 focus:border-fb-blue focus:outline-none"
+              />
+            </div>
 
             <div className="flex justify-end gap-2.5">
               <button
@@ -914,7 +940,7 @@ export const ProductDetailPage: React.FC = () => {
         <div className="divide-y divide-hairline-soft">
           {reviews.map((rev) => (
             <div key={rev.reviewId} className="py-4 space-y-2 text-xs">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-full bg-surface-soft font-bold text-ink flex items-center justify-center border border-hairline-soft">
                     {rev.userName.charAt(0)}
@@ -954,14 +980,20 @@ export const ProductDetailPage: React.FC = () => {
               {rev.images && rev.images.length > 0 && (
                 <div className="flex flex-wrap gap-2 pt-1">
                   {rev.images.map((img, i) => (
-                    <img
+                    <button
                       key={i}
-                      src={img}
-                      alt={`Ảnh đánh giá thực tế ${i + 1}`}
-                      className="w-16 h-16 sm:w-20 sm:h-20 object-cover rounded-xl border border-hairline-soft shadow-xs cursor-pointer hover:opacity-90 transition hover:scale-105"
-                      onClick={() => window.open(img, '_blank')}
+                      type="button"
+                      onClick={() => window.open(img, '_blank', 'noopener,noreferrer')}
+                      aria-label={`Xem ảnh đánh giá thực tế ${i + 1} kích thước lớn`}
                       title="Nhấn để xem ảnh gốc kích thước lớn"
-                    />
+                      className="rounded-xl overflow-hidden border border-hairline-soft shadow-xs cursor-pointer hover:opacity-90 transition hover:scale-105"
+                    >
+                      <img
+                        src={img}
+                        alt={`Ảnh đánh giá thực tế ${i + 1}`}
+                        className="w-16 h-16 sm:w-20 sm:h-20 object-cover block"
+                      />
+                    </button>
                   ))}
                 </div>
               )}
@@ -1044,6 +1076,7 @@ export const ProductDetailPage: React.FC = () => {
               type="button"
               disabled={isActionDisabled || isAddingToCart}
               onClick={handleAddToCart}
+              aria-label={isAddingToCart ? 'Đã thêm vào giỏ hàng' : 'Thêm vào giỏ hàng'}
               className="btn-secondary px-3.5 sm:px-4 py-2 text-xs font-bold rounded-full disabled:opacity-40 flex items-center gap-1.5"
             >
               {isAddingToCart ? <Check size={14} className="text-success stroke-[3]" /> : <ShoppingBag size={14} />}

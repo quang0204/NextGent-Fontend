@@ -32,7 +32,7 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
 
           {/* Right column (5/12): Auth form */}
           <section className="lg:col-span-5 flex items-center justify-center py-4 lg:py-6">
-            <div className="w-full max-w-[420px] space-y-6 rounded-3xl bg-canvas/80 backdrop-blur-xs p-5 sm:p-6">
+            <div className="w-full max-w-[420px] space-y-6 rounded-3xl bg-canvas/80 backdrop-blur-sm p-5 sm:p-6">
               <div className="space-y-2">
                 <h1
                   data-grid-avoid

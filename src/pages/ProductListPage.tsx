@@ -6,6 +6,7 @@ import { Product, Brand } from '../types/product';
 import { resolveBrandLogo } from '../utils/brandUtils';
 import { ProductCard } from '../components/product/ProductCard';
 import { ProductCardSkeleton } from '../components/product/ProductCardSkeleton';
+import { AccessibleModal } from '../components/common/AccessibleModal';
 import { 
   Filter, 
   SlidersHorizontal, 
@@ -600,7 +601,7 @@ export const ProductListPage: React.FC = () => {
           {currentCategoryId && (
             <span className="inline-flex items-center gap-1.5 bg-canvas border border-hairline-soft px-2.5 py-1 rounded-lg text-ink font-bold shadow-xs">
               <span>Danh mục: {selectedCategoryName || currentCategoryId}</span>
-              <button type="button" onClick={() => updateParam('categoryId', undefined)} className="text-steel hover:text-critical">
+              <button type="button" onClick={() => updateParam('categoryId', undefined)} aria-label={`Bỏ bộ lọc danh mục ${selectedCategoryName || currentCategoryId}`} className="text-steel hover:text-critical p-1.5 -m-1 rounded-md">
                 <X size={13} />
               </button>
             </span>
@@ -624,7 +625,7 @@ export const ProductListPage: React.FC = () => {
                   </span>
                 )}
                 <span>Hãng: {b}</span>
-                <button type="button" onClick={() => handleToggleBrand(b)} className="text-steel hover:text-critical">
+                <button type="button" onClick={() => handleToggleBrand(b)} aria-label={`Bỏ bộ lọc hãng ${b}`} className="text-steel hover:text-critical p-1.5 -m-1 rounded-md">
                   <X size={13} />
                 </button>
               </span>
@@ -636,7 +637,7 @@ export const ProductListPage: React.FC = () => {
               <span>
                 Giá: {currentMinPrice ? `${(currentMinPrice / 1000000).toFixed(0)}tr` : '0đ'} - {currentMaxPrice ? `${(currentMaxPrice / 1000000).toFixed(0)}tr` : 'Max'}
               </span>
-              <button type="button" onClick={handleClearPrice} className="text-steel hover:text-critical">
+              <button type="button" onClick={handleClearPrice} aria-label="Bỏ bộ lọc mức giá" className="text-steel hover:text-critical p-1.5 -m-1 rounded-md">
                 <X size={13} />
               </button>
             </span>
@@ -645,7 +646,7 @@ export const ProductListPage: React.FC = () => {
           {currentRom && (
             <span className="inline-flex items-center gap-1.5 bg-canvas border border-hairline-soft px-2.5 py-1 rounded-lg text-ink font-bold shadow-xs">
               <span>Bộ nhớ: {currentRom >= 1024 ? '1 TB' : `${currentRom} GB`}</span>
-              <button type="button" onClick={() => updateParam('rom', undefined)} className="text-steel hover:text-critical">
+              <button type="button" onClick={() => updateParam('rom', undefined)} aria-label={`Bỏ bộ lọc bộ nhớ ${currentRom >= 1024 ? '1 TB' : `${currentRom} GB`}`} className="text-steel hover:text-critical p-1.5 -m-1 rounded-md">
                 <X size={13} />
               </button>
             </span>
@@ -654,7 +655,7 @@ export const ProductListPage: React.FC = () => {
           {currentRam && (
             <span className="inline-flex items-center gap-1.5 bg-canvas border border-hairline-soft px-2.5 py-1 rounded-lg text-ink font-bold shadow-xs">
               <span>RAM: {currentRam} GB</span>
-              <button type="button" onClick={() => updateParam('ram', undefined)} className="text-steel hover:text-critical">
+              <button type="button" onClick={() => updateParam('ram', undefined)} aria-label={`Bỏ bộ lọc RAM ${currentRam} GB`} className="text-steel hover:text-critical p-1.5 -m-1 rounded-md">
                 <X size={13} />
               </button>
             </span>
@@ -663,7 +664,7 @@ export const ProductListPage: React.FC = () => {
           {currentCpu && (
             <span className="inline-flex items-center gap-1.5 bg-canvas border border-hairline-soft px-2.5 py-1 rounded-lg text-ink font-bold shadow-xs">
               <span>CPU: {currentCpu.toUpperCase()}</span>
-              <button type="button" onClick={() => updateParam('cpu', undefined)} className="text-steel hover:text-critical">
+              <button type="button" onClick={() => updateParam('cpu', undefined)} aria-label={`Bỏ bộ lọc CPU ${currentCpu.toUpperCase()}`} className="text-steel hover:text-critical p-1.5 -m-1 rounded-md">
                 <X size={13} />
               </button>
             </span>
@@ -672,7 +673,7 @@ export const ProductListPage: React.FC = () => {
           {currentRequirement && (
             <span className="inline-flex items-center gap-1.5 bg-canvas border border-hairline-soft px-2.5 py-1 rounded-lg text-ink font-bold shadow-xs">
               <span>Nhu cầu: {currentRequirement}</span>
-              <button type="button" onClick={() => updateParam('req', undefined)} className="text-steel hover:text-critical">
+              <button type="button" onClick={() => updateParam('req', undefined)} aria-label={`Bỏ bộ lọc nhu cầu ${currentRequirement}`} className="text-steel hover:text-critical p-1.5 -m-1 rounded-md">
                 <X size={13} />
               </button>
             </span>
@@ -681,7 +682,7 @@ export const ProductListPage: React.FC = () => {
           {currentConnectionType && (
             <span className="inline-flex items-center gap-1.5 bg-canvas border border-hairline-soft px-2.5 py-1 rounded-lg text-ink font-bold shadow-xs">
               <span>Kết nối: {currentConnectionType}</span>
-              <button type="button" onClick={() => updateParam('conn', undefined)} className="text-steel hover:text-critical">
+              <button type="button" onClick={() => updateParam('conn', undefined)} aria-label={`Bỏ bộ lọc kết nối ${currentConnectionType}`} className="text-steel hover:text-critical p-1.5 -m-1 rounded-md">
                 <X size={13} />
               </button>
             </span>
@@ -690,7 +691,7 @@ export const ProductListPage: React.FC = () => {
           {currentMinDiscount && (
             <span className="inline-flex items-center gap-1.5 bg-canvas border border-hairline-soft px-2.5 py-1 rounded-lg text-ink font-bold shadow-xs">
               <span>Giảm &ge; {currentMinDiscount}%</span>
-              <button type="button" onClick={() => updateParam('minDiscount', undefined)} className="text-steel hover:text-critical">
+              <button type="button" onClick={() => updateParam('minDiscount', undefined)} aria-label={`Bỏ bộ lọc giảm giá từ ${currentMinDiscount}%`} className="text-steel hover:text-critical p-1.5 -m-1 rounded-md">
                 <X size={13} />
               </button>
             </span>
@@ -699,7 +700,7 @@ export const ProductListPage: React.FC = () => {
           {currentInstallment && (
             <span className="inline-flex items-center gap-1.5 bg-canvas border border-hairline-soft px-2.5 py-1 rounded-lg text-ink font-bold shadow-xs">
               <span>Trả góp 0%</span>
-              <button type="button" onClick={() => updateParam('installment', undefined)} className="text-steel hover:text-critical">
+              <button type="button" onClick={() => updateParam('installment', undefined)} aria-label="Bỏ bộ lọc trả góp 0%" className="text-steel hover:text-critical p-1.5 -m-1 rounded-md">
                 <X size={13} />
               </button>
             </span>
@@ -744,10 +745,10 @@ export const ProductListPage: React.FC = () => {
             {subcategories.length > 0 && (
               <div>
                 <div className="flex items-center justify-between mb-2.5">
-                  <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider flex items-center gap-1.5">
+                  <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider flex items-center gap-1.5">
                     <Layers size={13} className="text-primary" />
                     <span>Danh mục sản phẩm</span>
-                  </h4>
+                  </h2>
                   {currentCategoryId && !isAllSubcategorySelected && (
                     <button
                       type="button"
@@ -795,7 +796,7 @@ export const ProductListPage: React.FC = () => {
             {/* 1. THƯƠNG HIỆU */}
             <div>
               <div className="flex items-center justify-between mb-2.5">
-                <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Hãng sản xuất</h4>
+                <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Hãng sản xuất</h2>
                 {selectedBrands.length > 0 && (
                   <span className="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
                     {selectedBrands.length} đã chọn
@@ -831,7 +832,7 @@ export const ProductListPage: React.FC = () => {
                     >
                       {isSelected && <Check size={12} className="stroke-[3] text-primary shrink-0" />}
                       {logoSrc && (
-                        <span className="w-6 h-6 rounded-md brand-logo-plate border border-hairline-soft/80 flex items-center justify-center p-0.5 shrink-0 shadow-2xs">
+                        <span className="w-6 h-6 rounded-md brand-logo-plate border border-hairline-soft/80 flex items-center justify-center p-0.5 shrink-0 shadow-xs">
                           <img
                             src={logoSrc}
                             alt={b.name}
@@ -852,7 +853,7 @@ export const ProductListPage: React.FC = () => {
             {/* 2. KHOẢNG GIÁ */}
             <div className="pt-4 border-t border-hairline-soft space-y-2.5">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Mức giá bán</h4>
+                <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Mức giá bán</h2>
                 {(currentMinPrice !== undefined || currentMaxPrice !== undefined) && (
                   <button
                     type="button"
@@ -892,7 +893,7 @@ export const ProductListPage: React.FC = () => {
               <div className="pt-4 border-t border-hairline-soft space-y-4">
                 {/* ROM */}
                 <div>
-                  <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Dung lượng bộ nhớ (ROM)</h4>
+                  <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Dung lượng bộ nhớ (ROM)</h2>
                   <div className="grid grid-cols-2 gap-1.5">
                     {[128, 256, 512, 1024].map((rom) => {
                       const isSelected = currentRom === rom;
@@ -914,7 +915,7 @@ export const ProductListPage: React.FC = () => {
 
                 {/* RAM */}
                 <div>
-                  <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Dung lượng RAM</h4>
+                  <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Dung lượng RAM</h2>
                   <div className="grid grid-cols-3 gap-1.5">
                     {[4, 6, 8, 12, 16].map((ram) => {
                       const isSelected = currentRam === ram;
@@ -936,7 +937,7 @@ export const ProductListPage: React.FC = () => {
 
                 {/* Nhu cầu */}
                 <div>
-                  <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Chọn theo nhu cầu</h4>
+                  <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Chọn theo nhu cầu</h2>
                   <div className="space-y-1.5">
                     {[
                       { key: 'gaming', label: '🎮 Chơi game / Cấu hình mạnh' },
@@ -983,7 +984,7 @@ export const ProductListPage: React.FC = () => {
               <div className="pt-4 border-t border-hairline-soft space-y-4">
                 {/* CPU */}
                 <div>
-                  <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Vi xử lý (CPU)</h4>
+                  <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Vi xử lý (CPU)</h2>
                   <div className="space-y-1.5">
                     {[
                       { key: 'apple', label: 'Apple Silicon (M1, M2, M3)' },
@@ -1009,7 +1010,7 @@ export const ProductListPage: React.FC = () => {
 
                 {/* RAM */}
                 <div>
-                  <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Dung lượng RAM</h4>
+                  <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Dung lượng RAM</h2>
                   <div className="grid grid-cols-3 gap-1.5">
                     {[8, 16, 32].map((ram) => {
                       const isSelected = currentRam === ram;
@@ -1031,7 +1032,7 @@ export const ProductListPage: React.FC = () => {
 
                 {/* Ổ cứng SSD */}
                 <div>
-                  <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Ổ cứng lưu trữ SSD</h4>
+                  <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Ổ cứng lưu trữ SSD</h2>
                   <div className="grid grid-cols-2 gap-1.5">
                     {[256, 512, 1024].map((rom) => {
                       const isSelected = currentRom === rom;
@@ -1053,7 +1054,7 @@ export const ProductListPage: React.FC = () => {
 
                 {/* Nhu cầu Laptop */}
                 <div>
-                  <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Nhu cầu sử dụng</h4>
+                  <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Nhu cầu sử dụng</h2>
                   <div className="space-y-1.5">
                     {[
                       { key: 'office', label: '💼 Văn phòng mỏng nhẹ' },
@@ -1086,7 +1087,7 @@ export const ProductListPage: React.FC = () => {
               <div className="pt-4 border-t border-hairline-soft space-y-4">
                 {/* ROM */}
                 <div>
-                  <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Bộ nhớ lưu trữ</h4>
+                  <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Bộ nhớ lưu trữ</h2>
                   <div className="grid grid-cols-2 gap-1.5">
                     {[64, 128, 256, 512].map((rom) => {
                       const isSelected = currentRom === rom;
@@ -1108,7 +1109,7 @@ export const ProductListPage: React.FC = () => {
 
                 {/* Kết nối */}
                 <div>
-                  <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Kết nối mạng</h4>
+                  <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2">Kết nối mạng</h2>
                   <div className="grid grid-cols-2 gap-1.5">
                     {[
                       { key: 'wifi', label: 'Wifi Only' },
@@ -1141,7 +1142,7 @@ export const ProductListPage: React.FC = () => {
                 {/* Chuẩn kết nối */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Chuẩn sạc & Kết nối</h4>
+                    <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Chuẩn sạc & Kết nối</h2>
                     {currentConnectionType && (
                       <button
                         type="button"
@@ -1182,7 +1183,7 @@ export const ProductListPage: React.FC = () => {
             {isSale && (
               <div className="pt-4 border-t border-hairline-soft space-y-4">
                 <div>
-                  <h4 className="text-xs font-bold text-critical uppercase tracking-wider mb-2">Mức giảm giá Flash Sale</h4>
+                  <h2 className="text-xs font-bold text-critical uppercase tracking-wider mb-2">Mức giảm giá Flash Sale</h2>
                   <div className="space-y-1.5">
                     {[
                       { min: 20, label: '🔥 Giảm từ 20% trở lên' },
@@ -1302,11 +1303,12 @@ export const ProductListPage: React.FC = () => {
                     Hiển thị <strong className="text-ink-deep">{startIndex + 1}</strong> - <strong className="text-ink-deep">{endIndex}</strong> trong tổng số <strong className="text-ink-deep">{totalItems}</strong> sản phẩm
                   </div>
 
-                  <div className="flex items-center gap-1.5 select-none">
+                  <nav aria-label="Phân trang sản phẩm" className="flex flex-wrap items-center justify-center gap-1.5 select-none">
                     <button
                       type="button"
                       onClick={() => goToPage(1)}
                       disabled={safePage === 1}
+                      aria-label="Về trang đầu"
                       className="p-2 rounded-lg border border-hairline-soft text-charcoal hover:bg-surface-soft disabled:opacity-30 disabled:pointer-events-none transition"
                       title="Về trang đầu"
                     >
@@ -1317,6 +1319,7 @@ export const ProductListPage: React.FC = () => {
                       type="button"
                       onClick={() => goToPage(safePage - 1)}
                       disabled={safePage === 1}
+                      aria-label="Trang trước"
                       className="px-3 py-1.5 rounded-lg border border-hairline-soft font-bold text-charcoal hover:bg-surface-soft disabled:opacity-30 disabled:pointer-events-none flex items-center gap-1 transition"
                     >
                       <ChevronLeft size={14} />
@@ -1330,6 +1333,8 @@ export const ProductListPage: React.FC = () => {
                           key={p}
                           type="button"
                           onClick={() => goToPage(p)}
+                          aria-label={`Trang ${p}`}
+                          aria-current={isActive ? 'page' : undefined}
                           className={`min-w-[34px] h-[34px] rounded-lg font-bold transition flex items-center justify-center text-xs ${
                             isActive ? 'bg-ink-deep text-canvas shadow-xs font-black' : 'border border-hairline-soft text-charcoal hover:bg-surface-soft'
                           }`}
@@ -1343,6 +1348,7 @@ export const ProductListPage: React.FC = () => {
                       type="button"
                       onClick={() => goToPage(safePage + 1)}
                       disabled={safePage === totalPages}
+                      aria-label="Trang sau"
                       className="px-3 py-1.5 rounded-lg border border-hairline-soft font-bold text-charcoal hover:bg-surface-soft disabled:opacity-30 disabled:pointer-events-none flex items-center gap-1 transition"
                     >
                       <span className="hidden sm:inline">Sau</span>
@@ -1353,12 +1359,13 @@ export const ProductListPage: React.FC = () => {
                       type="button"
                       onClick={() => goToPage(totalPages)}
                       disabled={safePage === totalPages}
+                      aria-label="Đến trang cuối"
                       className="p-2 rounded-lg border border-hairline-soft text-charcoal hover:bg-surface-soft disabled:opacity-30 disabled:pointer-events-none transition"
                       title="Đến trang cuối"
                     >
                       <ChevronsRight size={14} />
                     </button>
-                  </div>
+                  </nav>
                 </div>
               )}
             </div>
@@ -1371,24 +1378,33 @@ export const ProductListPage: React.FC = () => {
       {/* ========================================= */}
       {/* MOBILE FILTER MODAL DRAWER               */}
       {/* ========================================= */}
-      {!isSearchMode && isMobileFilterOpen && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex justify-end">
-          <div className="bg-canvas w-full max-w-xs h-full p-5 overflow-y-auto space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
-              <span className="font-bold text-sm text-ink-deep uppercase tracking-wider">Bộ lọc sản phẩm</span>
-              <button onClick={() => setIsMobileFilterOpen(false)} className="text-steel hover:text-ink p-1">
-                <X size={20} />
-              </button>
-            </div>
+      <AccessibleModal
+        isOpen={!isSearchMode && isMobileFilterOpen}
+        onClose={() => setIsMobileFilterOpen(false)}
+        label="Bộ lọc sản phẩm"
+        backdropClassName="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex justify-end"
+        className="bg-canvas w-[min(20rem,90vw)] h-full p-5 overflow-y-auto space-y-5"
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
+          <span className="font-bold text-sm text-ink-deep uppercase tracking-wider">Bộ lọc sản phẩm</span>
+          <button
+            type="button"
+            onClick={() => setIsMobileFilterOpen(false)}
+            aria-label="Đóng bộ lọc sản phẩm"
+            className="text-steel hover:text-ink p-1"
+          >
+            <X size={20} />
+          </button>
+        </div>
 
             {/* Danh mục con */}
             {subcategories.length > 0 && (
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider flex items-center gap-1.5">
+                  <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider flex items-center gap-1.5">
                     <Layers size={13} className="text-primary" />
                     <span>Danh mục</span>
-                  </h4>
+                  </h2>
                   {currentCategoryId && !isAllSubcategorySelected && (
                     <button
                       type="button"
@@ -1432,7 +1448,7 @@ export const ProductListPage: React.FC = () => {
             {/* Hãng */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Thương hiệu</h4>
+                <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Thương hiệu</h2>
                 {selectedBrands.length > 0 && (
                   <span className="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
                     {selectedBrands.length} đã chọn
@@ -1468,7 +1484,7 @@ export const ProductListPage: React.FC = () => {
                     >
                       {isSelected && <Check size={12} className="stroke-[3] text-primary shrink-0" />}
                       {logoSrc && (
-                        <span className="w-6 h-6 rounded-md brand-logo-plate border border-hairline-soft/80 flex items-center justify-center p-0.5 shrink-0 shadow-2xs">
+                        <span className="w-6 h-6 rounded-md brand-logo-plate border border-hairline-soft/80 flex items-center justify-center p-0.5 shrink-0 shadow-xs">
                           <img
                             src={logoSrc}
                             alt={b.name}
@@ -1489,7 +1505,7 @@ export const ProductListPage: React.FC = () => {
             {/* Mức giá */}
             <div className="pt-3 border-t border-hairline-soft space-y-2">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Khoảng giá</h4>
+                <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Khoảng giá</h2>
                 {(currentMinPrice !== undefined || currentMaxPrice !== undefined) && (
                   <button type="button" onClick={handleClearPrice} className="text-[11px] text-critical hover:underline font-bold">
                     Bỏ lọc
@@ -1515,7 +1531,7 @@ export const ProductListPage: React.FC = () => {
             {/* ROM / RAM (Mobile) */}
             {(currentCategory === 'phone' || currentCategory === 'tablet') && (
               <div className="pt-3 border-t border-hairline-soft space-y-3">
-                <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Bộ nhớ ROM</h4>
+                <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Bộ nhớ ROM</h2>
                 <div className="flex flex-wrap gap-1.5">
                   {[64, 128, 256, 512, 1024].map((rom) => (
                     <button
@@ -1537,7 +1553,7 @@ export const ProductListPage: React.FC = () => {
             {currentCategory === 'accessory' && (
               <div className="pt-3 border-t border-hairline-soft space-y-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Chuẩn sạc & Kết nối</h4>
+                  <h2 className="text-xs font-bold text-ink-deep uppercase tracking-wider">Chuẩn sạc & Kết nối</h2>
                   {currentConnectionType && (
                     <button
                       type="button"
@@ -1573,21 +1589,21 @@ export const ProductListPage: React.FC = () => {
 
             <div className="pt-5 border-t border-hairline-soft flex gap-2.5">
               <button
+                type="button"
                 onClick={clearAllFilters}
                 className="flex-1 py-2 rounded-xl text-xs font-bold border border-hairline-soft hover:bg-surface-soft transition"
               >
                 Đặt lại
               </button>
               <button
+                type="button"
                 onClick={() => setIsMobileFilterOpen(false)}
                 className="flex-1 py-2 rounded-xl text-xs font-bold bg-ink-deep text-canvas hover:bg-charcoal transition"
               >
                 Xem ({products.length})
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </AccessibleModal>
 
     </div>
   );

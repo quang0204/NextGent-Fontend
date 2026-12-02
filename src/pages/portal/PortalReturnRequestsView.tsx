@@ -6,6 +6,7 @@ import { orderService } from '../../services/orderService';
 import { PortalReturnRequest, ReturnRequestStatus } from '../../types/portal';
 import { formatVND } from '../../components/common/PriceDisplay';
 import { PortalPagination } from '../../components/portal/PortalPagination';
+import { AccessibleModal } from '../../components/common/AccessibleModal';
 import { 
   RotateCcw, 
   Search, 
@@ -363,7 +364,7 @@ export const PortalReturnRequestsView: React.FC = () => {
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-steel" />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs max-w-full">
           {(['ALL', 'PENDING', 'INSPECTING', 'APPROVED', 'REJECTED'] as const).map((st) => (
             <button
               key={st}
@@ -399,11 +400,11 @@ export const PortalReturnRequestsView: React.FC = () => {
             >
               {/* Row Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-hairline-soft">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
                   <span className="font-mono font-bold text-sm text-ink-deep">
                     Phiếu RMA-#{req.returnId}
                   </span>
-                  <span className="text-hairline">|</span>
+                  <span className="text-hairline hidden sm:inline">|</span>
                   <span className="text-steel">
                     Đơn hàng: <strong className="font-mono text-primary font-bold">#{req.orderCode}</strong>
                   </span>
@@ -455,7 +456,7 @@ export const PortalReturnRequestsView: React.FC = () => {
                             key={`${req.returnId}-ev-${idx}`}
                             type="button"
                             onClick={() => setPreviewImageUrl(imgUrl)}
-                            className="w-16 h-16 rounded-lg overflow-hidden border border-hairline-soft bg-canvas hover:border-primary transition shadow-2xs cursor-zoom-in group"
+                            className="w-16 h-16 rounded-lg overflow-hidden border border-hairline-soft bg-canvas hover:border-primary transition shadow-xs cursor-zoom-in group"
                             title="Bấm để phóng to ảnh chứng minh"
                           >
                             <img
@@ -584,12 +585,18 @@ export const PortalReturnRequestsView: React.FC = () => {
       </div>
 
       {/* Modal 1: Inspect */}
-      {inspectingReq && (
-        <div className="ng-modal-backdrop fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <form onSubmit={handleConfirmInspect} className="ng-modal-panel max-w-md w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs">
+      <AccessibleModal
+        isOpen={Boolean(inspectingReq)}
+        onClose={() => setInspectingReq(null)}
+        labelledBy="rma-inspect-modal-title"
+        backdropClassName="ng-modal-backdrop bg-slate-950/65 backdrop-blur-sm"
+        className="ng-modal-panel max-w-md w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs"
+      >
+        {inspectingReq && (
+          <form onSubmit={handleConfirmInspect} className="space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
-              <h4 className="font-bold text-ink-deep text-sm">Ghi nhận biên bản thẩm định RMA-#{inspectingReq.returnId}</h4>
-              <button type="button" onClick={() => setInspectingReq(null)} className="p-1 text-steel hover:text-ink">
+              <h4 id="rma-inspect-modal-title" className="font-bold text-ink-deep text-sm">Ghi nhận biên bản thẩm định RMA-#{inspectingReq.returnId}</h4>
+              <button type="button" aria-label="Đóng" onClick={() => setInspectingReq(null)} className="p-1 text-steel hover:text-ink">
                 <X size={16} />
               </button>
             </div>
@@ -621,16 +628,22 @@ export const PortalReturnRequestsView: React.FC = () => {
               </button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </AccessibleModal>
 
       {/* Modal 2: Approve & Refund */}
-      {approvingReq && (
-        <div className="ng-modal-backdrop fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <form onSubmit={handleConfirmApprove} className="ng-modal-panel max-w-lg w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs max-h-[90vh] overflow-y-auto">
+      <AccessibleModal
+        isOpen={Boolean(approvingReq)}
+        onClose={() => setApprovingReq(null)}
+        labelledBy="rma-approve-modal-title"
+        backdropClassName="ng-modal-backdrop bg-slate-950/65 backdrop-blur-sm"
+        className="ng-modal-panel max-w-lg w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs max-h-[90vh] overflow-y-auto"
+      >
+        {approvingReq && (
+          <form onSubmit={handleConfirmApprove} className="space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
-              <h4 className="font-bold text-ink-deep text-sm">Chấp thuận đổi trả & Hoàn tiền</h4>
-              <button type="button" onClick={() => setApprovingReq(null)} className="p-1 text-steel hover:text-ink">
+              <h4 id="rma-approve-modal-title" className="font-bold text-ink-deep text-sm">Chấp thuận đổi trả & Hoàn tiền</h4>
+              <button type="button" aria-label="Đóng" onClick={() => setApprovingReq(null)} className="p-1 text-steel hover:text-ink">
                 <X size={16} />
               </button>
             </div>
@@ -733,16 +746,22 @@ export const PortalReturnRequestsView: React.FC = () => {
               </button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </AccessibleModal>
 
       {/* Modal 3: Reject */}
-      {rejectingReq && (
-        <div className="ng-modal-backdrop fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <form onSubmit={handleConfirmReject} className="ng-modal-panel max-w-md w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs">
+      <AccessibleModal
+        isOpen={Boolean(rejectingReq)}
+        onClose={() => setRejectingReq(null)}
+        labelledBy="rma-reject-modal-title"
+        backdropClassName="ng-modal-backdrop bg-slate-950/65 backdrop-blur-sm"
+        className="ng-modal-panel max-w-md w-full bg-canvas border border-hairline-soft rounded-2xl p-6 shadow-2xl space-y-4 text-xs"
+      >
+        {rejectingReq && (
+          <form onSubmit={handleConfirmReject} className="space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
-              <h4 className="font-bold text-ink-deep text-sm">Từ chối yêu cầu đổi trả</h4>
-              <button type="button" onClick={() => setRejectingReq(null)} className="p-1 text-steel hover:text-ink">
+              <h4 id="rma-reject-modal-title" className="font-bold text-ink-deep text-sm">Từ chối yêu cầu đổi trả</h4>
+              <button type="button" aria-label="Đóng" onClick={() => setRejectingReq(null)} className="p-1 text-steel hover:text-ink">
                 <X size={16} />
               </button>
             </div>
@@ -773,23 +792,24 @@ export const PortalReturnRequestsView: React.FC = () => {
               </button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </AccessibleModal>
 
       {/* Modal 4: Preview Evidence Image */}
-      {previewImageUrl && (
-        <div
-          className="fixed inset-0 z-50 bg-ink-deep/80 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setPreviewImageUrl(null)}
-        >
-          <div
-            className="relative max-w-3xl w-full bg-canvas border border-hairline-soft rounded-2xl p-3 shadow-2xl space-y-2"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <AccessibleModal
+        isOpen={Boolean(previewImageUrl)}
+        onClose={() => setPreviewImageUrl(null)}
+        labelledBy="rma-preview-image-title"
+        backdropClassName="bg-slate-950/80 backdrop-blur-sm"
+        className="relative max-w-3xl w-full bg-canvas border border-hairline-soft rounded-2xl p-3 shadow-2xl space-y-2"
+      >
+        {previewImageUrl && (
+          <>
             <div className="flex items-center justify-between px-1 pb-2 border-b border-hairline-soft">
-              <span className="text-xs font-bold text-ink-deep">Ảnh chứng minh tình trạng sản phẩm</span>
+              <span id="rma-preview-image-title" className="text-xs font-bold text-ink-deep">Ảnh chứng minh tình trạng sản phẩm</span>
               <button
                 type="button"
+                aria-label="Đóng"
                 onClick={() => setPreviewImageUrl(null)}
                 className="p-1 text-steel hover:text-ink rounded-lg"
                 title="Đóng"
@@ -809,9 +829,9 @@ export const PortalReturnRequestsView: React.FC = () => {
                 className="max-h-[75vh] w-auto object-contain"
               />
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AccessibleModal>
 
     </div>
   );

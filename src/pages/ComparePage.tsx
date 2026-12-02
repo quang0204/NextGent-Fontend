@@ -6,6 +6,7 @@ import { Product, ProductVariant, VariantSchemaField } from '../types/product';
 import { formatVND } from '../components/common/PriceDisplay';
 import { RatingStars } from '../components/common/RatingStars';
 import { useToastStore } from '../stores/toastStore';
+import { AccessibleModal } from '../components/common/AccessibleModal';
 import {
   Scale,
   Trash2,
@@ -897,13 +898,19 @@ export const ComparePage: React.FC = () => {
       {/* ========================================================================= */}
       {/* MODAL THÊM SẢN PHẨM CÙNG DANH MỤC CHA */}
       {/* ========================================================================= */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-canvas border border-hairline-soft rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <AccessibleModal
+        isOpen={showAddModal}
+        onClose={() => {
+          setShowAddModal(false);
+          setSearchQuery('');
+        }}
+        labelledBy="compare-add-modal-title"
+        className="bg-canvas border border-hairline-soft rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+      >
             {/* Modal Header */}
             <div className="p-5 border-b border-hairline-soft flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-ink-deep flex items-center gap-2">
+                <h3 id="compare-add-modal-title" className="text-base font-bold text-ink-deep flex items-center gap-2">
                   <Plus size={18} className="text-primary" />
                   <span>Chọn sản phẩm cùng danh mục</span>
                 </h3>
@@ -913,6 +920,8 @@ export const ComparePage: React.FC = () => {
                 </p>
               </div>
               <button
+                type="button"
+                aria-label="Đóng"
                 onClick={() => {
                   setShowAddModal(false);
                   setSearchQuery('');
@@ -990,6 +999,7 @@ export const ComparePage: React.FC = () => {
             {/* Modal Footer */}
             <div className="p-3 bg-surface-soft/50 border-t border-hairline-soft text-right">
               <button
+                type="button"
                 onClick={() => {
                   setShowAddModal(false);
                   setSearchQuery('');
@@ -999,9 +1009,7 @@ export const ComparePage: React.FC = () => {
                 Đóng
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </AccessibleModal>
     </div>
   );
 };

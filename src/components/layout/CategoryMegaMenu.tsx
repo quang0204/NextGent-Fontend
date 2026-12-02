@@ -66,6 +66,7 @@ export const CategoryMegaMenu: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<number | 'sale'>(DEFAULT_ROOT_CATEGORIES[0].categoryId);
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
 
   // State nạp động từ DB
@@ -199,13 +200,26 @@ export const CategoryMegaMenu: React.FC = () => {
   const activeLegacyKey = activeRootCat ? resolveLegacyCategoryKey(activeRootCat) : null;
 
   return (
-    <div className="relative" ref={menuRef}>
+    <div
+      className="relative hidden md:block"
+      ref={menuRef}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && isOpen) {
+          e.preventDefault();
+          setIsOpen(false);
+          triggerRef.current?.focus();
+        }
+      }}
+    >
       {/* Nút trigger Danh mục */}
       <button
+        ref={triggerRef}
         type="button"
+        aria-expanded={isOpen}
+        aria-haspopup="true"
         onClick={() => setIsOpen(!isOpen)}
         onMouseEnter={() => setIsOpen(true)}
-        className={`hidden md:flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold transition-all border ${
+        className={`flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold transition-all border ${
           isOpen ? 'bg-ink-deep text-canvas border-ink-deep shadow-xs' : 'bg-surface-soft hover:bg-hairline-soft/60 text-ink border-hairline-soft'
         }`}
       >
@@ -236,6 +250,7 @@ export const CategoryMegaMenu: React.FC = () => {
                     key={cat.categoryId}
                     type="button"
                     onMouseEnter={() => setActiveTab(cat.categoryId)}
+                    onFocus={() => setActiveTab(cat.categoryId)}
                     onClick={() => handleNavigate(getRootCategoryPath(cat))}
                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold transition-all text-left ${
                       isActive ? 'bg-canvas text-primary shadow-xs font-black border border-hairline-soft' : 'text-charcoal hover:bg-canvas/70 hover:text-ink'
@@ -257,6 +272,7 @@ export const CategoryMegaMenu: React.FC = () => {
               <button
                 type="button"
                 onMouseEnter={() => setActiveTab('sale')}
+                onFocus={() => setActiveTab('sale')}
                 onClick={() => handleNavigate('/products?sale=true')}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold transition-all text-left ${
                   activeTab === 'sale' ? 'bg-canvas text-primary shadow-xs font-black border border-hairline-soft' : 'text-charcoal hover:bg-canvas/70 hover:text-ink'
@@ -314,7 +330,7 @@ export const CategoryMegaMenu: React.FC = () => {
                                 className="px-2.5 py-1.5 rounded-lg bg-surface-soft/60 hover:bg-surface-soft hover:text-primary font-medium text-left truncate transition flex items-center gap-1.5"
                               >
                                 {logoSrc && (
-                                  <span className="w-5 h-5 rounded brand-logo-plate border border-hairline-soft/80 flex items-center justify-center p-0.5 shrink-0 shadow-2xs">
+                                  <span className="w-5 h-5 rounded brand-logo-plate border border-hairline-soft/80 flex items-center justify-center p-0.5 shrink-0 shadow-xs">
                                     <img
                                       src={logoSrc}
                                       alt={brand.name}

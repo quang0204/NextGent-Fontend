@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Package, X, Loader2 } from 'lucide-react';
 import { inventoryService } from '../../services/inventoryService';
 import { getVietnameseErrorMessage } from '../../utils/errorMessage';
+import { useToastStore } from '../../stores/toastStore';
 
 interface StockAdjustmentModalProps {
   variant: any | null;
@@ -30,12 +31,12 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({
 
   const handleSubmit = async () => {
     if (actualCount < 0) {
-      alert('Số lượng tồn thực tế không được âm!');
+      useToastStore.getState().showToast('Số lượng tồn thực tế không được âm!', 'warning');
       return;
     }
     const finalReason = reason === 'Lý do khác' ? customReason.trim() : reason.trim();
     if (!finalReason) {
-      alert('Vui lòng nhập lý do điều chỉnh tồn kho!');
+      useToastStore.getState().showToast('Vui lòng nhập lý do điều chỉnh tồn kho!', 'warning');
       return;
     }
 
@@ -51,10 +52,10 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({
         onSuccess(variant.variantId, actualCount);
         onClose();
       } else {
-        alert(res.message || 'Lỗi khi cập nhật số lượng tồn kho!');
+        useToastStore.getState().showToast(res.message || 'Lỗi khi cập nhật số lượng tồn kho!', 'error');
       }
     } catch (err: any) {
-      alert(getVietnameseErrorMessage(err, 'Không thể kết nối đến máy chủ kho.'));
+      useToastStore.getState().showToast(getVietnameseErrorMessage(err, 'Không thể kết nối đến máy chủ kho.'), 'error');
     } finally {
       setIsSubmitting(false);
     }

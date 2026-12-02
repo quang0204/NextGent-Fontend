@@ -4,6 +4,7 @@ import { useToastStore } from '../../stores/toastStore';
 import { ticketService } from '../../services/feedbackService';
 import { sharedStore } from '../../services/sharedStore';
 import { PortalSupportTicket } from '../../types/portal';
+import { AccessibleModal } from '../common/AccessibleModal';
 import { 
   Headphones, 
   Plus, 
@@ -465,9 +466,13 @@ export const SupportHistoryView: React.FC = () => {
       )}
 
       {/* Modal: Gửi phiếu hỗ trợ mới */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-deep/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-canvas border border-hairline-soft rounded-xxl shadow-summary w-full max-w-lg p-6 sm:p-7 space-y-5 animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+      <AccessibleModal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        labelledBy="support-create-modal-title"
+        backdropClassName="bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-150"
+        className="bg-canvas border border-hairline-soft rounded-xxl shadow-summary w-full max-w-lg p-6 sm:p-7 space-y-5 animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto"
+      >
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
               <div className="flex items-center gap-2.5">
@@ -475,12 +480,13 @@ export const SupportHistoryView: React.FC = () => {
                   <Headphones size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-ink-deep">Gửi yêu cầu hỗ trợ mới</h3>
+                  <h3 id="support-create-modal-title" className="text-sm font-bold text-ink-deep">Gửi yêu cầu hỗ trợ mới</h3>
                   <p className="text-[11px] text-steel">Đội ngũ kỹ thuật & CSKH NextGen sẽ tiếp nhận và xử lý</p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label="Đóng"
                 onClick={() => setShowCreateModal(false)}
                 className="text-steel hover:text-ink-deep p-1 rounded-full hover:bg-surface-soft transition cursor-pointer"
               >
@@ -551,9 +557,7 @@ export const SupportHistoryView: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </AccessibleModal>
     </div>
   );
 };

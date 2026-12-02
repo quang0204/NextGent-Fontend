@@ -17,6 +17,7 @@ import { sharedStore } from '../../services/sharedStore';
 import { reviewService, ticketService, AdminTicketsResponse } from '../../services/feedbackService';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
+import { useToastStore } from '../../stores/toastStore';
 
 import { ProductReview } from '../../types/review';
 import { PortalSupportTicket } from '../../types/portal';
@@ -235,7 +236,7 @@ export const PortalReviewsTicketsView: React.FC = () => {
   const handleResolveTicket = async (ticketId: number, status: 'RESOLVED' | 'REJECTED') => {
     if (isUpdatingTicket) return;
     if (!ticketReplyText.trim() && status === 'RESOLVED') {
-      alert('Vui lòng nhập nội dung trả lời hỗ trợ khách hàng');
+      useToastStore.getState().showToast('Vui lòng nhập nội dung trả lời hỗ trợ khách hàng', 'warning');
       return;
     }
 

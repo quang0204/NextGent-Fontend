@@ -27,6 +27,7 @@ import { PortalPagination } from '../../components/portal/PortalPagination';
 import { PasswordInput } from '../../components/common/PasswordInput';
 import { userService } from '../../services/userService';
 import { AdminUserDetail } from '../../types/user';
+import { useToastStore } from '../../stores/toastStore';
 
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z0-9]).{8,}$/;
 const PASSWORD_POLICY_MSG = 'Mật khẩu khởi tạo phải có tối thiểu 8 ký tự, bao gồm chữ hoa, chữ thường, số và ký tự đặc biệt.';
@@ -371,7 +372,7 @@ export const PortalUsersView: React.FC = () => {
       loadStats();
       setUsers(prev => prev.map(u => u.userId === userId ? { ...u, role } : u));
     } catch (err: any) {
-      alert(err.message || 'Không thể thay đổi quyền hạn của tài khoản này.');
+      useToastStore.getState().showToast(err.message || 'Không thể thay đổi quyền hạn của tài khoản này.', 'error');
     }
   };
 

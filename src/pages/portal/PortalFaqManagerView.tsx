@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { sharedStore } from '../../services/sharedStore';
 import { faqService } from '../../services/feedbackService';
 import { PortalFaqItem } from '../../types/portal';
+import { useToastStore } from '../../stores/toastStore';
+import { confirmAction } from '../../stores/confirmStore';
 import { 
   HelpCircle, 
   Plus, 
@@ -138,13 +140,19 @@ export const PortalFaqManagerView: React.FC = () => {
   };
 
   const handleDeleteFaq = async (faqId: number) => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa câu hỏi này?')) return;
+    const confirmed = await confirmAction({
+      title: 'Xóa câu hỏi FAQ',
+      message: 'Bạn có chắc chắn muốn xóa câu hỏi này?',
+      confirmText: 'Xóa',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
     try {
       await faqService.deleteAdminFaq(faqId);
       loadFaqs();
       showNotification('Đã xóa câu hỏi FAQ thành công!');
     } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Không thể xóa FAQ.');
+      useToastStore.getState().showToast(err?.response?.data?.message || err?.message || 'Không thể xóa FAQ.', 'error');
     }
   };
 
@@ -159,7 +167,7 @@ export const PortalFaqManagerView: React.FC = () => {
       });
       loadFaqs();
     } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Không thể đổi trạng thái hiển thị FAQ.');
+      useToastStore.getState().showToast(err?.response?.data?.message || err?.message || 'Không thể đổi trạng thái hiển thị FAQ.', 'error');
     }
   };
 
@@ -187,7 +195,7 @@ export const PortalFaqManagerView: React.FC = () => {
       ]);
       loadFaqs();
     } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Không thể sắp xếp lại FAQ.');
+      useToastStore.getState().showToast(err?.response?.data?.message || err?.message || 'Không thể sắp xếp lại FAQ.', 'error');
     }
   };
 
@@ -343,7 +351,7 @@ export const PortalFaqManagerView: React.FC = () => {
 
       {/* Hộp thoại Thêm / Chỉnh sửa câu hỏi thường gặp */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-ink-deep/60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/65 flex items-center justify-center p-4">
           <form onSubmit={handleSaveFaq} className="max-w-lg w-full bg-canvas border border-hairline-soft rounded-xl p-6 shadow-elevated space-y-4 text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-hairline-soft">
               <h4 className="font-bold text-ink-deep text-sm flex items-center gap-2">

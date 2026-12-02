@@ -103,7 +103,15 @@ export const CheckoutPage: React.FC = () => {
   const [isCartHydrated, setIsCartHydrated] = useState(isBuyNow);
   const urlVoucherAppliedRef = useRef(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const errorAlertRef = useRef<HTMLDivElement | null>(null);
   const checkoutIdempotencyKeyRef = useRef<{ signature: string; key: string } | null>(null);
+
+  useEffect(() => {
+    if (errorMsg && errorAlertRef.current) {
+      errorAlertRef.current.focus({ preventScroll: true });
+      errorAlertRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [errorMsg]);
 
   const [vouchers, setVouchers] = useState<Array<{
     voucherId: number;
@@ -541,6 +549,14 @@ export const CheckoutPage: React.FC = () => {
     return <Navigate to="/auth?redirect=/checkout" replace />;
   }
 
+  if (!isBuyNow && (!isCartHydrated || isCartLoading)) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center text-sm text-steel">
+        Đang tải thông tin giỏ hàng...
+      </div>
+    );
+  }
+
   if (checkoutItems.length === 0) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
@@ -616,7 +632,12 @@ export const CheckoutPage: React.FC = () => {
             </div>
 
             {errorMsg && (
-              <div className="p-3.5 bg-surface-soft border border-critical/30 text-critical text-xs rounded-xl flex items-center gap-2.5">
+              <div
+                ref={errorAlertRef}
+                role="alert"
+                tabIndex={-1}
+                className="p-3.5 bg-surface-soft border border-critical/30 text-critical text-xs rounded-xl flex items-center gap-2.5 focus:outline-none focus:ring-2 focus:ring-critical/40"
+              >
                 <AlertCircle size={16} className="flex-shrink-0" />
                 <span>{errorMsg}</span>
               </div>
@@ -646,15 +667,17 @@ export const CheckoutPage: React.FC = () => {
                 <div className="space-y-2.5 max-h-52 overflow-y-auto pr-1.5">
                   {addresses.map((addr) => {
                     const isSelected = selectedAddressId === addr.addressId;
+                    const radioId = `checkout-address-${addr.addressId}`;
                     return (
-                      <div
+                      <label
                         key={addr.addressId}
-                        onClick={() => handleSelectAddress(addr)}
+                        htmlFor={radioId}
                         className={`p-3.5 rounded-xl border transition-all cursor-pointer relative flex items-start gap-3.5 ${
                           isSelected? 'border-primary bg-primary/5 shadow-xs ring-1 ring-primary/20': 'border-hairline-soft bg-canvas hover:border-charcoal/40 hover:bg-surface-soft/40'
                         }`}
                       >
                         <input
+                          id={radioId}
                           type="radio"
                           name="shippingAddressRadio"
                           checked={isSelected}
@@ -680,7 +703,7 @@ export const CheckoutPage: React.FC = () => {
                             {formatFullAddress(addr.addressLine, addr.ward, addr.district, addr.province)}
                           </p>
                         </div>
-                      </div>
+                      </label>
                     );
                   })}
                 </div>
@@ -708,80 +731,92 @@ export const CheckoutPage: React.FC = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-charcoal font-medium mb-1.5">
+                    <label htmlFor="checkout-new-recipient" className="block text-charcoal font-medium mb-1.5">
                       Họ tên người nhận <span className="text-critical">*</span>
                     </label>
                     <input
+                      id="checkout-new-recipient"
                       type="text"
+                      autoComplete="name"
                       required
                       placeholder="Ví dụ: Nguyễn Văn A"
                       value={newRecipient}
                       onChange={(e) => setNewRecipient(e.target.value)}
-                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-xs text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
+                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-base sm:text-sm text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-charcoal font-medium mb-1.5">
+                    <label htmlFor="checkout-new-phone" className="block text-charcoal font-medium mb-1.5">
                       Số điện thoại nhận hàng <span className="text-critical">*</span>
                     </label>
                     <input
+                      id="checkout-new-phone"
                       type="tel"
+                      autoComplete="tel"
                       required
                       placeholder="Ví dụ: 0987654321"
                       value={newPhone}
                       onChange={(e) => setNewPhone(e.target.value)}
-                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-xs text-ink font-mono focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
+                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-base sm:text-sm text-ink font-mono focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-charcoal font-medium mb-1.5">Tỉnh / Thành phố <span className="text-critical">*</span></label>
+                    <label htmlFor="checkout-new-province" className="block text-charcoal font-medium mb-1.5">Tỉnh / Thành phố <span className="text-critical">*</span></label>
                     <input
+                      id="checkout-new-province"
                       type="text"
+                      autoComplete="address-level1"
                       required
                       placeholder="VD: Lâm Đồng"
                       value={newProvince}
                       onChange={(e) => setNewProvince(e.target.value)}
-                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-xs text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
+                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-base sm:text-sm text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-charcoal font-medium mb-1.5">Quận / Huyện <span className="text-critical">*</span></label>
+                    <label htmlFor="checkout-new-district" className="block text-charcoal font-medium mb-1.5">Quận / Huyện <span className="text-critical">*</span></label>
                     <input
+                      id="checkout-new-district"
                       type="text"
+                      autoComplete="address-level2"
                       required
                       placeholder="VD: TP. Đà Lạt"
                       value={newDistrict}
                       onChange={(e) => setNewDistrict(e.target.value)}
-                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-xs text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
+                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-base sm:text-sm text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-charcoal font-medium mb-1.5">Phường / Xã <span className="text-critical">*</span></label>
+                    <label htmlFor="checkout-new-ward" className="block text-charcoal font-medium mb-1.5">Phường / Xã <span className="text-critical">*</span></label>
                     <input
+                      id="checkout-new-ward"
                       type="text"
+                      autoComplete="address-level3"
                       required
                       placeholder="VD: Phường 4"
                       value={newWard}
                       onChange={(e) => setNewWard(e.target.value)}
-                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-xs text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
+                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-base sm:text-sm text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-charcoal font-medium mb-1.5">
+                    <label htmlFor="checkout-new-address-line" className="block text-charcoal font-medium mb-1.5">
                       Địa chỉ chi tiết (Số nhà, đường) <span className="text-critical">*</span>
                     </label>
                     <input
+                      id="checkout-new-address-line"
                       type="text"
+                      autoComplete="street-address"
                       required
                       placeholder="Ví dụ: Số 12, Phố Vọng"
                       value={newAddressLine}
                       onChange={(e) => setNewAddressLine(e.target.value)}
-                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-xs text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
+                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-base sm:text-sm text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
                     />
                   </div>
 
@@ -811,13 +846,14 @@ export const CheckoutPage: React.FC = () => {
 
             {/* Ghi chú giao hàng */}
             <div className="text-xs pt-3 border-t border-hairline-soft">
-              <label className="block text-charcoal font-medium mb-1.5">Ghi chú giao hàng</label>
+              <label htmlFor="checkout-delivery-note" className="block text-charcoal font-medium mb-1.5">Ghi chú giao hàng</label>
               <input
+                id="checkout-delivery-note"
                 type="text"
                 placeholder="Ví dụ: Gọi trước khi giao, giao trong giờ hành chính..."
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-xs text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
+                className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-base sm:text-sm text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
               />
             </div>
           </div>
@@ -971,7 +1007,7 @@ export const CheckoutPage: React.FC = () => {
 
             {/* Chọn mã giảm giá */}
             <div className="pt-3 border-t border-hairline-soft space-y-2.5">
-              <label className="text-xs font-medium text-charcoal flex items-center justify-between">
+              <label htmlFor="checkout-voucher-input" className="text-xs font-medium text-charcoal flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
                   <Ticket size={14} className="text-primary" />
                   <span>Mã giảm giá:</span>
@@ -981,12 +1017,13 @@ export const CheckoutPage: React.FC = () => {
 
               <div className="flex gap-2">
                 <input
+                  id="checkout-voucher-input"
                   type="text"
                   maxLength={15}
                   placeholder="Nhập mã giảm giá..."
                   value={voucherCode}
                   onChange={(e) => setVoucherCode(e.target.value.slice(0, 15))}
-                  className="flex-1 h-10 px-3 bg-canvas border border-hairline rounded-lg text-xs text-ink uppercase font-mono font-bold focus:outline-none focus:border-2 focus:border-fb-blue"
+                  className="flex-1 h-10 px-3 bg-canvas border border-hairline rounded-lg text-base sm:text-sm text-ink uppercase font-mono font-bold focus:outline-none focus:border-2 focus:border-fb-blue"
                 />
                 <button
                   type="button"
