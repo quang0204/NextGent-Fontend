@@ -2449,6 +2449,81 @@
   transform: scale(0.975);
 }
 
+.noise-overlay {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.45'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
+}
+
+/* Split-screen Sign-In entrance animations */
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0px);
+  }
+}
+
+@keyframes slideRightIn {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateX(0px);
+  }
+}
+
+@keyframes testimonialIn {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0px) scale(1);
+  }
+}
+
+.animate-element {
+  opacity: 0;
+  animation: fadeSlideIn 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-slide-right {
+  opacity: 0;
+  animation: slideRightIn 640ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-testimonial {
+  opacity: 0;
+  animation: testimonialIn 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-delay-100 { animation-delay: 80ms; }
+.animate-delay-200 { animation-delay: 150ms; }
+.animate-delay-300 { animation-delay: 220ms; }
+.animate-delay-400 { animation-delay: 290ms; }
+.animate-delay-500 { animation-delay: 360ms; }
+.animate-delay-600 { animation-delay: 430ms; }
+.animate-delay-700 { animation-delay: 500ms; }
+.animate-delay-800 { animation-delay: 570ms; }
+.animate-delay-900 { animation-delay: 640ms; }
+.animate-delay-1000 { animation-delay: 720ms; }
+.animate-delay-1100 { animation-delay: 800ms; }
+.animate-delay-1200 { animation-delay: 880ms; }
+.animate-delay-1400 { animation-delay: 1020ms; }
+
 .ng-heart-pop {
   animation: ng-heart-pop 300ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -2516,6 +2591,9 @@
   .ng-hero-progress,
   .ng-sheen-cta::after,
   .ng-price-pop,
+  .animate-element,
+  .animate-slide-right,
+  .animate-testimonial,
   .auth-tech-grid,
   .auth-tech-glow,
   .auth-tech-orbit,
@@ -2538,6 +2616,13 @@
   }
   .ng-tactile:active,
   .auth-tech-device-inner {
+    transform: none !important;
+  }
+  .animate-element,
+  .animate-slide-right,
+  .animate-testimonial {
+    opacity: 1 !important;
+    filter: none !important;
     transform: none !important;
   }
   ::view-transition-old(root),

@@ -4,7 +4,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import { OtpInput, OtpInputStatus } from '../components/common/OtpInput';
 import { PasswordInput } from '../components/common/PasswordInput';
-import { TechDevicesBackdrop } from '../components/auth/TechDevicesBackdrop';
+import { AuthSplitLayout } from '../components/ui/sign-in';
 import { isValidVietnamesePhone, isValidEmail, isSafeRedirectPath } from '../utils/validators';
 import { 
   Mail, 
@@ -227,13 +227,14 @@ export const AuthPage: React.FC = () => {
   // Nếu người dùng đã đăng nhập (chờ nhịp tick xanh #403 / merge #406 hoàn tất trước khi chuyển trang)
   if (isAuthenticated && user && loginPhase !== 'ok' && loginOtpStatus !== 'success' && regOtpStatus !== 'success') {
     return (
-      <div className="relative overflow-hidden min-h-[calc(100vh-140px)] flex items-center justify-center px-4 py-16">
-        <TechDevicesBackdrop />
-        <div className="relative z-10 w-full max-w-md bg-canvas/90 backdrop-blur-md border border-hairline-soft rounded-xxl p-6 sm:p-8 shadow-sticky text-center space-y-4">
-          <div className="w-16 h-16 bg-surface-soft text-success rounded-full flex items-center justify-center mx-auto border border-success/30">
+      <AuthSplitLayout
+        title="Bạn đã đăng nhập"
+        description="Tài khoản của bạn hiện đang hoạt động trên hệ thống NextGen."
+      >
+        <div className="bg-surface-soft/80 border border-hairline-soft rounded-2xl p-6 text-center space-y-4">
+          <div className="w-16 h-16 bg-canvas text-success rounded-full flex items-center justify-center mx-auto border border-success/30">
             <CheckCircle2 size={32} />
           </div>
-          <h2 className="text-xl font-medium text-ink-deep">Bạn đã đăng nhập</h2>
           <p className="text-xs text-steel">
             Tài khoản: <strong className="text-charcoal">{user.fullName}</strong> ({user.phone || user.email})
           </p>
@@ -252,7 +253,7 @@ export const AuthPage: React.FC = () => {
             </button>
           </div>
         </div>
-      </div>
+      </AuthSplitLayout>
     );
   }
 
@@ -668,29 +669,22 @@ export const AuthPage: React.FC = () => {
     }
   };
 
+  const authTitle =
+    activeTab === 'login'
+      ? 'Chào mừng trở lại'
+      : activeTab === 'register'
+      ? 'Tạo tài khoản mới'
+      : 'Khôi phục mật khẩu';
+
+  const authDescription =
+    activeTab === 'login'
+      ? 'Đăng nhập để tiếp tục mua sắm thiết bị chính hãng và tra cứu bảo hành điện tử.'
+      : activeTab === 'register'
+      ? 'Đăng ký để nhận ưu đãi thành viên, lưu sổ địa chỉ và đồng bộ giỏ hàng.'
+      : 'Lấy lại quyền truy cập tài khoản an toàn qua mã xác thực OTP 6 số.';
+
   return (
-    <div className="relative overflow-hidden min-h-[calc(100vh-140px)] flex items-center justify-center px-4 py-12">
-      <TechDevicesBackdrop />
-      <div className="relative z-10 w-full max-w-md bg-canvas/90 backdrop-blur-md border border-hairline-soft rounded-xxl p-6 sm:p-8 auth-card-shell space-y-6">
-        
-        {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <img
-            src="/logo.png"
-            alt="NextGen Smart Tech"
-            className="w-14 h-14 rounded-2xl object-contain mx-auto border border-hairline-soft p-1 bg-canvas"
-          />
-          <h1 className="text-xl font-medium text-ink-deep tracking-tight">
-            {activeTab === 'login' && 'Đăng nhập NextGen'}
-            {activeTab === 'register' && 'Tạo tài khoản mới'}
-            {activeTab === 'forgot' && 'Khôi phục mật khẩu'}
-          </h1>
-          <p className="text-xs text-steel">
-            {activeTab === 'login' && 'Trải nghiệm mua sắm thiết bị di động chính hãng và bảo hành điện tử'}
-            {activeTab === 'register' && 'Tạo tài khoản để nhận ưu đãi thành viên, lưu sổ địa chỉ và tự động tạo giỏ hàng'}
-            {activeTab === 'forgot' && 'Lấy lại quyền truy cập tài khoản an toàn qua mã xác thực OTP 6 số'}
-          </p>
-        </div>
+    <AuthSplitLayout title={authTitle} description={authDescription}>
 
         {/* Thông báo chuyển hướng từ Giỏ hàng */}
         {redirect === '/cart' && (
@@ -1589,7 +1583,6 @@ export const AuthPage: React.FC = () => {
           </div>
         )}
 
-      </div>
-    </div>
+    </AuthSplitLayout>
   );
 };
