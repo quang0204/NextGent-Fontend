@@ -4,7 +4,6 @@ import { useCartStore, isCartItemOutOfStock } from '../stores/cartStore';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import { orderService } from '../services/orderService';
-import { sharedStore } from '../services/sharedStore';
 import { promotionService } from '../services/promotionService';
 import { paymentService } from '../services/paymentService';
 import { productService } from '../services/productService';
@@ -38,6 +37,7 @@ export const CheckoutPage: React.FC = () => {
 
   const { 
     items, 
+    isLoading: isCartLoading,
     clearCart, 
     removeItems,
     fetchCart,
@@ -93,6 +93,8 @@ export const CheckoutPage: React.FC = () => {
   const [voucherDiscount, setVoucherDiscount] = useState(0);
   const [appliedVoucher, setAppliedVoucher] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCartHydrated, setIsCartHydrated] = useState(isBuyNow);
+  const urlVoucherAppliedRef = useRef(false);
   const [errorMsg, setErrorMsg] = useState('');
   const checkoutIdempotencyKeyRef = useRef<{ signature: string; key: string } | null>(null);
 
@@ -241,7 +243,9 @@ export const CheckoutPage: React.FC = () => {
     }
     refreshValidVouchers();
     if (!isBuyNow) {
-      fetchCart().catch(() => {});
+      fetchCart()
+        .catch(() => {})
+        .finally(() => setIsCartHydrated(true));
     }
   }, []);
 
@@ -264,11 +268,17 @@ export const CheckoutPage: React.FC = () => {
   }, [selectedAddressId, user?.addresses]);
 
   useEffect(() => {
+    if (urlVoucherAppliedRef.current) return;
     const urlVoucher = searchParams.get('voucher');
-    if (urlVoucher) {
-      applyVoucher(urlVoucher);
+    if (!urlVoucher) return;
+    if (isBuyNow) {
+      if (!buyNowItem) return;
+    } else if (!isCartHydrated || isCartLoading || items.length === 0) {
+      return;
     }
-  }, []);
+    urlVoucherAppliedRef.current = true;
+    applyVoucher(urlVoucher);
+  }, [isCartHydrated, isCartLoading, items.length, isBuyNow, buyNowItem, searchParams]);
 
   const handleSelectAddress = (addr: UserAddress) => {
     setSelectedAddressId(addr.addressId);

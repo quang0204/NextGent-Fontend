@@ -1,9 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { sharedStore } from '../../services/sharedStore';
-import { apiClient } from '../../services/apiClient';
+import { shipmentService } from '../../services/shipmentService';
 import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 import { PortalShipment, ShipmentStatus } from '../../types/portal';
-import { OrderDetail } from '../../types/order';
 import { formatVND } from '../../components/common/PriceDisplay';
 import { PortalPagination } from '../../components/portal/PortalPagination';
 import { 
@@ -28,8 +26,7 @@ import {
 } from 'lucide-react';
 
 export const PortalShipmentsView: React.FC = () => {
-  const [shipments, setShipments] = useState<PortalShipment[]>(sharedStore.getShipments());
-  const [orders, setOrders] = useState<OrderDetail[]>(sharedStore.getOrders());
+  const [shipments, setShipments] = useState<PortalShipment[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | ShipmentStatus>('ALL');
   const [carrierFilter, setCarrierFilter] = useState<string>('ALL');
@@ -49,41 +46,8 @@ export const PortalShipmentsView: React.FC = () => {
   const loadBackendShipments = useCallback(async () => {
     try {
       setLoadError(null);
-      const allItems: any[] = [];
-      let page = 1;
-      let hasNext = true;
-      while (hasNext && page <= 10) {
-        const res = await apiClient.get<{ success: boolean; data: any }>('/admin/shipments', {
-          params: { page, size: 100, status: 'ALL' }
-        });
-        const pageData = res.data?.data;
-        const content = Array.isArray(pageData?.content) ? pageData.content : [];
-        allItems.push(...content);
-        hasNext = Boolean(pageData?.hasNext);
-        page += 1;
-      }
-
-      const backendItems: PortalShipment[] = allItems.map((b: any) => ({
-        shipmentId: b.shipmentId,
-        orderId: b.orderId,
-        orderCode: b.orderCode || `ORD-${b.orderId || b.shipmentId}`,
-        carrier: b.carrier || 'Chưa phân bổ',
-        trackingCode: b.trackingCode || `VĐ-${b.shipmentId}`,
-        status: (b.status === 'READY_TO_PICK' ? 'PREPARING' :
-                 b.status === 'PICKED' ? 'PICKED_UP' :
-                 b.status === 'FAILED_DELIVERY' ? 'DELIVERY_FAILED' :
-                 b.status) as ShipmentStatus,
-        failReason: b.failReason,
-        recipientName: b.recipientName || 'Khách hàng',
-        recipientPhone: b.recipientPhone || 'N/A',
-        shippingAddress: b.shippingAddress || 'Địa chỉ nhận hàng',
-        codAmount: b.codAmount != null ? Number(b.codAmount) : (b.paymentMethod === 'COD' ? Number(b.orderTotalAmount) || 0 : 0),
-        orderStatus: b.orderStatus,
-        updatedBy: b.updatedBy,
-        updatedAt: b.updatedAt
-      }));
+      const backendItems = await shipmentService.getAllAdminShipments({ status: 'ALL', maxPages: 10 });
       setShipments(backendItems);
-      sharedStore.syncExternalShipments(backendItems, true);
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'Không thể tải danh sách vận đơn từ máy chủ';
       setLoadError(msg);
@@ -93,11 +57,6 @@ export const PortalShipmentsView: React.FC = () => {
 
   useEffect(() => {
     loadBackendShipments();
-    const unsub = sharedStore.subscribe(() => {
-      setShipments([...sharedStore.getShipments()]);
-      setOrders([...sharedStore.getOrders()]);
-    });
-    return () => unsub();
   }, [loadBackendShipments]);
 
   usePortalAutoRefresh({
@@ -151,7 +110,7 @@ export const PortalShipmentsView: React.FC = () => {
     }
 
     if (target === 'PICKED_UP') {
-      await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
+      await shipmentService.updateShipmentStatus(shipment.shipmentId, {
         status: 'PICKED',
         note: 'Cập nhật tiến trình: Đã lấy hàng'
       });
@@ -159,7 +118,7 @@ export const PortalShipmentsView: React.FC = () => {
     }
 
     if (target === 'IN_TRANSIT') {
-      await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
+      await shipmentService.updateShipmentStatus(shipment.shipmentId, {
         status: 'IN_TRANSIT',
         note: 'Cập nhật tiến trình: Đang giao hàng'
       });
@@ -167,7 +126,7 @@ export const PortalShipmentsView: React.FC = () => {
     }
 
     if (target === 'DELIVERED') {
-      await apiClient.put(`/admin/shipments/${shipment.shipmentId}/status`, {
+      await shipmentService.updateShipmentStatus(shipment.shipmentId, {
         status: 'DELIVERED',
         note: 'Cập nhật tiến trình: Giao thành công & Thu COD'
       });
@@ -175,7 +134,7 @@ export const PortalShipmentsView: React.FC = () => {
     }
 
     if (target === 'DELIVERY_FAILED') {
-      await apiClient.post(`/admin/shipments/${shipment.shipmentId}/fail-delivery`, {
+      await shipmentService.failDelivery(shipment.shipmentId, {
         failReason: failReasonText || 'Giao hàng thất bại',
         note: 'Cập nhật giao thất bại và hoàn về'
       });
@@ -196,16 +155,6 @@ export const PortalShipmentsView: React.FC = () => {
     try {
       await transitionShipmentOneStep(ship, target);
       showNotification(`✓ Đã cập nhật vận đơn ${ship.trackingCode} sang "${SHIPMENT_TARGET_LABELS[target]}"!`);
-
-      sharedStore.updateShipmentStatus(
-        ship.shipmentId,
-        target,
-        undefined,
-        'Điều phối viên giao vận',
-        ship
-      );
-      setShipments([...sharedStore.getShipments()]);
-      setOrders([...sharedStore.getOrders()]);
       await loadBackendShipments();
     } catch (err: any) {
       const msg = err?.response?.data?.message || err.message || 'Lỗi khi cập nhật trạng thái vận đơn';
@@ -230,16 +179,6 @@ export const PortalShipmentsView: React.FC = () => {
       showNotification(
         `✓ Đã ghi nhận giao hàng thất bại và chuyển sang Đang hoàn về cho vận đơn ${failingShipment.trackingCode}!`
       );
-
-      sharedStore.updateShipmentStatus(
-        failingShipment.shipmentId,
-        'DELIVERY_FAILED',
-        failReason.trim(),
-        'Điều phối viên giao vận',
-        failingShipment
-      );
-      setShipments([...sharedStore.getShipments()]);
-      setOrders([...sharedStore.getOrders()]);
       setFailingShipment(null);
       setFailReason('');
       await loadBackendShipments();
@@ -289,19 +228,9 @@ export const PortalShipmentsView: React.FC = () => {
       );
       let successCount = 0;
       let failCount = 0;
-      results.forEach((r, idx) => {
+      results.forEach((r) => {
         if (r.status === 'fulfilled') {
           successCount++;
-          const ship = eligibleShipments[idx];
-          if (ship) {
-            sharedStore.updateShipmentStatus(
-              ship.shipmentId,
-              bulkStatusTarget,
-              isFail ? bulkFailReason.trim() : undefined,
-              'Điều phối viên giao vận',
-              ship
-            );
-          }
         } else {
           failCount++;
         }
@@ -420,9 +349,8 @@ export const PortalShipmentsView: React.FC = () => {
     }
   };
 
-  const getOrderStatusBadge = (orderCode: string, serverOrderStatus?: string) => {
-    const ord = orders.find(o => o.orderCode === orderCode);
-    const status = serverOrderStatus || ord?.status;
+  const getOrderStatusBadge = (_orderCode: string, serverOrderStatus?: string) => {
+    const status = serverOrderStatus;
     if (!status) return <span className="text-slate-400 text-[10px] italic">Không xác định</span>;
 
     switch (status) {

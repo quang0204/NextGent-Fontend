@@ -528,6 +528,15 @@ export const OrderTrackingPage: React.FC = () => {
   const [reviewImages, setReviewImages] = useState<ReviewImageFile[]>([]);
   const [reviewMessage, setReviewMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const reviewCloseTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (reviewCloseTimerRef.current !== null) {
+        window.clearTimeout(reviewCloseTimerRef.current);
+      }
+    };
+  }, []);
 
   const loadReviewedItems = async () => {
     try {
@@ -561,9 +570,7 @@ export const OrderTrackingPage: React.FC = () => {
     const orderCode = ord?.orderCode || order?.orderCode;
     if (orderCode) {
       try {
-        if (localStorage.getItem(`reviewed_order_${orderCode}`) === 'true') return true;
         if (localStorage.getItem(`reviewed_item_${orderCode}_${item.orderItemId}`) === 'true') return true;
-        if (localStorage.getItem(`reviewed_item_${orderCode}_${item.productId}`) === 'true') return true;
       } catch {
         // ignore
       }
@@ -631,20 +638,30 @@ export const OrderTrackingPage: React.FC = () => {
 
   // Lắng nghe cập nhật tiến trình đơn hàng theo thời gian thực (tự động cập nhật không cần F5)
   useEffect(() => {
+    let syncTimer: number | null = null;
     const handleOrderProgressSync = () => {
-      loadAllOrders();
-      loadMyReturns();
-      if (order?.orderCode) {
-        orderService.trackOrder(order.orderCode, order.recipientPhone).then((res) => {
-          if (res) setOrder(res);
-        });
+      if (syncTimer !== null) {
+        window.clearTimeout(syncTimer);
       }
+      syncTimer = window.setTimeout(() => {
+        syncTimer = null;
+        loadAllOrders();
+        loadMyReturns();
+        if (order?.orderCode) {
+          orderService.trackOrder(order.orderCode, order.recipientPhone).then((res) => {
+            if (res) setOrder(res);
+          });
+        }
+      }, 300);
     };
 
     const unsubscribe = sharedStore.subscribe(handleOrderProgressSync);
     window.addEventListener('notification:updated', handleOrderProgressSync);
     window.addEventListener('storage', handleOrderProgressSync);
     return () => {
+      if (syncTimer !== null) {
+        window.clearTimeout(syncTimer);
+      }
       unsubscribe();
       window.removeEventListener('notification:updated', handleOrderProgressSync);
       window.removeEventListener('storage', handleOrderProgressSync);
@@ -899,16 +916,14 @@ export const OrderTrackingPage: React.FC = () => {
         try {
           localStorage.setItem('reviewed_order_item_ids', JSON.stringify(next));
           if (reviewModalItem.orderCode) {
-            localStorage.setItem(`reviewed_order_${reviewModalItem.orderCode}`, 'true');
             localStorage.setItem(`reviewed_item_${reviewModalItem.orderCode}_${newId}`, 'true');
-            localStorage.setItem(`reviewed_item_${reviewModalItem.orderCode}_${reviewModalItem.productId}`, 'true');
           }
         } catch (e) {
           console.warn('Could not save reviewed_order_item_ids to localStorage', e);
         }
         return next;
       });
-      // Ghi nhận vào sharedStore để đồng bộ
+      // Ghi nhận vào sharedStore để đồng bộ (không lưu blob preview URLs)
       sharedStore.submitReview({
         orderItemId: newId,
         productId: reviewModalItem.productId,
@@ -917,10 +932,13 @@ export const OrderTrackingPage: React.FC = () => {
         rating: reviewRating,
         comment: reviewComment.trim(),
         productName: reviewModalItem.productName,
-        images: reviewImages.map(img => img.previewUrl)
       });
       showToast("Cảm ơn bạn đã gửi đánh giá sản phẩm thành công!", "success");
-      setTimeout(() => {
+      if (reviewCloseTimerRef.current !== null) {
+        window.clearTimeout(reviewCloseTimerRef.current);
+      }
+      reviewCloseTimerRef.current = window.setTimeout(() => {
+        reviewCloseTimerRef.current = null;
         setReviewModalItem(null);
       }, 1200);
     } else {
@@ -1537,9 +1555,9 @@ export const OrderTrackingPage: React.FC = () => {
               const bankAccountName = paymentIntent.bankAccountName;
               const amountToPay = paymentIntent.amount || order.totalAmount;
               const transferContent = paymentIntent.transferContent || order.orderCode;
-              const qrCodeUrl = paymentIntent.qrContent
-                ? `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(paymentIntent.qrContent)}`
-                : `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=BANK|${encodeURIComponent(bankName)}|${bankAccountNo}|${encodeURIComponent(transferContent)}|${amountToPay}`;
+              const qrPayload =
+                paymentIntent.qrContent ||
+                `BANK|${bankName || ''}|${bankAccountNo || ''}|${transferContent}|${amountToPay}`;
 
               return (
                 <div className="bg-surface-soft border border-primary/25 rounded-xl p-5 text-xs space-y-4">
@@ -1550,10 +1568,10 @@ export const OrderTrackingPage: React.FC = () => {
                       </div>
                       <div>
                         <h4 className="font-bold text-slate-900 text-sm">
-                          Thanh toán chuyển khoản ngân hàng qua mã QR
+                          Thanh toán chuyển khoản ngân hàng
                         </h4>
                         <span className="text-[11px] text-slate-500">
-                          Quét mã QR hoặc chuyển khoản chính xác theo thông tin bên dưới
+                          Sao chép mã chuyển khoản hoặc chuyển khoản chính xác theo thông tin bên dưới
                         </span>
                       </div>
                     </div>
@@ -1570,16 +1588,42 @@ export const OrderTrackingPage: React.FC = () => {
                   </div>
                   
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
-                    {/* Cột Trái: Ảnh Mã QR */}
+                    {/* Cột Trái: Hộp thông tin QR / VietQR nội bộ an toàn */}
                     <div className="sm:col-span-5 bg-white p-4 rounded-xl border border-hairline-soft text-center flex flex-col items-center">
-                      <div className="p-2 bg-slate-50 rounded-xl border border-slate-200 inline-block relative overflow-hidden">
-                        <img 
-                          src={qrCodeUrl}
-                          alt="Mã QR chuyển khoản" 
-                          loading="lazy"
-                          decoding="async"
-                          className={`w-40 h-40 object-contain mx-auto transition-opacity ${timeLeft.isExpired ? 'opacity-25' : ''}`}
-                        />
+                      <div className="w-full p-3.5 bg-slate-50 rounded-xl border border-slate-200 relative overflow-hidden">
+                        <div className={`space-y-2.5 transition-opacity ${timeLeft.isExpired ? 'opacity-25 pointer-events-none' : ''}`}>
+                          <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mx-auto">
+                            <QrCode size={26} />
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                              Mã định danh chuyển khoản
+                            </span>
+                            <strong className="text-xs font-bold text-slate-900 block mt-0.5">
+                              {bankName} • {bankAccountNo}
+                            </strong>
+                          </div>
+                          <div className="p-2 bg-white rounded-lg border border-slate-200 font-mono text-[10px] text-slate-700 break-all select-all max-h-20 overflow-y-auto">
+                            {qrPayload}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyText(qrPayload, 'Mã QR chuyển khoản')}
+                            className="w-full py-1.5 px-3 bg-primary/10 hover:bg-primary/20 text-primary rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
+                          >
+                            {copiedField === 'Mã QR chuyển khoản' ? (
+                              <>
+                                <Check size={12} className="text-emerald-600" />
+                                <span>Đã chép mã chuyển khoản</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={12} />
+                                <span>Sao chép chuỗi QR / VietQR</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                         {timeLeft.isExpired && (
                           <div className="absolute inset-0 flex flex-col items-center justify-center p-2 text-center bg-white/85 rounded-xl">
                             <AlertCircle size={26} className="text-rose-600 mb-1" />
@@ -1599,10 +1643,10 @@ export const OrderTrackingPage: React.FC = () => {
                         )}
                       </div>
                       <span className="text-[11px] font-semibold text-blue-700 block mt-2">
-                        Quét bằng ứng dụng Ngân hàng (MB, VCB, Techcombank, v.v.)
+                        Nhập đúng số tài khoản, số tiền &amp; nội dung CK ở bên phải
                       </span>
                       <span className="text-[10px] text-slate-400 block">
-                        Tự động điền đúng số tiền và nội dung đơn hàng
+                        Bảo mật thông tin tài khoản trực tiếp trên trình duyệt
                       </span>
                     </div>
 
@@ -2733,7 +2777,13 @@ export const OrderTrackingPage: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setReviewModalItem(null)}
+                onClick={() => {
+                  if (reviewCloseTimerRef.current !== null) {
+                    window.clearTimeout(reviewCloseTimerRef.current);
+                    reviewCloseTimerRef.current = null;
+                  }
+                  setReviewModalItem(null);
+                }}
                 className="text-steel hover:text-ink-deep p-1 rounded-full text-xs font-bold"
               >
                 ✕

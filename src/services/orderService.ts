@@ -159,7 +159,7 @@ const mapBackendOrderToFrontend = (o: BackendOrderDto, existing?: OrderDetail): 
           unitPrice: Number(it.unitPrice || 0),
           quantity: Number(it.quantity || 1),
           lineTotal: Number(it.lineTotal ?? ((it.unitPrice || 0) * (it.quantity || 1))),
-          imageUrl: it.imageUrl || '/assets/products/iphone-16-pro-max.png',
+          imageUrl: it.imageUrl || '',
         }))
       : (existing?.items || []),
     statusHistory: (Array.isArray(o.statusHistory) && o.statusHistory.length > 0)
@@ -584,13 +584,17 @@ export const orderService = {
         };
 
         // Nếu user đang đăng nhập, ưu tiên ghép đủ dữ liệu đơn hàng thật (giá tiền + returnStatus) từ API 8.3
-        const fullOrder = await this.getOrderByCode(d.orderCode || clean);
-        if (fullOrder) {
-          return {
-            ...fullOrder,
-            trackingCode: d.trackingCode || fullOrder.trackingCode,
-            carrier: d.carrier || fullOrder.carrier,
-          };
+        const hasAccessToken =
+          typeof window !== 'undefined' && Boolean(localStorage.getItem('access_token'));
+        if (hasAccessToken) {
+          const fullOrder = await this.getOrderByCode(d.orderCode || clean);
+          if (fullOrder) {
+            return {
+              ...fullOrder,
+              trackingCode: d.trackingCode || fullOrder.trackingCode,
+              carrier: d.carrier || fullOrder.carrier,
+            };
+          }
         }
 
         const mappedOrder: OrderDetail = {
@@ -641,12 +645,16 @@ export const orderService = {
       // Fallback API 8.3
     }
 
-    // 2. Thử gọi API 8.3: GET /api/v1/orders/{orderCode}
-    try {
-      const orderRes = await this.getOrderByCode(clean);
-      if (orderRes) return orderRes;
-    } catch {
-      // Ignored
+    // 2. Thử gọi API 8.3: GET /api/v1/orders/{orderCode} khi người dùng đã đăng nhập
+    const hasAccessToken =
+      typeof window !== 'undefined' && Boolean(localStorage.getItem('access_token'));
+    if (hasAccessToken) {
+      try {
+        const orderRes = await this.getOrderByCode(clean);
+        if (orderRes) return orderRes;
+      } catch {
+        // Ignored
+      }
     }
 
     return null;

@@ -6,7 +6,6 @@ import { useToastStore } from '../stores/toastStore';
 import { useStorefrontRevalidate } from '../hooks/useStorefrontRevalidate';
 import { formatVND } from '../components/common/PriceDisplay';
 import { getEffectiveCartStock, isCartItemOutOfStock, isCartItemPurchasable } from '../types/cart';
-import { sharedStore } from '../services/sharedStore';
 import { promotionService } from '../services/promotionService';
 import { 
   Trash2, 

@@ -254,7 +254,11 @@ export const PortalBrandsView: React.FC = () => {
       });
 
       const confirmedData = confirmRes.data;
-      setLogoUrl(confirmedData.accessUrl || confirmedData.canonicalUrl);
+      const nextLogoUrl = confirmedData.accessUrl || confirmedData.canonicalUrl || confirmedData.imageUrl;
+      if (!nextLogoUrl) {
+        throw new Error('Máy chủ không trả về đường dẫn logo sau khi xác nhận!');
+      }
+      setLogoUrl(nextLogoUrl);
       setLogoUploadId(confirmedData.uploadId);
 
       showToast('Tải lên và xác thực logo qua MinIO thành công! Nhấn Lưu để áp dụng thay đổi.', 'success');

@@ -18,8 +18,6 @@ import {
   ResetPasswordRequest,
   ForgotResendOtpRequest,
   ForgotResendOtpData,
-  RefreshTokenRequest,
-  RefreshTokenData,
   GetMeData,
   ChangePasswordRequest,
 } from '../types/auth';
@@ -205,26 +203,6 @@ export const authService = {
         success: false,
         statusCode: error.response?.status || 500,
         message: error.message || 'Lỗi gửi lại mã OTP khôi phục',
-      };
-    }
-  },
-
-  /**
-   * API 10: POST /nextgen/api/v1/auth/refresh-token
-   * Cấp mới accessToken khi token cũ hết hạn (silent refresh)
-   */
-  async refreshToken(payload: RefreshTokenRequest): Promise<ApiResponse<RefreshTokenData>> {
-    try {
-      const response = await apiClient.post<ApiResponse<RefreshTokenData>>('/auth/refresh-token', payload);
-      return response.data;
-    } catch (error: any) {
-      if (error.response?.data) {
-        throw error.response.data;
-      }
-      throw {
-        success: false,
-        statusCode: error.response?.status || 500,
-        message: error.message || 'Lỗi làm mới phiên làm việc',
       };
     }
   },

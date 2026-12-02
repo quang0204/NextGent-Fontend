@@ -19,26 +19,6 @@ export interface InventoryPageResponse {
   summary?: InventorySummary;
 }
 
-export interface InventoryDetailResponse extends PortalInventoryItem {
-  ramGb?: number;
-  connectionType?: string;
-  listPrice?: number;
-  recentTransactions?: {
-    txnId: number;
-    formCode: string;
-    sku: string;
-    productName: string;
-    txnType: string;
-    quantityChange: number;
-    qtyBefore: number;
-    qtyAfter: number;
-    orderId?: number;
-    reason: string;
-    performedBy: string;
-    performedAt: string;
-  }[];
-}
-
 export interface StockAdjustmentPayload {
   variantId?: number;
   sku?: string;
@@ -170,54 +150,6 @@ export const inventoryService = {
         totalAvailable,
         lowStockCount,
       },
-    };
-  },
-
-  /**
-   * API 5.2: GET /api/v1/admin/inventories/{varId}
-   * Chi tiết tồn kho SKU & 5 giao dịch sổ cái gần nhất
-   */
-  async getInventoryDetail(variantId: number): Promise<InventoryDetailResponse | null> {
-    try {
-      const res = await apiClient.get<{
-        success: boolean;
-        data: InventoryDetailResponse;
-      }>(`/admin/inventories/${variantId}`);
-
-      if (res.data?.data) {
-        return res.data.data;
-      }
-    } catch (error) {
-      console.warn(`[inventoryService.getInventoryDetail] Failed for varId ${variantId}, fallback to sharedStore`, error);
-    }
-
-    const item = sharedStore.getInventories().find((i) => i.variantId === variantId);
-    if (!item) return null;
-
-    const recentTxns = sharedStore
-      .getMovements()
-      .filter((m) => m.sku === item.sku)
-      .slice(0, 5)
-      .map((m) => ({
-        txnId: m.txnId,
-        formCode: m.formCode,
-        sku: m.sku,
-        productName: m.productName,
-        txnType: m.txnType,
-        quantityChange: m.quantityChange,
-        qtyBefore: m.qtyBefore,
-        qtyAfter: m.qtyAfter,
-        reason: m.reason,
-        performedBy: m.performedBy,
-        performedAt: m.performedAt,
-      }));
-
-    return {
-      ...item,
-      ramGb: 8,
-      connectionType: '5G',
-      listPrice: 29990000,
-      recentTransactions: recentTxns,
     };
   },
 
@@ -387,40 +319,5 @@ export const inventoryService = {
       totalPages: Math.ceil(mapped.length / size) || 1,
       hasNext: page * size < mapped.length,
     };
-  },
-
-  /**
-   * Auxiliary API: POST /api/v1/admin/orders/{id}/pack-export
-   * Đóng gói và xuất kho đơn hàng (Phiếu MB03)
-   */
-  async packExportOrder(orderId: number, exportNote?: string): Promise<{
-    success: boolean;
-    message: string;
-    data?: any;
-  }> {
-    try {
-      const res = await apiClient.post<{
-        success: boolean;
-        message: string;
-        data: any;
-      }>(`/admin/orders/${orderId}/pack-export`, {
-        exportNote: exportNote || 'Đóng gói hoàn tất và xuất kho vật lý',
-      });
-
-      return {
-        success: res.data?.success ?? true,
-        message: res.data?.message || 'Đóng gói và xuất kho đơn hàng thành công!',
-        data: res.data?.data,
-      };
-    } catch (error: any) {
-      console.warn(`[inventoryService.packExportOrder] Backend failed for order ${orderId}`, error);
-      return {
-        success: false,
-        message:
-          error?.response?.data?.message ||
-          error?.message ||
-          'Không thể đóng gói và xuất kho đơn hàng.',
-      };
-    }
   },
 };

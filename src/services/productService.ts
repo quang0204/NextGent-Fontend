@@ -4,7 +4,7 @@ import { ProductReview } from '../types/review';
 import { sharedStore } from './sharedStore';
 import { reviewService } from './feedbackService';
 import { resolveColorHex } from '../utils/colorUtils';
-import { normalizeImageMimeType } from './brandService';
+import { storageService, normalizeImageMimeType } from './storageService';
 
 export { normalizeImageMimeType };
 
@@ -378,27 +378,13 @@ const mapApiProductToFrontend = (it: BackendProductDto): Product => {
         isActive: it.isAvailable ?? true,
       }));
 
-  // Tính toán số sao trung bình thực tế từ Database API hoặc đánh giá cục bộ
-  let finalRating = 0;
-  let finalReviewCount = 0;
-
-  // 1. Ưu tiên điểm đánh giá thực tế từ Database Backend
-  if (typeof it.rating === 'number' && it.rating > 0) {
-    finalRating = Number(Number(it.rating).toFixed(1));
-    finalReviewCount = typeof it.reviewCount === 'number' ? it.reviewCount : 0;
-  }
-
-  // 2. Kết hợp với đánh giá cục bộ trong sharedStore (nếu backend chưa cập nhật kịp)
-  const prodReviews = sharedStore.getReviews(it.productId, false);
-  if (prodReviews && prodReviews.length > 0) {
-    if (finalReviewCount === 0) {
-      finalReviewCount = prodReviews.length;
-      const totalScore = prodReviews.reduce((sum, r) => sum + (Number(r.rating) || 5), 0);
-      finalRating = Number((totalScore / finalReviewCount).toFixed(1));
-    } else {
-      finalReviewCount = Math.max(finalReviewCount, prodReviews.length);
-    }
-  }
+  // Điểm đánh giá và số lượt đánh giá thực tế từ Database Backend
+  const finalRating =
+    typeof it.rating === 'number' && it.rating > 0
+      ? Number(Number(it.rating).toFixed(1))
+      : 0;
+  const finalReviewCount =
+    typeof it.reviewCount === 'number' && it.reviewCount > 0 ? it.reviewCount : 0;
 
   return {
     productId: it.productId,
@@ -1003,11 +989,16 @@ export const productService = {
    * API 4.2: GET /api/v1/products/featured
    * Danh sách sản phẩm nổi bật (FLASH_SALE hoặc BEST_SELLER)
    */
-  async getFeaturedProducts(type: 'FLASH_SALE' | 'BEST_SELLER' = 'FLASH_SALE', limit: number = 8): Promise<Product[]> {
+  async getFeaturedProducts(
+    type: 'FLASH_SALE' | 'BEST_SELLER' = 'FLASH_SALE',
+    limit: number = 8,
+    activePromos?: BackendPromotionDto[]
+  ): Promise<Product[]> {
     try {
       const res = await apiClient.get<ApiEnvelope<BackendProductDto[]>>('/products/featured', { params: { type, limit } });
       if (res.data?.data && Array.isArray(res.data.data)) {
-        return res.data.data.map(mapApiProductToFrontend);
+        const mapped = res.data.data.map(mapApiProductToFrontend);
+        return applyActivePromotionsToProducts(mapped, activePromos);
       }
     } catch (err) {
       console.warn('[productService.getFeaturedProducts] Backend offline or failed', err);
@@ -1043,7 +1034,8 @@ export const productService = {
     try {
       const res = await apiClient.get<ApiEnvelope<BackendProductDto[]>>(`/products/${id}/related`, { params: { limit } });
       if (res.data?.data && Array.isArray(res.data.data)) {
-        return res.data.data.map(mapApiProductToFrontend);
+        const mapped = res.data.data.map(mapApiProductToFrontend);
+        return applyActivePromotionsToProducts(mapped);
       }
     } catch (err) {
       console.warn('[productService.getRelatedProducts] Backend offline or failed', err);
@@ -1142,11 +1134,11 @@ export const productService = {
   },
 
   /**
-   * DELETE /api/v1/products/{productId}/images/{imageId}
+   * DELETE /api/v1/admin/products/{productId}/images/{imageId}
    * Xóa ảnh sản phẩm & object MinIO sau khi DB commit
    */
   async deleteAdminProductImage(productId: number, imageId: number): Promise<void> {
-    await apiClient.delete(`/products/${productId}/images/${imageId}`);
+    await apiClient.delete(`/admin/products/${productId}/images/${imageId}`);
     invalidateProductServiceCache();
   },
 
@@ -1292,32 +1284,35 @@ export const productService = {
     /** File ảnh gốc người dùng chọn — được tải lên MinIO rồi gửi uploadIds cho backend. */
     imageFiles?: File[];
   }): Promise<{ success: boolean; message: string; review?: ProductReview }> {
-    const { imageFiles = [], ...rest } = review;
-    if (review.orderItemId) {
-      let uploadIds: string[] = [];
-      if (imageFiles.length > 0) {
-        try {
-          uploadIds = await reviewService.uploadReviewImages(imageFiles);
-        } catch (err: any) {
-          console.warn('[productService.submitReview] Upload ảnh đánh giá thất bại', err);
-          return {
-            success: false,
-            message:
-              err?.response?.data?.message ||
-              err?.message ||
-              'Không tải được ảnh đánh giá lên. Vui lòng thử lại.',
-          };
-        }
-      }
-      const res = await reviewService.createReview({
-        orderItemId: review.orderItemId,
-        rating: review.rating,
-        comment: review.comment,
-        ...(uploadIds.length > 0 ? { uploadIds } : {}),
-      });
-      return res;
+    const { imageFiles = [] } = review;
+    if (!review.orderItemId) {
+      return {
+        success: false,
+        message: 'Chỉ khách hàng đã mua sản phẩm và hoàn tất đơn hàng (chưa đánh giá) mới có thể viết nhận xét.',
+      };
     }
-    return sharedStore.submitReview(rest);
+
+    let uploadIds: string[] = [];
+    if (imageFiles.length > 0) {
+      try {
+        uploadIds = await reviewService.uploadReviewImages(imageFiles);
+      } catch (err: any) {
+        console.warn('[productService.submitReview] Upload ảnh đánh giá thất bại', err);
+        return {
+          success: false,
+          message:
+            err?.response?.data?.message ||
+            err?.message ||
+            'Không tải được ảnh đánh giá lên. Vui lòng thử lại.',
+        };
+      }
+    }
+    return reviewService.createReview({
+      orderItemId: review.orderItemId,
+      rating: review.rating,
+      comment: review.comment,
+      ...(uploadIds.length > 0 ? { uploadIds } : {}),
+    });
   },
 
   // Lấy danh sách sản phẩm so sánh (hỗ trợ Backend API và fallback sharedStore khi offline)
@@ -1375,7 +1370,7 @@ export const productService = {
   // =========================================================================
   // Storage APIs cho Sản phẩm (MinIO Presigned URL)
   // =========================================================================
-  async createPresignedUrls(payload: {
+  createPresignedUrls(payload: {
     storageType: 'PRODUCTS' | 'BRANDS' | 'REVIEWS' | 'RETURNS';
     productId?: number;
     files: Array<{ fileName: string; contentType: string; fileSize: number }>;
@@ -1390,51 +1385,23 @@ export const productService = {
     }>;
     message?: string;
   }> {
-    const res = await apiClient.post<{
-      success: boolean;
-      data: Array<{
-        uploadId: string;
-        uploadUrl: string;
-        objectKey: string;
-        imageUrl?: string;
-        requiredHeaders?: Record<string, string>;
-      }>;
-      message?: string;
-    }>('/storage/presigned-urls', payload);
-    return res.data;
+    return storageService.createPresignedUrls(payload);
   },
 
-  async uploadBinaryToMinio(
+  uploadBinaryToMinio(
     uploadUrl: string,
     file: File | Blob,
     requiredHeaders?: Record<string, string>
   ): Promise<void> {
-    const fileName = file instanceof File ? file.name : undefined;
-    const contentType =
-      requiredHeaders?.['Content-Type'] ||
-      requiredHeaders?.['content-type'] ||
-      normalizeImageMimeType(file.type, fileName);
-
-    const response = await fetch(uploadUrl, {
-      method: 'PUT',
-      headers: {
-        ...requiredHeaders,
-        'Content-Type': contentType,
-      },
-      body: file,
-    });
-    if (!response.ok) {
-      throw new Error(`Tải lên MinIO thất bại (HTTP ${response.status})`);
-    }
+    return storageService.uploadBinaryToMinio(uploadUrl, file, requiredHeaders);
   },
 
-  async confirmUpload(payload: {
+  confirmUpload(payload: {
     uploadId: string;
     objectKey: string;
     isPrimary?: boolean;
     sortOrder?: number;
   }): Promise<{ success: boolean; data: ConfirmUploadResponseDataDto; message?: string }> {
-    const res = await apiClient.post<{ success: boolean; data: ConfirmUploadResponseDataDto; message?: string }>('/storage/confirm', payload);
-    return res.data;
+    return storageService.confirmUpload(payload);
   },
 };

@@ -68,12 +68,6 @@ export const categoryService = {
     return req;
   },
 
-  // API 3.2: Chi tiết 1 danh mục sản phẩm (Public/Admin)
-  async getCategoryById(id: number): Promise<ApiResponse<CategoryItem>> {
-    const res = await apiClient.get<ApiResponse<CategoryItem>>(`/categories/${id}`);
-    return res.data;
-  },
-
   // API 3.3: Tạo mới danh mục sản phẩm (STAFF / ADMIN)
   async createCategory(payload: CategoryPayload): Promise<ApiResponse<CategoryItem>> {
     const res = await apiClient.post<ApiResponse<CategoryItem>>('/admin/categories', payload);

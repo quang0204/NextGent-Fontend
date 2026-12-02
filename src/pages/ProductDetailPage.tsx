@@ -3,11 +3,11 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { productService } from '../services/productService';
 import { promotionService, getCountdownParts } from '../services/promotionService';
 import { orderService } from '../services/orderService';
-import { sharedStore } from '../services/sharedStore';
+import { reviewService } from '../services/feedbackService';
 import { useStorefrontRevalidate } from '../hooks/useStorefrontRevalidate';
 import { Product, ProductVariant } from '../types/product';
 import { ProductReview } from '../types/review';
-import { OrderDetail, OrderItemSnapshot } from '../types/order';
+import { OrderItemSnapshot } from '../types/order';
 import { PriceDisplay, formatVND } from '../components/common/PriceDisplay';
 import { FlashSaleCountdown } from '../components/common/FlashSaleCountdown';
 import { RatingStars } from '../components/common/RatingStars';
@@ -29,7 +29,6 @@ import {
   Scale,
   CheckCircle,
   Check,
-  Clock, 
   MessageSquare, 
   Star,
   Send,
@@ -65,10 +64,8 @@ export const ProductDetailPage: React.FC = () => {
   const [reviewerPhone, setReviewerPhone] = useState('');
   const [ratingScore, setRatingScore] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
 
-  // Modal Giữ chỗ tồn kho 30 phút
-  const [reservedOrder, setReservedOrder] = useState<any | null>(null);
-  const [holdSecondsLeft, setHoldSecondsLeft] = useState<number>(1800);
   const [flashSaleEndAt, setFlashSaleEndAt] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [isAddingToCart, setIsAddingToCart] = useState(false);
@@ -118,22 +115,10 @@ export const ProductDetailPage: React.FC = () => {
         setActiveImage(data.thumbnail || initialVariant?.imageUrl);
         setRelatedProducts(related);
       }
-      setReviews(
-        revs.filter(r => r.status !== 'HIDDEN' && !sharedStore.isReviewHidden(r.reviewId))
-      );
+      setReviews(revs.filter(r => r.status !== 'HIDDEN'));
       setIsLoading(false);
     };
     fetchDetail();
-
-    const unsub = sharedStore.subscribe(() => {
-      const prodId = id ? parseInt(id, 10) : 1;
-      setReviews(prev =>
-        (prev.length > 0 ? prev : sharedStore.getReviews(prodId, false)).filter(
-          r => r.status !== 'HIDDEN' && !sharedStore.isReviewHidden(r.reviewId)
-        )
-      );
-    });
-    return () => unsub();
   }, [id]);
 
   // Tự đồng bộ lại giá/tồn kho/đánh giá khi khách quay lại tab sản phẩm (tạm hoãn nếu đang viết đánh giá)
@@ -158,19 +143,9 @@ export const ProductDetailPage: React.FC = () => {
             : data.variants[0]
         );
       }
-      setReviews(
-        revs.filter(r => r.status !== 'HIDDEN' && !sharedStore.isReviewHidden(r.reviewId))
-      );
+      setReviews(revs.filter(r => r.status !== 'HIDDEN'));
     },
   });
-
-  useEffect(() => {
-    if (!reservedOrder) return;
-    const timer = window.setInterval(() => {
-      setHoldSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [reservedOrder]);
 
   const currentAverageRating = useMemo(() => {
     if (reviews.length > 0) {
@@ -336,7 +311,7 @@ export const ProductDetailPage: React.FC = () => {
         productName: product.name,
         sku: selectedVariant.sku,
         color: selectedVariant.color,
-        storage: !selectedVariant.romGb || selectedVariant.romGb <= 0 ? 'Tiêu chuẩn' : (selectedVariant.romGb >= 1024 ? '1TB' : `${selectedVariant.romGb}GB`),
+        storage: !selectedVariant.romGb || selectedVariant.romGb <= 0 ? 'Tiêu chuẩn' : `${selectedVariant.romGb}GB`,
         price: selectedVariant.salePrice,
         originalPrice: selectedVariant.listPrice,
         imageUrl: selectedVariant.imageUrl,
@@ -385,7 +360,7 @@ export const ProductDetailPage: React.FC = () => {
       productName: product.name,
       sku: selectedVariant.sku,
       color: selectedVariant.color,
-      storage: !selectedVariant.romGb || selectedVariant.romGb <= 0 ? 'Tiêu chuẩn' : (selectedVariant.romGb >= 1024 ? '1TB' : `${selectedVariant.romGb}GB`),
+      storage: !selectedVariant.romGb || selectedVariant.romGb <= 0 ? 'Tiêu chuẩn' : `${selectedVariant.romGb}GB`,
       price: selectedVariant.salePrice,
       originalPrice: selectedVariant.listPrice,
       imageUrl: selectedVariant.imageUrl,
@@ -406,23 +381,6 @@ export const ProductDetailPage: React.FC = () => {
     navigate('/checkout?buyNow=true');
   };
 
-  const handleDirectSimulatedHold = async () => {
-    if (isOutOfStock) return;
-    const res = await orderService.createOrder({
-      recipientName: 'Khách hàng',
-      recipientPhone: '0987654321',
-      shippingAddress: 'Địa chỉ mẫu, Hà Nội',
-      paymentMethod: 'SIMULATED_TRANSFER',
-      items: [{ variantId: selectedVariant.variantId, quantity: 1 }]
-    });
-
-    setReservedOrder({...res,
-      variant: selectedVariant,
-      paymentMethod: 'SIMULATED_TRANSFER',
-    });
-    setHoldSecondsLeft(1800);
-  };
-
   const handleToggleCompare = () => {
     if (isCompared) {
       removeFromCompare(product.productId);
@@ -439,33 +397,60 @@ export const ProductDetailPage: React.FC = () => {
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reviewerName.trim() ||!reviewComment.trim()) return;
+    if (isSubmittingReview) return;
+    if (!reviewerName.trim() || !reviewComment.trim()) return;
 
-    // Tìm mã dòng đơn hàng đã hoàn tất (Bảng 22 Reviews liên kết Order_Items)
-    const userCompletedOrder = sharedStore.getOrders().find((o: OrderDetail) => 
-      o.status === 'COMPLETED' && 
-      (o.recipientPhone.includes(reviewerPhone.trim()) || o.recipientName.toLowerCase().includes(reviewerName.trim().toLowerCase())) &&
-      o.items.some((i: OrderItemSnapshot) => i.productId === product.productId)
-    );
-    const matchedOrderItemId = userCompletedOrder?.items.find((i: OrderItemSnapshot) => i.productId === product.productId)?.orderItemId;
+    const token = localStorage.getItem('access_token');
+    if (!token || !user) {
+      showToast('Vui lòng đăng nhập tài khoản đã mua sản phẩm và hoàn tất đơn hàng để viết đánh giá.', 'warning');
+      return;
+    }
 
-    const res = await productService.submitReview({
-      orderItemId: matchedOrderItemId,
-      productId: product.productId,
-      productName: product.name,
-      userName: reviewerName.trim(),
-      phone: reviewerPhone.trim(),
-      rating: ratingScore,
-      comment: reviewComment.trim()
-    });
+    setIsSubmittingReview(true);
+    try {
+      const [completedOrders, reviewedItemIds] = await Promise.all([
+        orderService.getMyOrders({ status: 'COMPLETED' }),
+        reviewService.getMyReviewedItemIds(),
+      ]);
 
-    if (res.success && res.review) {
-      setReviews([res.review,...reviews]);
-      setShowReviewForm(false);
-      setReviewComment('');
-      showToast(res.message, 'success');
-    } else {
-      showToast(res.message, 'warning');
+      const reviewedSet = new Set(reviewedItemIds.map(Number));
+      const matchingItems = completedOrders.flatMap((ord) =>
+        (ord.items || []).filter((item: OrderItemSnapshot) => Number(item.productId) === Number(product.productId))
+      );
+
+      if (matchingItems.length === 0) {
+        showToast('Chỉ khách hàng đã mua sản phẩm và có đơn hàng Hoàn tất mới có thể viết đánh giá.', 'warning');
+        return;
+      }
+
+      const unreviewedItem = matchingItems.find((item) => !reviewedSet.has(Number(item.orderItemId)));
+      if (!unreviewedItem) {
+        showToast('Bạn đã đánh giá sản phẩm này cho tất cả đơn hàng đã hoàn tất.', 'warning');
+        return;
+      }
+
+      const res = await productService.submitReview({
+        orderItemId: unreviewedItem.orderItemId,
+        productId: product.productId,
+        productName: product.name,
+        userName: reviewerName.trim(),
+        phone: reviewerPhone.trim(),
+        rating: ratingScore,
+        comment: reviewComment.trim(),
+      });
+
+      if (res.success && res.review) {
+        setReviews((prev) => [res.review!, ...prev]);
+        setShowReviewForm(false);
+        setReviewComment('');
+        showToast(res.message, 'success');
+      } else {
+        showToast(res.message, 'warning');
+      }
+    } catch {
+      showToast('Không thể kiểm tra lịch sử đơn hàng hoàn tất. Vui lòng thử lại sau.', 'error');
+    } finally {
+      setIsSubmittingReview(false);
     }
   };
 
@@ -490,7 +475,7 @@ export const ProductDetailPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-hairline-soft">
         <div>
           <h1 className="text-2xl sm:text-3xl font-medium text-ink-deep tracking-tight">
-            {product.name} {selectedVariant.romGb && selectedVariant.romGb > 0 ? (selectedVariant.romGb >= 1024 ? '1TB' : `${selectedVariant.romGb}GB`) : ''}
+            {product.name} {selectedVariant.romGb && selectedVariant.romGb > 0 ? `${selectedVariant.romGb}GB` : ''}
           </h1>
           <div className="flex items-center gap-3 mt-1.5 text-xs text-steel">
             <RatingStars
@@ -680,7 +665,7 @@ export const ProductDetailPage: React.FC = () => {
                   Phiên bản này đã ngừng kinh doanh
                 </strong>
                 <span>
-                  Tùy chọn ({selectedVariant.color} {selectedVariant.romGb ? (selectedVariant.romGb >= 1024 ? '1TB' : `${selectedVariant.romGb}GB`) : ''}) này hiện đã ngừng bán. Quý khách vui lòng chọn màu sắc hoặc dung lượng khác.
+                  Tùy chọn ({selectedVariant.color} {selectedVariant.romGb && selectedVariant.romGb > 0 ? `${selectedVariant.romGb}GB` : ''}) này hiện đã ngừng bán. Quý khách vui lòng chọn màu sắc hoặc dung lượng khác.
                 </span>
               </div>
             </div>
@@ -915,9 +900,10 @@ export const ProductDetailPage: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="btn-marketing px-5 py-2 text-xs font-bold"
+                disabled={isSubmittingReview}
+                className="btn-marketing px-5 py-2 text-xs font-bold disabled:opacity-50"
               >
-                Gửi nhận xét
+                {isSubmittingReview ? 'Đang gửi...' : 'Gửi nhận xét'}
               </button>
             </div>
           </form>
@@ -1016,58 +1002,6 @@ export const ProductDetailPage: React.FC = () => {
         </section>
       )}
 
-      {/* MODAL HOLD STOCK 30 PHÚT */}
-      {reservedOrder && (
-        <div className="fixed inset-0 bg-ink-deep/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-canvas border border-hairline-soft rounded-xxl max-w-md w-full p-6 shadow-sticky relative">
-            <div className="w-12 h-12 bg-surface-soft text-success rounded-full flex items-center justify-center mx-auto mb-3 border border-success/30">
-              <CheckCircle size={28} />
-            </div>
-
-            <h3 className="text-lg font-bold text-ink-deep text-center">
-              Đặt hàng & Giữ chỗ tồn kho thành công!
-            </h3>
-            <p className="text-xs text-steel text-center mt-1">
-              Mã đơn hàng: <strong className="text-ink-deep font-mono text-sm">{reservedOrder.orderCode}</strong>
-            </p>
-
-            <div className="bg-surface-soft border border-hairline-soft rounded-xl p-4 my-4 text-xs space-y-2.5">
-              <div className="flex justify-between text-charcoal">
-                <span>Sản phẩm:</span>
-                <strong className="text-ink-deep">{product.name} ({reservedOrder.variant.color})</strong>
-              </div>
-              <div className="flex justify-between text-charcoal">
-                <span>Tổng tiền thanh toán:</span>
-                <strong className="text-ink-deep text-sm font-bold">{formatVND(reservedOrder.variant.salePrice)}</strong>
-              </div>
-              <div className="pt-2.5 border-t border-hairline-soft flex items-center justify-between text-charcoal bg-canvas p-2.5 rounded-lg border border-hairline-soft">
-                <span className="flex items-center gap-1.5 font-bold">
-                  <Clock size={14} className="text-primary" /> Thời gian giữ chỗ tồn kho:
-                </span>
-                <span className="font-mono font-bold text-critical text-sm">
-                  {Math.floor(holdSecondsLeft / 60)}:{('0' + (holdSecondsLeft % 60)).slice(-2)}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex gap-2.5">
-              <button
-                onClick={() => setReservedOrder(null)}
-                className="btn-secondary flex-1 py-3 text-xs"
-              >
-                Đóng
-              </button>
-              <Link
-                to={`/orders?code=${reservedOrder.orderCode}`}
-                className="btn-buy flex-1 py-3 text-xs text-center font-bold"
-              >
-                Xem tiến trình đơn &rarr;
-              </Link>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Sticky Bottom Quick-Buy Bar */}
       <div
         className={`fixed bottom-[60px] md:bottom-0 inset-x-0 z-30 bg-canvas/90 backdrop-blur-lg border-t border-hairline-soft shadow-summary transition-all duration-300 ${
@@ -1092,7 +1026,7 @@ export const ProductDetailPage: React.FC = () => {
                 {selectedVariant.color}
                 {selectedVariant.ramGb && selectedVariant.ramGb > 0 ? ` · ${selectedVariant.ramGb}GB RAM` : ''}
                 {selectedVariant.romGb && selectedVariant.romGb > 0
-                  ? ` · ${selectedVariant.romGb >= 1024 ? '1TB' : `${selectedVariant.romGb}GB`}`
+                  ? ` · ${selectedVariant.romGb}GB`
                   : ''}
               </div>
             </div>

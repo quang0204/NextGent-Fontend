@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { NotificationItem } from '../types/notification';
 import { notificationService } from '../services/notificationService';
+import { useToastStore } from './toastStore';
 
 interface NotificationStore {
   notifications: NotificationItem[];
@@ -11,7 +12,6 @@ interface NotificationStore {
   markAsRead: (notificationId: number) => Promise<void>;
   markAllAsRead: () => Promise<void>;
   deleteNotification: (notificationId: number) => Promise<void>;
-  addNotification: (item: Omit<NotificationItem, 'notificationId' | 'createdAt' | 'isRead'>) => Promise<void>;
   clearOnLogout: () => void;
 }
 
@@ -24,9 +24,16 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   loadNotifications: async (userId: number) => {
     set({ isLoading: true, activeUserId: userId });
     try {
-      const res = await notificationService.getNotifications(userId);
+      const [res, remoteUnreadCount] = await Promise.all([
+        notificationService.getNotifications(userId),
+        notificationService.getUnreadCount(),
+      ]);
       const items = Array.isArray(res) ? res : res.items;
-      const unread = typeof res === 'object' && 'unreadCount' in res ? res.unreadCount : items.filter(n => !n.isRead).length;
+      const listUnread =
+        typeof res === 'object' && 'unreadCount' in res
+          ? res.unreadCount
+          : items.filter(n => !n.isRead).length;
+      const unread = typeof remoteUnreadCount === 'number' ? remoteUnreadCount : listUnread;
       set({ notifications: items, unreadCount: unread, isLoading: false });
     } catch (err) {
       console.error('Failed to load notifications', err);
@@ -35,14 +42,20 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   markAsRead: async (notificationId: number) => {
-    await notificationService.markAsRead(notificationId);
+    const ok = await notificationService.markAsRead(notificationId);
+    if (!ok) {
+      useToastStore.getState().showToast('Không thể đánh dấu thông báo đã đọc. Vui lòng thử lại.', 'warning');
+      return;
+    }
     set(state => {
-      const updated = state.notifications.map(n => 
+      const target = state.notifications.find(n => n.notificationId === notificationId);
+      const wasUnread = target ? !target.isRead : false;
+      const updated = state.notifications.map(n =>
         n.notificationId === notificationId ? { ...n, isRead: true } : n
       );
       return {
         notifications: updated,
-        unreadCount: updated.filter(n => !n.isRead).length
+        unreadCount: wasUnread ? Math.max(0, state.unreadCount - 1) : state.unreadCount,
       };
     });
   },
@@ -50,36 +63,32 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   markAllAsRead: async () => {
     const userId = get().activeUserId;
     if (!userId) return;
-    await notificationService.markAllAsRead(userId);
+    const ok = await notificationService.markAllAsRead(userId);
+    if (!ok) {
+      useToastStore.getState().showToast('Không thể đánh dấu tất cả thông báo đã đọc. Vui lòng thử lại.', 'warning');
+      return;
+    }
     set(state => ({
       notifications: state.notifications.map(n => ({ ...n, isRead: true })),
-      unreadCount: 0
+      unreadCount: 0,
     }));
   },
 
   deleteNotification: async (notificationId: number) => {
-    await notificationService.deleteNotification(notificationId);
+    const ok = await notificationService.deleteNotification(notificationId);
+    if (!ok) {
+      useToastStore.getState().showToast('Không thể xóa thông báo. Vui lòng thử lại.', 'warning');
+      return;
+    }
     set(state => {
+      const target = state.notifications.find(n => n.notificationId === notificationId);
+      const wasUnread = target ? !target.isRead : false;
       const updated = state.notifications.filter(n => n.notificationId !== notificationId);
       return {
         notifications: updated,
-        unreadCount: updated.filter(n => !n.isRead).length
+        unreadCount: wasUnread ? Math.max(0, state.unreadCount - 1) : state.unreadCount,
       };
     });
-  },
-
-  addNotification: async (item) => {
-    const newItem = await notificationService.createNotification(item);
-    const activeId = get().activeUserId;
-    if (activeId !== null && Number(activeId) === Number(item.userId)) {
-      set(state => {
-        const updated = [newItem, ...state.notifications];
-        return {
-          notifications: updated,
-          unreadCount: updated.filter(n => !n.isRead).length
-        };
-      });
-    }
   },
 
   clearOnLogout: () => {
@@ -87,7 +96,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
       notifications: [],
       unreadCount: 0,
       activeUserId: null,
-      isLoading: false
+      isLoading: false,
     });
   }
 }));

@@ -1,5 +1,6 @@
 import { apiClient, getStoredUser } from './apiClient';
 import { sharedStore } from './sharedStore';
+import { storageService } from './storageService';
 import { ProductReview } from '../types/review';
 import { PortalSupportTicket, PortalFaqItem } from '../types/portal';
 
@@ -52,7 +53,7 @@ const mapApiReview = (it: any, fallback?: Partial<ProductReview>): ProductReview
   updatedAt: it.updatedAt,
   isBuyerVerified: it.isVerifiedPurchase ?? true,
   isVerifiedPurchase: it.isVerifiedPurchase ?? true,
-  status: it.status === 'HIDDEN' || sharedStore.isReviewHidden(it.reviewId) ? 'HIDDEN' : 'PUBLISHED',
+  status: it.status === 'HIDDEN' ? 'HIDDEN' : 'PUBLISHED',
 });
 
 export interface AdminReviewsQuery {
@@ -142,7 +143,7 @@ export const reviewService = {
         const d = res.data.data;
         const rawItems: any[] = d.items || [];
         const mappedItems: ProductReview[] = rawItems
-          .filter((it) => it.status !== 'HIDDEN' && !sharedStore.isReviewHidden(it.reviewId))
+          .filter((it) => it.status !== 'HIDDEN')
           .map((it) => mapApiReview(it));
 
         const removedCount = rawItems.length - mappedItems.length;
@@ -202,53 +203,16 @@ export const reviewService = {
   async uploadReviewImages(files: File[]): Promise<string[]> {
     if (files.length === 0) return [];
 
-    const presignedRes = await apiClient.post<{ success: boolean; message?: string; data: any[] }>(
-      '/storage/presigned-urls',
-      {
-        storageType: 'REVIEWS',
-        files: files.map((f) => ({
-          fileName: f.name || `review-${Date.now()}.jpg`,
-          contentType: f.type,
-          fileSize: f.size,
-        })),
-      }
-    );
-    const items = presignedRes.data?.data || [];
-    if (items.length !== files.length) {
-      throw new Error('Không nhận đủ liên kết tải ảnh từ máy chủ.');
-    }
-
     const uploadIds: string[] = [];
     for (let i = 0; i < files.length; i++) {
-      const item = items[i];
-      if (!item?.uploadUrl || !item?.uploadId) {
-        throw new Error('Máy chủ trả về liên kết tải ảnh không hợp lệ.');
-      }
-
-      let putRes: Response;
-      try {
-        putRes = await fetch(item.uploadUrl, {
-          method: 'PUT',
-          headers: { 'Content-Type': files[i].type || 'application/octet-stream' },
-          body: files[i],
-        });
-      } catch (err) {
-        // Lỗi mạng / MinIO tắt / trình duyệt chặn (CORS, tiện ích chặn quảng cáo): fetch ném "Failed to fetch"
-        console.warn('[reviewService.uploadReviewImages] PUT lên MinIO lỗi', item.uploadUrl?.split('?')[0], err);
-        throw new Error(
-          `Không kết nối được máy chủ lưu ảnh (${new URL(item.uploadUrl).origin}) để tải "${files[i].name}". Vui lòng thử lại.`
-        );
-      }
-      if (!putRes.ok) {
-        console.warn('[reviewService.uploadReviewImages] MinIO từ chối', putRes.status, await putRes.text().catch(() => ''));
-        throw new Error(`Tải ảnh "${files[i].name}" lên thất bại (HTTP ${putRes.status}).`);
-      }
-
-      await apiClient.post('/storage/confirm', {
-        uploadId: item.uploadId,
-        objectKey: item.objectKey,
+      const file = files[i];
+      const uploaded = await storageService.uploadImageFile({
+        storageType: 'REVIEWS',
+        file,
+        fileName: file.name || `review-${Date.now()}-${i}.jpg`,
+        errorContext: 'reviewService.uploadReviewImages',
       });
-      uploadIds.push(item.uploadId);
+      uploadIds.push(uploaded.uploadId);
     }
     return uploadIds;
   },
@@ -417,7 +381,6 @@ export const reviewService = {
       data: any;
     }>(`/admin/reviews/${id}/reply`, { reply: replyText });
 
-    sharedStore.replyReview(id, replyText);
     return res.data?.data ? mapApiReview(res.data.data) : null;
   },
 
@@ -437,8 +400,10 @@ export const reviewService = {
       data: any;
     }>(`/admin/reviews/${id}/status`, { status: apiStatus });
 
-    const localUpdated = sharedStore.updateReviewStatus(id, status, reviewSnapshot);
-    return res.data?.data ? mapApiReview(res.data.data, reviewSnapshot) : localUpdated;
+    if (res.data?.data) {
+      return mapApiReview(res.data.data, reviewSnapshot);
+    }
+    return reviewSnapshot ? { ...reviewSnapshot, status } : null;
   },
 };
 
@@ -483,7 +448,6 @@ export const ticketService = {
           createdAt: d.createdAt || new Date().toISOString(),
           updatedAt: d.updatedAt,
         };
-        sharedStore.addTicket(mappedTicket);
         return {
           success: true,
           message: res.data.message || 'Gửi phiếu hỗ trợ thành công',
@@ -556,9 +520,6 @@ export const ticketService = {
           createdAt: d.createdAt || new Date().toISOString(),
           updatedAt: d.updatedAt,
         }));
-
-        // Đồng bộ lưu vào sharedStore âm thầm
-        sharedStore.syncTicketsFromBackend(remoteTickets);
 
         // Lọc chính xác theo ID khách hàng
         const userTickets = remoteTickets.filter(t => Number(t.userId) === Number(customerId));
@@ -718,7 +679,6 @@ export const ticketService = {
           createdAt: d.createdAt,
           updatedAt: d.updatedAt,
         };
-        sharedStore.updateTicket(d.ticketId, mappedTicket);
         return {
           success: true,
           message: res.data.message || 'Cập nhật phiếu hỗ trợ thành công',
@@ -842,14 +802,6 @@ export const faqService = {
           createdAt: d.createdAt,
           updatedAt: d.updatedAt,
         };
-        // Đồng bộ sharedStore
-        sharedStore.addFaq({
-          topic: mappedFaq.topic,
-          question: mappedFaq.question,
-          answer: mappedFaq.answer,
-          isVisible: mappedFaq.isVisible,
-          sortOrder: mappedFaq.sortOrder,
-        });
         return {
           success: true,
           message: res.data.message || 'Thêm FAQ thành công',

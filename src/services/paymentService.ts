@@ -30,13 +30,6 @@ export interface PaymentIntentData {
   createdAt: string;
 }
 
-export interface SimulateCallbackPayload {
-  transactionRef: string;
-  success: boolean;
-  amount?: number;
-  note?: string;
-}
-
 export interface SimulateCallbackData {
   paymentId: number;
   transactionRef: string;
@@ -113,43 +106,6 @@ export const paymentService = {
         errObj?.response?.data?.message ||
           errObj?.message ||
           'Không thể khởi tạo phiên thanh toán. Vui lòng thử lại sau.'
-      );
-    }
-  },
-
-  /**
-   * API 10.2: POST /api/v1/payments/simulate-callback
-   * Xác nhận chuyển khoản mô phỏng (Webhook / Admin)
-   */
-  async simulateCallback(payload: SimulateCallbackPayload): Promise<SimulateCallbackData> {
-    try {
-      const res = await apiClient.post<{
-        success: boolean;
-        data: SimulateCallbackData;
-      }>('/payments/simulate-callback', payload);
-
-      if (res.data?.data) {
-        const d = res.data.data;
-        // Cập nhật trạng thái thanh toán sang PAID trong sharedStore
-        const order = sharedStore.getOrderByCode(d.orderCode) || sharedStore.getOrderById(d.orderId);
-        if (order) {
-          order.paymentStatus = 'PAID';
-          if (order.status === 'PENDING_PAYMENT') {
-            sharedStore.transitionOrderStatus(order.orderId, 'WAITING_CONFIRMATION', {
-              performedBy: 'Hệ thống thanh toán tự động (Webhook)',
-              reason: payload.note || 'Xác nhận chuyển khoản thành công',
-            });
-          }
-        }
-        return d;
-      }
-      throw new Error('Không nhận được phản hồi xác nhận thanh toán từ máy chủ.');
-    } catch (error: unknown) {
-      const errObj = error as { response?: { data?: { message?: string } }; message?: string };
-      throw new Error(
-        errObj?.response?.data?.message ||
-          errObj?.message ||
-          'Không thể xử lý callback thanh toán từ máy chủ.'
       );
     }
   },

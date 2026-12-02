@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { apiClient } from '../services/apiClient';
 import { productService, applyActivePromotionsToProducts } from '../services/productService';
 import { categoryService, CategoryItem } from '../services/categoryService';
 import { promotionService, getCountdownParts } from '../services/promotionService';
@@ -67,8 +68,18 @@ interface HeroBannerSlide {
   fallbackUrl: string;
   targetUrl: string;
   ctaText: string;
-  type: 'FLASH_SALE' | 'LAPTOP_PC';
+  type: 'FLASH_SALE' | 'LAPTOP_PC' | string;
   icon: typeof Zap;
+}
+
+interface BackendBannerDto {
+  id?: number;
+  title?: string;
+  subtitle?: string;
+  imageUrl?: string;
+  targetUrl?: string;
+  ctaText?: string;
+  type?: string;
 }
 
 const HERO_BANNERS: HeroBannerSlide[] = [
@@ -110,6 +121,7 @@ export const HomePage: React.FC = () => {
   const [visibleCount, setVisibleCount] = useState<number>(12);
   const [bestSellers, setBestSellers] = useState<Product[]>([]);
   const [categoriesTree, setCategoriesTree] = useState<CategoryItem[]>(DEFAULT_ROOT_CATEGORIES);
+  const [banners, setBanners] = useState<HeroBannerSlide[]>(HERO_BANNERS);
 
   // Flash Sale Auto-slide & Navigation Controls
   const flashSaleSliderRef = useRef<HTMLDivElement>(null);
@@ -121,15 +133,46 @@ export const HomePage: React.FC = () => {
   useEffect(() => {
     const fetchData = async () => {
       setIsLoading(true);
-      // API 3.1, 4.2 & 6.1: Nạp danh mục gốc, sản phẩm, thương hiệu, Flash Sale và khuyến mãi
-      const [allProducts, allBrands, featuredFlashSale, activePromos, topSellers, catsRes] = await Promise.all([
+      // API 3.1, 4.2 & 6.1: Nạp danh mục gốc, banner, sản phẩm, thương hiệu, Flash Sale và khuyến mãi
+      const [allProducts, allBrands, featuredFlashSale, activePromos, topSellers, catsRes, bannersRes] = await Promise.all([
         productService.getProducts(),
         productService.getBrands(),
         productService.getFeaturedProducts('FLASH_SALE', 12).catch(() => []),
         promotionService.getActivePromotions().catch(() => []),
         productService.getFeaturedProducts('BEST_SELLER', 24).catch(() => []),
         categoryService.getCategories(false).catch(() => ({ data: [] })),
+        apiClient.get<{ success?: boolean; data?: BackendBannerDto[] }>('/banners').catch(() => null),
       ]);
+      const rawBanners = bannersRes?.data?.data;
+      if (Array.isArray(rawBanners) && rawBanners.length > 0) {
+        const mappedBanners: HeroBannerSlide[] = rawBanners.map((b, idx) => {
+          const fallback =
+            HERO_BANNERS.find((hb) => hb.type === b.type || hb.id === Number(b.id)) ||
+            HERO_BANNERS[idx % HERO_BANNERS.length];
+          const bannerType = b.type || fallback.type;
+          const isFlash = bannerType === 'FLASH_SALE';
+          return {
+            id: Number(b.id) || idx + 1,
+            title: b.title || fallback.title,
+            subtitle: b.subtitle || fallback.subtitle,
+            tag: fallback.tag,
+            bottomBadge: isFlash
+              ? 'FLASH SALE'
+              : bannerType === 'LAPTOP_PC'
+              ? 'HIỆU NĂNG CAO'
+              : (b.title || fallback.bottomBadge),
+            bottomText: b.subtitle || fallback.bottomText,
+            minioUrl: b.imageUrl || fallback.minioUrl,
+            fallbackUrl: fallback.fallbackUrl,
+            targetUrl: b.targetUrl || fallback.targetUrl,
+            ctaText: b.ctaText || fallback.ctaText,
+            type: bannerType,
+            icon: isFlash ? Zap : Laptop,
+          };
+        });
+        setBanners(mappedBanners);
+        setCurrentBannerSlide(0);
+      }
       let mergedProducts = [...allProducts];
       // Backend fallback trả best-seller (không có promotion) khi không có chiến dịch đang chạy -> bỏ qua
       if (featuredFlashSale && featuredFlashSale.length > 0) {
@@ -142,6 +185,7 @@ export const HomePage: React.FC = () => {
           }
         });
       }
+      let finalBestSellers = topSellers;
       if (activePromos && activePromos.length > 0) {
         const soonestEnd = activePromos
           .map(p => p.endAt)
@@ -149,10 +193,11 @@ export const HomePage: React.FC = () => {
           .sort((a, b) => new Date(a).getTime() - new Date(b).getTime())[0];
         if (soonestEnd) setFlashSaleEndAt(soonestEnd);
         mergedProducts = await applyActivePromotionsToProducts(mergedProducts, activePromos);
+        finalBestSellers = await applyActivePromotionsToProducts(topSellers, activePromos);
       }
       setProducts(mergedProducts);
       setBrands(allBrands);
-      setBestSellers(topSellers);
+      setBestSellers(finalBestSellers);
       if (catsRes && Array.isArray(catsRes.data) && catsRes.data.length > 0) {
         const visibleRoots = catsRes.data.filter((c) => c.isVisible !== false);
         if (visibleRoots.length > 0) setCategoriesTree(visibleRoots);
@@ -167,19 +212,21 @@ export const HomePage: React.FC = () => {
   const [isBannerHovered, setIsBannerHovered] = useState(false);
 
   useEffect(() => {
-    if (isBannerHovered) return;
+    if (isBannerHovered || banners.length <= 1) return;
     const timer = setInterval(() => {
-      setCurrentBannerSlide(prev => (prev + 1) % HERO_BANNERS.length);
+      setCurrentBannerSlide(prev => (prev + 1) % banners.length);
     }, 4500);
     return () => clearInterval(timer);
-  }, [isBannerHovered]);
+  }, [isBannerHovered, banners.length]);
 
   const handlePrevBanner = () => {
-    setCurrentBannerSlide(prev => (prev === 0 ? HERO_BANNERS.length - 1 : prev - 1));
+    if (banners.length === 0) return;
+    setCurrentBannerSlide(prev => (prev === 0 ? banners.length - 1 : prev - 1));
   };
 
   const handleNextBanner = () => {
-    setCurrentBannerSlide(prev => (prev + 1) % HERO_BANNERS.length);
+    if (banners.length === 0) return;
+    setCurrentBannerSlide(prev => (prev + 1) % banners.length);
   };
 
   const flashSaleProducts = useMemo(() => products.filter((p) => p.isFlashSale), [products]);
@@ -302,7 +349,7 @@ export const HomePage: React.FC = () => {
             className="flex transition-transform duration-700 ease-in-out"
             style={{ transform: `translateX(-${currentBannerSlide * 100}%)` }}
           >
-            {HERO_BANNERS.map((banner) => {
+            {banners.map((banner, bannerIdx) => {
               const Icon = banner.icon;
               return (
                 <div
@@ -320,13 +367,15 @@ export const HomePage: React.FC = () => {
                       alt={banner.title}
                       width={1280}
                       height={640}
-                      loading={banner.id === 1 ? 'eager' : 'lazy'}
-                      decoding={banner.id === 1 ? 'sync' : 'async'}
-                      fetchPriority={banner.id === 1 ? 'high' : 'low'}
+                      loading={bannerIdx === 0 ? 'eager' : 'lazy'}
+                      decoding={bannerIdx === 0 ? 'sync' : 'async'}
+                      fetchPriority={bannerIdx === 0 ? 'high' : 'low'}
                       className="w-full h-full object-cover object-center select-none"
                       onError={(e) => {
-                        if (e.currentTarget.src !== banner.fallbackUrl) {
-                          e.currentTarget.src = banner.fallbackUrl;
+                        const img = e.currentTarget;
+                        if (banner.fallbackUrl && !img.dataset.fallbackApplied) {
+                          img.dataset.fallbackApplied = '1';
+                          img.src = banner.fallbackUrl;
                         }
                       }}
                     />
@@ -361,7 +410,7 @@ export const HomePage: React.FC = () => {
                     </div>
 
                     <div className="hidden lg:flex items-center gap-2 px-3 shrink-0">
-                      {HERO_BANNERS.map((_, idx) => (
+                      {banners.map((_, idx) => (
                         <button
                           key={idx}
                           type="button"
@@ -426,7 +475,7 @@ export const HomePage: React.FC = () => {
 
           {/* Chấm phân trang cho di động */}
           <div className="lg:hidden absolute top-3 right-3 sm:top-4 sm:right-5 z-20 flex items-center gap-1.5 bg-black/60 px-2.5 py-1.5 rounded-full border border-white/15">
-            {HERO_BANNERS.map((_, idx) => (
+            {banners.map((_, idx) => (
               <button
                 key={idx}
                 onClick={(e) => {

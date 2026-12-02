@@ -4,7 +4,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import { OtpInput, OtpInputStatus } from '../components/common/OtpInput';
 import { PasswordInput } from '../components/common/PasswordInput';
-import { sharedStore } from '../services/sharedStore';
+import { ticketService } from '../services/feedbackService';
 import { userService } from '../services/userService';
 import { UserAddress, parseAddressComponents, formatFullAddress } from '../types/user';
 import { isValidEmail } from '../utils/validators';
@@ -63,21 +63,27 @@ export const AccountPage: React.FC = () => {
   const [supportCount, setSupportCount] = useState(0);
 
   useEffect(() => {
-    const updateCount = () => {
-      const all = sharedStore.getTickets();
+    let active = true;
+    const loadSupportCount = async () => {
       if (!user || !user.userId) {
-        setSupportCount(0);
+        if (active) setSupportCount(0);
         return;
       }
-      // Lọc chính xác theo ID khách hàng (userId)
-      const myTickets = all.filter(t => Number(t.userId) === Number(user.userId));
-      setSupportCount(myTickets.length);
+      try {
+        const res = await ticketService.getUserTickets(user.userId);
+        if (active && Array.isArray(res?.tickets)) {
+          setSupportCount(res.tickets.length);
+        }
+      } catch {
+        if (active) setSupportCount(0);
+      }
     };
 
-    updateCount();
-    const unsub = sharedStore.subscribe(updateCount);
-    return () => unsub();
-  }, [user]);
+    loadSupportCount();
+    return () => {
+      active = false;
+    };
+  }, [user?.userId, activeTab]);
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
@@ -545,11 +551,13 @@ export const AccountPage: React.FC = () => {
   const handleSetDefaultAddress = async (addressId: number) => {
     try {
       await userService.setDefaultAddress(addressId);
+      setDefaultAddress(addressId);
       showToast('Đã đặt làm địa chỉ nhận hàng mặc định!', 'success');
     } catch (err: any) {
       console.warn('API setDefaultAddress err', err);
+      showToast(err?.message || 'Không thể đặt địa chỉ làm mặc định. Vui lòng thử lại.', 'error');
+      return;
     }
-    setDefaultAddress(addressId);
   };
 
   // API 2.7: DELETE /api/v1/users/addresses/{addressId}
@@ -562,14 +570,12 @@ export const AccountPage: React.FC = () => {
 
     try {
       await userService.deleteAddress(addressId);
+      deleteAddress(addressId);
       showToast('Đã xóa địa chỉ nhận hàng thành công!', 'success');
     } catch (err: any) {
-      if (err.statusCode === 400) {
-        showToast(err.message, 'error');
-        return;
-      }
+      showToast(err?.message || 'Không thể xóa địa chỉ nhận hàng. Vui lòng thử lại.', 'error');
+      return;
     }
-    deleteAddress(addressId);
   };
 
 

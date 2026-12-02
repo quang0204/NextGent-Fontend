@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { 
   LayoutDashboard, 
@@ -176,6 +176,8 @@ export const AdminPortalPage: React.FC = () => {
   const [realtimeBanner, setRealtimeBanner] = useState<PortalRealtimeEvent | null>(null);
   const [unreadByTab, setUnreadByTab] = useState<Partial<Record<PortalTab, number>>>({});
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
 
   useEffect(() => {
     if (!isAuthenticated || !token || (userRole !== 'ADMIN' && userRole !== 'STAFF')) {
@@ -192,7 +194,7 @@ export const AdminPortalPage: React.FC = () => {
       hideTimer = window.setTimeout(() => setRealtimeBanner(null), 5000);
 
       const targetTab = (evt.domain as PortalTab) || 'ORDERS';
-      if (targetTab !== activeTab && VALID_PORTAL_TABS.includes(targetTab)) {
+      if (targetTab !== activeTabRef.current && VALID_PORTAL_TABS.includes(targetTab)) {
         setUnreadByTab((prev) => ({
           ...prev,
           [targetTab]: (prev[targetTab] || 0) + 1,
@@ -205,7 +207,7 @@ export const AdminPortalPage: React.FC = () => {
       unsubEvents();
       if (hideTimer !== null) window.clearTimeout(hideTimer);
     };
-  }, [isAuthenticated, token, userRole, activeTab]);
+  }, [isAuthenticated, token, userRole]);
 
   useEffect(() => {
     return () => {

@@ -1,4 +1,5 @@
 import { apiClient } from './apiClient';
+import { storageService } from './storageService';
 import { PortalReturnRequest } from '../types/portal';
 
 export interface CreateReturnRequestPayload {
@@ -58,29 +59,6 @@ export interface InspectReturnPayload {
   rejectReason?: string;
 }
 
-const RETURN_INSPECT_CACHE_KEY = 'ng_return_inspect_cache';
-
-const getInspectCache = (): Record<number, { status: string; inspectionResult: string; inspectedBy: string; inspectedAt: string }> => {
-  try {
-    const raw = typeof window !== 'undefined' ? localStorage.getItem(RETURN_INSPECT_CACHE_KEY) : null;
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-};
-
-const saveInspectCache = (id: number, entry: { status: string; inspectionResult: string; inspectedBy: string; inspectedAt: string } | null) => {
-  try {
-    if (typeof window === 'undefined') return;
-    const cache = getInspectCache();
-    if (entry) cache[id] = entry;
-    else delete cache[id];
-    localStorage.setItem(RETURN_INSPECT_CACHE_KEY, JSON.stringify(cache));
-  } catch {
-    // ignore
-  }
-};
-
 const mapReturnOrderItems = (rawItems: any[]) =>
   (rawItems || []).map((it: any) => ({
     variantId: it.variantId,
@@ -90,12 +68,7 @@ const mapReturnOrderItems = (rawItems: any[]) =>
     unitPrice: Number(it.unitPrice || 0),
   }));
 
-type InspectCacheMap = Record<
-  number,
-  { status: string; inspectionResult: string; inspectedBy: string; inspectedAt: string }
->;
-
-const mapApiReturnItem = (it: any, inspectCache: InspectCacheMap = {}): PortalReturnRequest => {
+const mapApiReturnItem = (it: any): PortalReturnRequest => {
   let items = mapReturnOrderItems(it.items);
 
   // Lọc chính xác sản phẩm yêu cầu hoàn trả nếu là hoàn trả một phần:
@@ -120,12 +93,6 @@ const mapApiReturnItem = (it: any, inspectCache: InspectCacheMap = {}): PortalRe
     }
   }
 
-  const cachedInspect =
-    it.status === 'PENDING' && !it.inspectionResult ? inspectCache[it.returnId] : undefined;
-  if (it.status !== 'PENDING' && inspectCache[it.returnId]) {
-    saveInspectCache(it.returnId, null);
-  }
-
   const refundAmount =
     it.refundAmount !== null && it.refundAmount !== undefined
       ? Number(it.refundAmount)
@@ -135,14 +102,14 @@ const mapApiReturnItem = (it: any, inspectCache: InspectCacheMap = {}): PortalRe
     returnId: it.returnId,
     orderId: it.orderId,
     orderCode: it.orderCode,
-    userId: it.customer?.userId || it.userId || 101,
+    userId: Number(it.customer?.userId ?? it.userId ?? 0),
     requestedBy: it.customer?.fullName || it.requestedBy || 'Khách hàng',
     phone: it.customer?.phone || it.phone || '',
     reason: it.reason,
-    status: (cachedInspect?.status || it.status) as PortalReturnRequest['status'],
-    inspectionResult: it.inspectionResult || cachedInspect?.inspectionResult,
-    inspectedBy: it.inspectedBy || cachedInspect?.inspectedBy,
-    inspectedAt: it.inspectedAt || cachedInspect?.inspectedAt,
+    status: it.status as PortalReturnRequest['status'],
+    inspectionResult: it.inspectionResult,
+    inspectedBy: it.inspectedBy,
+    inspectedAt: it.inspectedAt,
     refundAmount,
     orderTotalAmount: it.orderTotalAmount,
     rejectReason: it.rejectReason,
@@ -154,32 +121,9 @@ const mapApiReturnItem = (it: any, inspectCache: InspectCacheMap = {}): PortalRe
   };
 };
 
-const normalizeReturnImageMimeType = (file: File): string => {
-  const raw = (file.type || '').trim().toLowerCase().split(';')[0].trim();
-  if (raw === 'image/jpg') return 'image/jpeg';
-  if (raw) return raw;
-  const ext = (file.name || '').split('.').pop()?.trim().toLowerCase();
-  switch (ext) {
-    case 'jpg':
-    case 'jpeg':
-      return 'image/jpeg';
-    case 'png':
-      return 'image/png';
-    case 'webp':
-      return 'image/webp';
-    case 'gif':
-      return 'image/gif';
-    default:
-      return 'image/jpeg';
-  }
-};
-
 export const returnService = {
   /**
-   * Tải ảnh chứng minh tình trạng sản phẩm đổi trả lên MinIO trước khi gửi API 11.1:
-   * 1) POST /storage/presigned-urls (storageType = RETURNS)
-   * 2) PUT từng ảnh lên uploadUrl
-   * 3) POST /storage/confirm để lấy URL bền vững & uploadId
+   * Tải ảnh chứng minh tình trạng sản phẩm đổi trả lên MinIO qua storageService trước khi gửi API 11.1
    */
   async uploadReturnEvidenceImages(
     files: File[]
@@ -188,115 +132,17 @@ export const returnService = {
       return { urls: [], uploadIds: [] };
     }
 
-    const normalizedContentTypes = files.map(normalizeReturnImageMimeType);
-    let items: Array<{
-      uploadId: string;
-      uploadUrl: string;
-      objectKey: string;
-      contentType?: string;
-      requiredHeaders?: Record<string, string>;
-    }> = [];
-    try {
-      const presignedRes = await apiClient.post<{
-        success: boolean;
-        message?: string;
-        data: Array<{
-          uploadId: string;
-          uploadUrl: string;
-          objectKey: string;
-          contentType?: string;
-          requiredHeaders?: Record<string, string>;
-        }>;
-      }>('/storage/presigned-urls', {
-        storageType: 'RETURNS',
-        files: files.map((f, idx) => ({
-          fileName: f.name || `return-evidence-${Date.now()}.jpg`,
-          contentType: normalizedContentTypes[idx],
-          fileSize: f.size,
-        })),
-      });
-      items = presignedRes.data?.data || [];
-    } catch (err: any) {
-      throw new Error(
-        err?.response?.data?.message ||
-          err?.message ||
-          'Không thể khởi tạo phiên tải ảnh chứng minh.'
-      );
-    }
-
-    if (items.length !== files.length) {
-      throw new Error('Không nhận đủ liên kết tải ảnh chứng minh từ máy chủ.');
-    }
-
     const urls: string[] = [];
     const uploadIds: string[] = [];
 
-    for (let i = 0; i < files.length; i++) {
-      const item = items[i];
-      if (!item?.uploadUrl || !item?.uploadId) {
-        throw new Error('Máy chủ trả về liên kết tải ảnh không hợp lệ.');
-      }
-
-      const uploadContentType =
-        item.requiredHeaders?.['Content-Type'] ||
-        item.requiredHeaders?.['content-type'] ||
-        item.contentType ||
-        normalizedContentTypes[i];
-
-      let putRes: Response;
-      try {
-        putRes = await fetch(item.uploadUrl, {
-          method: 'PUT',
-          headers: { 'Content-Type': uploadContentType },
-          body: files[i],
-        });
-      } catch (err) {
-        console.warn(
-          '[returnService.uploadReturnEvidenceImages] PUT lên MinIO lỗi',
-          item.uploadUrl?.split('?')[0],
-          err
-        );
-        throw new Error(
-          `Không kết nối được máy chủ lưu ảnh để tải "${files[i].name}". Vui lòng thử lại.`
-        );
-      }
-      if (!putRes.ok) {
-        console.warn('[returnService.uploadReturnEvidenceImages] MinIO từ chối', putRes.status);
-        throw new Error(`Tải ảnh "${files[i].name}" lên thất bại (HTTP ${putRes.status}).`);
-      }
-
-      try {
-        const confirmRes = await apiClient.post<{
-          success: boolean;
-          message?: string;
-          data?: {
-            uploadId?: string;
-            objectKey?: string;
-            accessUrl?: string;
-            imageUrl?: string;
-            canonicalUrl?: string;
-          };
-        }>('/storage/confirm', {
-          uploadId: item.uploadId,
-          objectKey: item.objectKey,
-        });
-
-        const confirmData = confirmRes.data?.data;
-        const resolvedUrl =
-          confirmData?.imageUrl || confirmData?.canonicalUrl || confirmData?.accessUrl;
-        if (!resolvedUrl) {
-          throw new Error(`Không nhận được đường dẫn ảnh sau khi xác nhận "${files[i].name}".`);
-        }
-
-        urls.push(resolvedUrl);
-        uploadIds.push(confirmData?.uploadId || item.uploadId);
-      } catch (err: any) {
-        throw new Error(
-          err?.response?.data?.message ||
-            err?.message ||
-            `Xác nhận ảnh "${files[i].name}" thất bại.`
-        );
-      }
+    for (const file of files) {
+      const uploaded = await storageService.uploadImageFile({
+        storageType: 'RETURNS',
+        file,
+        errorContext: 'ảnh chứng minh',
+      });
+      urls.push(uploaded.imageUrl);
+      uploadIds.push(uploaded.uploadId);
     }
 
     return { urls, uploadIds };
@@ -410,9 +256,8 @@ export const returnService = {
 
       if (res.data?.data) {
         const d = res.data.data;
-        const inspectCache = getInspectCache();
         const mappedItems: PortalReturnRequest[] = (d.items || []).map((it) =>
-          mapApiReturnItem(it, inspectCache)
+          mapApiReturnItem(it)
         );
 
         return {
@@ -453,17 +298,6 @@ export const returnService = {
         message: string;
         data: any;
       }>(`/admin/returns/${id}/inspect`, payload);
-
-      if (payload.status === 'INSPECTING') {
-        saveInspectCache(id, {
-          status: 'INSPECTING',
-          inspectionResult: payload.inspectionResult,
-          inspectedBy: res.data?.data?.inspectedBy || 'Nhân viên kỹ thuật',
-          inspectedAt: res.data?.data?.inspectedAt || new Date().toISOString(),
-        });
-      } else {
-        saveInspectCache(id, null);
-      }
 
       return res.data;
     } catch (err: any) {

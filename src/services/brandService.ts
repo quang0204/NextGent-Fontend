@@ -1,4 +1,12 @@
 import { apiClient } from './apiClient';
+import {
+  storageService,
+  normalizeImageMimeType,
+  StoragePresignedUploadItem,
+  StorageFileResponse as SharedStorageFileResponse,
+} from './storageService';
+
+export { normalizeImageMimeType };
 
 export interface BrandItem {
   brandId: number;
@@ -21,50 +29,8 @@ export interface BrandPayload {
   categoryIds?: number[];
 }
 
-export interface PresignedUploadItem {
-  uploadId: string;
-  objectKey: string;
-  uploadUrl: string;
-  expiresAt: string;
-  requiredHeaders?: Record<string, string>;
-}
-
-const EXT_TO_IMAGE_MIME: Record<string, string> = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  gif: 'image/gif',
-  svg: 'image/svg+xml',
-};
-
-/**
- * Chuẩn hóa MIME type trước khi xin presigned URL và upload PUT lên MinIO.
- * Đảm bảo khớp logic normalizeMimeType phía Backend (image/jpg -> image/jpeg, lowercase).
- */
-export function normalizeImageMimeType(mimeType?: string | null, fileName?: string): string {
-  const clean = (mimeType || '').trim().toLowerCase().split(';')[0].trim();
-  if (clean === 'image/jpg') {
-    return 'image/jpeg';
-  }
-  if (clean.startsWith('image/')) {
-    return clean;
-  }
-  const ext = (fileName || '').split('.').pop()?.trim().toLowerCase();
-  if (ext && EXT_TO_IMAGE_MIME[ext]) {
-    return EXT_TO_IMAGE_MIME[ext];
-  }
-  return 'image/png';
-}
-
-export interface StorageFileResponse {
-  uploadId: string;
-  objectKey: string;
-  canonicalUrl: string;
-  accessUrl: string;
-  brandId?: number;
-  status: string;
-}
+export type PresignedUploadItem = StoragePresignedUploadItem;
+export type StorageFileResponse = SharedStorageFileResponse & { brandId?: number };
 
 export interface ApiResponse<T> {
   success: boolean;
@@ -112,12 +78,6 @@ export const brandService = {
     return req;
   },
 
-  // API 3.7: Chi tiết thương hiệu (Public/Admin)
-  async getBrandById(id: number): Promise<ApiResponse<BrandItem>> {
-    const res = await apiClient.get<ApiResponse<BrandItem>>(`/brands/${id}`);
-    return res.data;
-  },
-
   // API 3.8: Thêm mới thương hiệu (STAFF / ADMIN)
   async createBrand(payload: BrandPayload): Promise<ApiResponse<BrandItem>> {
     const res = await apiClient.post<ApiResponse<BrandItem>>('/admin/brands', payload);
@@ -147,43 +107,25 @@ export const brandService = {
   },
 
   // Storage API 1: Tạo liên kết Presigned URL tải ảnh trực tiếp lên MinIO
-  async createPresignedUrls(payload: {
+  createPresignedUrls(payload: {
     storageType: 'BRANDS';
     brandId?: number;
     files: Array<{ fileName: string; contentType: string; fileSize: number }>;
   }): Promise<ApiResponse<PresignedUploadItem[]>> {
-    const res = await apiClient.post<ApiResponse<PresignedUploadItem[]>>('/storage/presigned-urls', payload);
-    return res.data;
+    return storageService.createPresignedUrls(payload);
   },
 
   // Storage API 2: Tải dữ liệu nhị phân trực tiếp lên MinIO bằng HTTP PUT
-  async uploadBinaryToMinio(
+  uploadBinaryToMinio(
     uploadUrl: string,
     file: File | Blob,
     requiredHeaders?: Record<string, string>
   ): Promise<void> {
-    const fileName = file instanceof File ? file.name : undefined;
-    const contentType =
-      requiredHeaders?.['Content-Type'] ||
-      requiredHeaders?.['content-type'] ||
-      normalizeImageMimeType(file.type, fileName);
-
-    const response = await fetch(uploadUrl, {
-      method: 'PUT',
-      headers: {
-        ...requiredHeaders,
-        'Content-Type': contentType,
-      },
-      body: file,
-    });
-    if (!response.ok) {
-      throw new Error(`Tải lên MinIO thất bại (HTTP ${response.status})`);
-    }
+    return storageService.uploadBinaryToMinio(uploadUrl, file, requiredHeaders);
   },
 
   // Storage API 3: Xác nhận tải lên hoàn tất và kiểm tra magic bytes
-  async confirmUpload(payload: { uploadId: string; objectKey: string }): Promise<ApiResponse<StorageFileResponse>> {
-    const res = await apiClient.post<ApiResponse<StorageFileResponse>>('/storage/confirm', payload);
-    return res.data;
+  confirmUpload(payload: { uploadId: string; objectKey: string }): Promise<ApiResponse<StorageFileResponse>> {
+    return storageService.confirmUpload(payload);
   },
 };

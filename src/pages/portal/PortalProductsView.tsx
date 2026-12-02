@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { sharedStore } from '../../services/sharedStore';
 import { productService } from '../../services/productService';
+import { storageService } from '../../services/storageService';
 import { categoryService } from '../../services/categoryService';
 import { brandService } from '../../services/brandService';
 import { inventoryService } from '../../services/inventoryService';
@@ -442,50 +443,6 @@ export const PortalProductsView: React.FC = () => {
 
     setAddFormErrors({});
 
-    const newProdId = Date.now();
-
-    const createdVariants: ProductVariant[] = draftVariants.map((dv, idx) => {
-      const effectiveSalePrice = dv.salePrice > 0 ? dv.salePrice : dv.listPrice;
-      const varName = variantSchemaService.buildVariantName(newProdName.trim(), dv, variantSchema);
-      return {
-        variantId: newProdId + idx + 1,
-        productId: newProdId,
-        sku: dv.sku.trim().toUpperCase(),
-        variantName: varName,
-        color: dv.color,
-        colorHex: dv.colorHex || '#000000',
-        ramGb: dv.ramGb,
-        romGb: dv.romGb,
-        connectionType: dv.connectionType,
-        attributes: dv.attributes,
-        listPrice: dv.listPrice,
-        salePrice: effectiveSalePrice,
-        onHandQty: dv.initialStock,
-        reservedQty: 0,
-        availableQty: dv.initialStock,
-        imageUrl: newThumbnail,
-        isActive: dv.isActive
-      };
-    });
-
-    const newProd: Product = {
-      productId: newProdId,
-      name: newProdName.trim(),
-      brandName: newBrand,
-      categoryName: newCategory,
-      description: newDescription.trim(),
-      isInstallment0: true,
-      warrantyPolicy: newWarranty.trim(),
-      thumbnail: newThumbnail.trim(),
-      gallery: newGallery.length > 0 ? newGallery : (newThumbnail.trim() ? [newThumbnail.trim()] : []),
-      variants: createdVariants,
-      rating: 5.0,
-      reviewCount: 0,
-      soldCount: 0,
-      specGroups: newSpecGroups,
-      highlights: []
-    };
-
     const matchedCategory = categories.find(c => c.name.toLowerCase() === newCategory.toLowerCase());
     const matchedBrand = brands.find(b => b.name.toLowerCase() === newBrand.toLowerCase());
 
@@ -541,25 +498,10 @@ export const PortalProductsView: React.FC = () => {
         })),
       });
 
-      const currentInventories = sharedStore.getInventories();
-      const newInventoryRecords = createdVariants.map(v => ({
-        variantId: v.variantId,
-        productId: newProdId,
-        productName: newProdName.trim(),
-        sku: v.sku,
-        color: v.color,
-        romGb: v.romGb,
-        onHandQty: v.onHandQty,
-        reservedQty: 0,
-        availableQty: v.availableQty,
-        minThreshold: 5,
-        status: 'IN_STOCK' as const
-      }));
-      localStorage.setItem('np_inventory_v2', JSON.stringify([...newInventoryRecords, ...currentInventories]));
-      sharedStore.addProduct(newProd);
-
       const liveProds = await productService.getAdminProducts().catch(() => []);
-      setProducts(liveProds && liveProds.length > 0 ? liveProds : [...sharedStore.getProducts()]);
+      if (liveProds && liveProds.length > 0) {
+        setProducts(liveProds);
+      }
       setShowAddModal(false);
       setNewProdName('');
       setNewDescription('');
@@ -570,7 +512,7 @@ export const PortalProductsView: React.FC = () => {
       setNewSpecGroups([]);
       setDraftVariants([createEmptyDraftVariant()]);
       setAddFormErrors({});
-      showToast(`Đã thêm sản phẩm "${newProd.name}" với ${createdVariants.length} biến thể SKU thành công!`, 'success');
+      showToast(`Đã thêm sản phẩm "${newProdName.trim()}" với ${draftVariants.length} biến thể SKU thành công!`, 'success');
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'Không thể thêm sản phẩm lên máy chủ.';
       showToast(msg, 'error');
@@ -593,14 +535,9 @@ export const PortalProductsView: React.FC = () => {
       try {
         await productService.updateProductStatus(p.productId, 'INACTIVE', 'Quản trị viên chuyển trạng thái sang INACTIVE');
 
-        const updatedVariants = Array.isArray(p.variants)
-          ? p.variants.map(v => ({ ...v }))
-          : [];
-        sharedStore.updateProduct(p.productId, {
-          status: 'INACTIVE',
-          variants: updatedVariants
-        });
-        setProducts([...sharedStore.getProducts()]);
+        setProducts(prev =>
+          prev.map(item => (item.productId === p.productId ? { ...item, status: 'INACTIVE' } : item))
+        );
 
         const prods = await productService.getAdminProducts().catch(() => []);
         if (prods && prods.length > 0) setProducts(prods);
@@ -649,7 +586,6 @@ export const PortalProductsView: React.FC = () => {
 
       const variants = Array.isArray(p.variants) ? p.variants : [];
       const keptPausedIds: number[] = [];
-      const updatedVariants = [];
 
       for (const v of variants) {
         const vid = Number(v.variantId);
@@ -662,15 +598,9 @@ export const PortalProductsView: React.FC = () => {
         } else if (!enableAllVariants && v.isActive === false) {
           await productService.updateAdminVariant(vid, { isActive: true }).catch(() => {});
         }
-        updatedVariants.push({ ...v, isActive: shouldBeActive });
       }
 
       savePausedVariantIds(p.productId, keptPausedIds);
-      sharedStore.updateProduct(p.productId, {
-        status: 'ACTIVE',
-        variants: updatedVariants,
-      });
-      setProducts([...sharedStore.getProducts()]);
 
       const prods = await productService.getAdminProducts().catch(() => []);
       if (prods && prods.length > 0) setProducts(prods);
@@ -784,37 +714,11 @@ export const PortalProductsView: React.FC = () => {
     file: File,
     prodId?: number
   ): Promise<{ imageUrl: string; uploadId: string; objectKey: string }> => {
-    const ext = file.name.split('.').pop() || 'png';
-    const contentType = file.type || 'image/png';
-    const fileName = file.name.includes('.') ? file.name : `prod-${Date.now()}.${ext}`;
-
-    const presignedRes = await productService.createPresignedUrls({
+    return storageService.uploadImageFile({
       storageType: 'PRODUCTS',
-      ...(prodId !== undefined ? { productId: prodId } : {}),
-      files: [{ fileName, contentType, fileSize: file.size }],
+      file,
+      productId: prodId,
     });
-
-    const item = presignedRes.data?.[0];
-    if (!item || !item.uploadUrl) {
-      throw new Error('Không nhận được liên kết tải lên từ máy chủ MinIO!');
-    }
-
-    await productService.uploadBinaryToMinio(item.uploadUrl, file);
-
-    const confirmRes = await productService.confirmUpload({
-      uploadId: item.uploadId,
-      objectKey: item.objectKey,
-    });
-
-    const finalUrl = confirmRes.data?.imageUrl || confirmRes.data?.canonicalUrl || confirmRes.data?.accessUrl;
-    if (!finalUrl) {
-      throw new Error('Máy chủ không trả về URL ảnh sau khi xác nhận!');
-    }
-    return {
-      imageUrl: finalUrl,
-      uploadId: confirmRes.data?.uploadId || item.uploadId,
-      objectKey: confirmRes.data?.objectKey || item.objectKey,
-    };
   };
 
   const [isUploadingThumbnail, setIsUploadingThumbnail] = useState(false);
@@ -913,19 +817,6 @@ export const PortalProductsView: React.FC = () => {
           ...(v.inventory || {}),
           minThreshold: minThresh
         }
-      });
-
-      sharedStore.updateVariant(editingProduct.productId, v.variantId, {
-        sku,
-        listPrice: payload.listPrice,
-        salePrice: payload.salePrice,
-        color: payload.color,
-        ramGb: payload.ramGb,
-        romGb: payload.romGb,
-        connectionType: payload.connectionType,
-        attributes: payload.attributes,
-        isActive: payload.isActive,
-        variantName: updatedVarName
       });
 
       setProducts(prev => prev.map(p => {
@@ -1177,18 +1068,6 @@ export const PortalProductsView: React.FC = () => {
               attributes: v.attributes,
               imageUrl: varImageUrl
             });
-            sharedStore.updateVariant(editingProduct.productId, v.variantId, {
-              sku: (v.sku || '').trim().toUpperCase(),
-              listPrice: effectiveList,
-              salePrice: effectiveSale,
-              color: v.color,
-              ramGb: v.ramGb,
-              romGb: v.romGb,
-              connectionType: v.connectionType,
-              attributes: v.attributes,
-              imageUrl: varImageUrl,
-              isActive: v.isActive !== false
-            });
           } catch (varErr) {
             console.warn('[PortalProductsView] Error saving variant in product edit', v.sku, varErr);
             throw varErr;
@@ -1203,35 +1082,8 @@ export const PortalProductsView: React.FC = () => {
         savePausedVariantIds(editingProduct.productId, pausedIds);
       }
 
-      sharedStore.updateProduct(editingProduct.productId, {
-        name: editProdName.trim(),
-        categoryName: editProdCategory,
-        brandName: editProdBrand,
-        thumbnail: trimmedThumb || finalGallery[0] || '',
-        gallery: finalGallery,
-        description: editProdDescription.trim(),
-        warrantyPolicy: editProdWarrantyPolicy.trim(),
-        status: editProdStatus,
-        specGroups: editProdSpecGroups,
-        variants: (editingProduct.variants || []).map(orig => {
-          const edited = editProdVariants.find(ev => Number(ev.variantId) === Number(orig.variantId));
-          return edited ? { ...orig, ...edited, isActive: edited.isActive !== false } : orig;
-        }),
-      });
-
-      sharedStore.addAuditLog({
-        performedBy: 'Nguyễn Thế Minh (Admin)',
-        action: 'UPDATE_PRODUCT_MEDIA',
-        entityName: 'Products',
-        entityId: String(editingProduct.productId),
-        oldValue: `Sản phẩm #${editingProduct.productId}`,
-        newValue: `Cập nhật thông tin chung, ${finalGallery.length} ảnh và ${specsPayload.length} thông số kỹ thuật cho "${editProdName}"`
-      });
-
-      setProducts([...sharedStore.getProducts()]);
-      productService.getAdminProducts().then(prods => {
-        if (prods && prods.length > 0) setProducts(prods);
-      }).catch(() => {});
+      const prods = await productService.getAdminProducts().catch(() => []);
+      if (prods && prods.length > 0) setProducts(prods);
       alert(`Đã cập nhật thông tin sản phẩm và thông số kỹ thuật thành công!`);
       handleCloseEditModal();
     } catch (err: any) {
@@ -1356,34 +1208,21 @@ export const PortalProductsView: React.FC = () => {
       return;
     }
 
-    const ok = sharedStore.updateVariant(editingVariant.prodId, editingVariant.variant.variantId, partialVariant);
-
-    if (ok) {
-      sharedStore.addAuditLog({
-        performedBy: 'Nguyễn Thế Minh (Admin)',
-        action: 'UPDATE_VARIANT_MEDIA_PRICE',
-        entityName: 'ProductVariants',
-        entityId: editingVariant.variant.sku,
-        oldValue: `Ảnh: ${editingVariant.variant.imageUrl? 'Có': 'Chưa có'} | Giá: ${formatVND(editingVariant.variant.salePrice)}`,
-        newValue: `Cập nhật thông số & giá bán biến thể SKU ${editingVariant.variant.sku}: ${formatVND(editSalePrice)}`
+    // Cập nhật ngay danh sách sản phẩm trong view
+    setProducts(prev => prev.map(p => {
+      if (p.productId !== editingVariant.prodId) return p;
+      const nextVariants = (p.variants || []).map(v => {
+        if (v.variantId !== editingVariant.variant.variantId) return v;
+        return { ...v, ...partialVariant };
       });
+      return { ...p, variants: nextVariants };
+    }));
 
-      // Cập nhật ngay danh sách sản phẩm trong view
-      setProducts(prev => prev.map(p => {
-        if (p.productId !== editingVariant.prodId) return p;
-        const nextVariants = (p.variants || []).map(v => {
-          if (v.variantId !== editingVariant.variant.variantId) return v;
-          return { ...v, ...partialVariant };
-        });
-        return { ...p, variants: nextVariants };
-      }));
-
-      alert(`Đã cập nhật thông số và giá cho biến thể SKU ${editingVariant.variant.sku} thành công!`);
-      productService.getAdminProducts().then(prods => {
-        if (prods && prods.length > 0) setProducts(prods);
-      });
-      setEditingVariant(null);
-    }
+    alert(`Đã cập nhật thông số và giá cho biến thể SKU ${editingVariant.variant.sku} thành công!`);
+    productService.getAdminProducts().then(prods => {
+      if (prods && prods.length > 0) setProducts(prods);
+    }).catch(() => {});
+    setEditingVariant(null);
   };
 
   // Phân trang sản phẩm

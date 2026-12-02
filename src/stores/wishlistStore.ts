@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { wishlistService } from '../services/wishlistService';
+import { useToastStore } from './toastStore';
 
 interface WishlistStore {
   productIds: number[];
@@ -20,23 +21,23 @@ const getWishlistKey = (userId?: number | null): string => {
 
 const getInitialWishlist = (): { productIds: number[]; userId: number | null } => {
   try {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
     const rawUser = localStorage.getItem('nextpick_user_v2');
     const user = rawUser ? JSON.parse(rawUser) : null;
-    const userId = user?.userId || null;
-    const key = getWishlistKey(userId);
-
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      return { productIds: JSON.parse(raw), userId };
+    const userId = token && user?.userId ? Number(user.userId) : null;
+    if (!userId) {
+      return { productIds: [], userId: null };
     }
 
-    // Migration fallback nếu có dữ liệu demo từ trước
-    const oldRaw = localStorage.getItem('nextpick_wishlist_v1');
-    const initialIds = oldRaw ? JSON.parse(oldRaw) : [1, 2];
-    localStorage.setItem(key, JSON.stringify(initialIds));
-    return { productIds: initialIds, userId };
+    const key = getWishlistKey(userId);
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return { productIds: Array.isArray(parsed) ? parsed : [], userId };
+    }
+    return { productIds: [], userId };
   } catch {
-    return { productIds: [1, 2], userId: null };
+    return { productIds: [], userId: null };
   }
 };
 
@@ -48,42 +49,76 @@ export const useWishlistStore = create<WishlistStore>((set, get) => ({
   currentUserId: initial.userId,
 
   switchUser: (newUserId: number | null) => {
+    if (!newUserId) {
+      set({ currentUserId: null, productIds: [] });
+      return;
+    }
     const key = getWishlistKey(newUserId);
     try {
       const raw = localStorage.getItem(key);
-      const ids = raw ? JSON.parse(raw) : (newUserId ? [] : [1, 2]);
-      set({ currentUserId: newUserId, productIds: ids });
+      const parsed = raw ? JSON.parse(raw) : [];
+      set({ currentUserId: newUserId, productIds: Array.isArray(parsed) ? parsed : [] });
     } catch {
       set({ currentUserId: newUserId, productIds: [] });
+    }
+    if (typeof window !== 'undefined' && localStorage.getItem('access_token')) {
+      void get().syncWithBackend();
     }
   },
 
   toggleWishlist: (productId: number) => {
-    const current = get().productIds;
-    const exists = current.includes(productId);
-    let updated: number[];
-    if (exists) {
-      updated = current.filter(id => id !== productId);
-    } else {
-      updated = [...current, productId];
+    const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
+    if (!token) {
+      useToastStore.getState().showToast('Vui lòng đăng nhập để lưu sản phẩm yêu thích.', 'warning');
+      return get().productIds.includes(productId);
     }
+
+    if (wishlistPendingMap[productId]) {
+      return get().productIds.includes(productId);
+    }
+
+    const current = get().productIds;
+    const wasInWishlist = current.includes(productId);
+    const updated = wasInWishlist
+      ? current.filter(id => id !== productId)
+      : [...current, productId];
+
     const key = getWishlistKey(get().currentUserId);
     localStorage.setItem(key, JSON.stringify(updated));
     set({ productIds: updated });
 
-    // Chống race condition khi click nhanh: Chỉ gửi API ngầm nếu không có request cùng productId đang chạy
-    if (!wishlistPendingMap[productId]) {
-      wishlistPendingMap[productId] = true;
-      wishlistService.toggleWishlist(productId)
-        .catch(err => {
-          console.warn('[wishlistStore] toggleWishlist API failed, kept local state', err);
-        })
-        .finally(() => {
-          delete wishlistPendingMap[productId];
-        });
-    }
+    wishlistPendingMap[productId] = true;
+    wishlistService.toggleWishlist(productId)
+      .then((res) => {
+        if (typeof res?.isFavorite === 'boolean') {
+          const latest = get().productIds;
+          const synced = res.isFavorite
+            ? (latest.includes(productId) ? latest : [...latest, productId])
+            : latest.filter(id => id !== productId);
+          localStorage.setItem(getWishlistKey(get().currentUserId), JSON.stringify(synced));
+          set({ productIds: synced });
+        }
+      })
+      .catch((err: any) => {
+        // Hoàn tác optimistic state + localStorage khi BE từ chối hoặc mất kết nối
+        const latest = get().productIds;
+        const rolledBack = wasInWishlist
+          ? (latest.includes(productId) ? latest : [...latest, productId])
+          : latest.filter(id => id !== productId);
+        localStorage.setItem(getWishlistKey(get().currentUserId), JSON.stringify(rolledBack));
+        set({ productIds: rolledBack });
 
-    return !exists;
+        const msg =
+          err?.response?.data?.message ||
+          err?.message ||
+          'Không thể cập nhật danh sách yêu thích. Vui lòng thử lại.';
+        useToastStore.getState().showToast(msg, 'error');
+      })
+      .finally(() => {
+        delete wishlistPendingMap[productId];
+      });
+
+    return !wasInWishlist;
   },
 
   isInWishlist: (productId: number) => {
@@ -95,6 +130,11 @@ export const useWishlistStore = create<WishlistStore>((set, get) => ({
   },
 
   syncWithBackend: async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
+    if (!token) {
+      set({ productIds: [] });
+      return;
+    }
     try {
       const res = await wishlistService.getWishlist();
       if (res?.items) {

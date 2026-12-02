@@ -89,6 +89,30 @@ export const notificationService = {
   },
 
   /**
+   * API: GET /api/v1/notifications/unread-count
+   * Lấy số lượng thông báo chưa đọc chính xác từ Database (trả null nếu lỗi)
+   */
+  async getUnreadCount(): Promise<number | null> {
+    try {
+      const res = await apiClient.get<{
+        success: boolean;
+        data: number | { unreadCount?: number };
+      }>('/notifications/unread-count');
+
+      const raw = res.data?.data;
+      if (typeof raw === 'number' && Number.isFinite(raw)) {
+        return raw;
+      }
+      if (raw && typeof raw === 'object' && typeof raw.unreadCount === 'number') {
+        return raw.unreadCount;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
    * API 13.4: PATCH /api/v1/notifications/{id}/read
    * Đánh dấu một thông báo đã đọc trực tiếp trong Database
    */

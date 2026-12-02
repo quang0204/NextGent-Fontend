@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Image, Trash2, ArrowUp, ArrowDown, Star, Loader2, AlertCircle, UploadCloud } from 'lucide-react';
-import { productService, normalizeImageMimeType } from '../../services/productService';
+import { storageService } from '../../services/storageService';
 
 interface ProductImagesManagerProps {
   gallery: string[];
@@ -26,47 +26,12 @@ export const ProductImagesManager: React.FC<ProductImagesManagerProps> = ({
     file: File | Blob,
     rawFileName: string
   ): Promise<{ imageUrl: string; uploadId: string; objectKey: string }> => {
-    const ext = rawFileName.split('.').pop() || 'png';
-    const contentType = normalizeImageMimeType(file.type, rawFileName);
-    const fileName = rawFileName.includes('.') ? rawFileName : `image-${Date.now()}.${ext}`;
-
-    const presignedRes = await productService.createPresignedUrls({
+    return storageService.uploadImageFile({
       storageType: 'PRODUCTS',
-      files: [{
-        fileName,
-        contentType,
-        fileSize: file.size,
-      }],
-    });
-
-    const item = presignedRes.data?.[0];
-    if (!item || !item.uploadUrl) {
-      throw new Error('Không nhận được liên kết tải lên từ máy chủ MinIO!');
-    }
-
-    // Tải binary trực tiếp lên MinIO
-    const putHeaders =
-      item.requiredHeaders?.['Content-Type'] || item.requiredHeaders?.['content-type']
-        ? item.requiredHeaders
-        : { ...item.requiredHeaders, 'Content-Type': contentType };
-    await productService.uploadBinaryToMinio(item.uploadUrl, file, putHeaders);
-
-    // Xác nhận hoàn tất upload & kiểm tra magic bytes (giữ session COMPLETED trong Redis cho đến khi Lưu)
-    const confirmRes = await productService.confirmUpload({
-      uploadId: item.uploadId,
-      objectKey: item.objectKey,
+      file,
+      fileName: rawFileName,
       isPrimary: gallery.length === 0,
     });
-
-    const finalUrl = confirmRes.data?.imageUrl || confirmRes.data?.canonicalUrl || confirmRes.data?.accessUrl;
-    if (!finalUrl) {
-      throw new Error('Máy chủ không trả về đường dẫn ảnh sau khi xác nhận!');
-    }
-    return {
-      imageUrl: finalUrl,
-      uploadId: confirmRes.data?.uploadId || item.uploadId,
-      objectKey: confirmRes.data?.objectKey || item.objectKey,
-    };
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
