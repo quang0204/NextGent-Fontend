@@ -137,6 +137,21 @@ export const PortalReturnRequestsView: React.FC = () => {
     }
   };
 
+  const computeSuggestedRefund = (
+    selections: RestockItemSelection[],
+    maxRefundable?: number
+  ): number => {
+    const selected = selections.filter(s => s.isSelected);
+    if (selected.length === 0) return 0;
+    const rawTotal = selected.reduce((sum, s) => sum + s.unitPrice * s.quantity, 0);
+    const cap = Number(maxRefundable || 0);
+    if (cap <= 0) return rawTotal;
+    const isAllFull =
+      selections.length > 0 &&
+      selections.every(s => s.isSelected && s.quantity >= s.maxQuantity);
+    return isAllFull ? cap : Math.min(rawTotal, cap);
+  };
+
   const handleStartApprove = async (req: PortalReturnRequest) => {
     setModalError(null);
     setApprovingReq(req);
@@ -171,20 +186,14 @@ export const PortalReturnRequestsView: React.FC = () => {
     }));
 
     setRestockItemSelections(selections);
-    const initialTotal = selections
-      .filter(s => s.isSelected)
-      .reduce((sum, s) => sum + s.unitPrice * s.quantity, 0);
-    setRefundAmount(initialTotal);
+    setRefundAmount(computeSuggestedRefund(selections, req.orderTotalAmount));
   };
 
   const handleToggleRestockItem = (index: number) => {
     setRestockItemSelections(prev => {
       const updated = [...prev];
       updated[index] = { ...updated[index], isSelected: !updated[index].isSelected };
-      const newTotal = updated
-        .filter(s => s.isSelected)
-        .reduce((sum, s) => sum + s.unitPrice * s.quantity, 0);
-      setRefundAmount(newTotal);
+      setRefundAmount(computeSuggestedRefund(updated, approvingReq?.orderTotalAmount));
       return updated;
     });
   };
@@ -194,10 +203,7 @@ export const PortalReturnRequestsView: React.FC = () => {
       const updated = [...prev];
       const safeQty = Math.max(1, Math.min(newQty, updated[index].maxQuantity));
       updated[index] = { ...updated[index], quantity: safeQty };
-      const newTotal = updated
-        .filter(s => s.isSelected)
-        .reduce((sum, s) => sum + s.unitPrice * s.quantity, 0);
-      setRefundAmount(newTotal);
+      setRefundAmount(computeSuggestedRefund(updated, approvingReq?.orderTotalAmount));
       return updated;
     });
   };
@@ -209,6 +215,12 @@ export const PortalReturnRequestsView: React.FC = () => {
     const activeRestock = restockItemSelections.filter(s => s.isSelected && s.variantId > 0 && s.quantity > 0);
     if (activeRestock.length === 0) {
       setModalError('Vui lòng chọn ít nhất 1 sản phẩm thực tế nhận lại để nhập hoàn kho MB04!');
+      return;
+    }
+
+    const maxRefundable = Number(approvingReq.orderTotalAmount || 0);
+    if (maxRefundable > 0 && refundAmount > maxRefundable) {
+      setModalError(`Số tiền hoàn trả không được vượt quá mức hoàn tối đa (${formatVND(maxRefundable)}).`);
       return;
     }
 
@@ -695,11 +707,16 @@ export const PortalReturnRequestsView: React.FC = () => {
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-steel font-medium">Số tiền hoàn trả (VNĐ):</label>
-                <span className="text-[10px] text-steel">Tự động tính theo sản phẩm đã chọn</span>
+                <span className="text-[10px] text-steel">
+                  {approvingReq.orderTotalAmount && approvingReq.orderTotalAmount > 0
+                    ? `Tối đa theo đơn: ${formatVND(approvingReq.orderTotalAmount)}`
+                    : 'Tự động tính theo sản phẩm đã chọn'}
+                </span>
               </div>
               <input
                 type="number"
                 min={0}
+                max={approvingReq.orderTotalAmount && approvingReq.orderTotalAmount > 0 ? approvingReq.orderTotalAmount : undefined}
                 required
                 value={refundAmount}
                 onChange={(e) => setRefundAmount(Number(e.target.value))}
