@@ -60,7 +60,6 @@ export interface CreatePromotionPayload {
     variantId: number;
     promoPrice: number;
   }[];
-  variantDetails?: PortalPromotionVariant[];
 }
 
 export interface ValidVoucherItem {
@@ -241,11 +240,11 @@ export const promotionService = {
 
       if (res.data?.data?.content) {
         const enrichedContent = res.data.data.content.map((p) => {
-          let rawVariants = (Array.isArray(p.variants) && p.variants.length > 0)
+          let rawVariants = Array.isArray(p.variants)
             ? p.variants
             : getCachedPromoVariants(p.promotionId);
 
-          if (!rawVariants || rawVariants.length === 0) {
+          if (!Array.isArray(p.variants) && (!rawVariants || rawVariants.length === 0)) {
             const local = sharedStore.getPromotions().find(lp => lp.promotionId === p.promotionId || lp.name === p.name);
             if (local?.variants && local.variants.length > 0) {
               rawVariants = local.variants;
@@ -308,6 +307,22 @@ export const promotionService = {
   },
 
   /**
+   * Tải toàn bộ các trang chiến dịch khuyến mãi (dùng cho kiểm tra trùng sản phẩm)
+   */
+  async getAllAdminPromotions(status = 'ALL'): Promise<AdminPromotionItem[]> {
+    const first = await this.getAdminPromotions({ page: 1, size: 100, status });
+    const allItems = [...(first.content || [])];
+    const totalPages = first.totalPages || 1;
+    for (let page = 2; page <= totalPages; page++) {
+      const next = await this.getAdminPromotions({ page, size: 100, status });
+      if (!next.content || next.content.length === 0) break;
+      allItems.push(...next.content);
+      if (!next.hasNext) break;
+    }
+    return allItems;
+  },
+
+  /**
    * API 6.3: POST /api/v1/admin/promotions
    * Tạo mới chiến dịch Flash Sale (Portal - STAFF / ADMIN)
    */
@@ -325,20 +340,18 @@ export const promotionService = {
 
       if (res.data?.data) {
         const newPromoId = res.data.data.promotionId || Date.now();
-        const variantsToSave = (payload.variantDetails && payload.variantDetails.length > 0)
-          ? payload.variantDetails
-          : payload.variants.map((v, i) => ({
-              promoVariantId: Date.now() + i,
-              promotionId: newPromoId,
-              variantId: v.variantId,
-              productId: 0,
-              productName: '',
-              sku: '',
-              color: '',
-              romGb: 0,
-              listPrice: 0,
-              promoPrice: v.promoPrice,
-            }));
+        const variantsToSave = payload.variants.map((v, i) => ({
+          promoVariantId: Date.now() + i,
+          promotionId: newPromoId,
+          variantId: v.variantId,
+          productId: 0,
+          productName: '',
+          sku: '',
+          color: '',
+          romGb: 0,
+          listPrice: 0,
+          promoPrice: v.promoPrice,
+        }));
 
         const enriched = enrichPromoVariants(newPromoId, variantsToSave);
         saveCachedPromoVariants(newPromoId, enriched);

@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { categoryService, CategoryItem, CategoryPayload } from '../../services/categoryService';
+import { variantSchemaService } from '../../services/variantSchemaService';
+import { VariantSchemaField } from '../../types/product';
 import { sharedStore } from '../../services/sharedStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useToastStore } from '../../stores/toastStore';
@@ -29,6 +31,25 @@ function generateSlug(str: string): string {
     .replace(/[^a-z0-9\s-]/g, '')
     .trim()
     .replace(/\s+/g, '-');
+}
+
+interface DraftSchemaField extends VariantSchemaField {
+  optionsText?: string;
+}
+
+function parseSelectOptions(raw: string, key: string): (string | number)[] {
+  const tokens = raw
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const isNumericKey = key === 'ramGb' || key === 'romGb';
+  if (isNumericKey || (tokens.length > 0 && tokens.every((t) => /^-?\d+(\.\d+)?$/.test(t)))) {
+    return tokens.map((t) => {
+      const n = Number(t);
+      return Number.isNaN(n) ? t : n;
+    });
+  }
+  return tokens;
 }
 
 // Hàm làm phẳng cây danh mục phục vụ hiển thị bảng có phân cấp
@@ -66,6 +87,9 @@ export const PortalCategoriesView: React.FC = () => {
   const [parentId, setParentId] = useState<number | null>(null);
   const [description, setDescription] = useState('');
   const [isVisible, setIsVisible] = useState(true);
+  const [variantSchemaFields, setVariantSchemaFields] = useState<DraftSchemaField[]>([]);
+  const [schemaModified, setSchemaModified] = useState(false);
+  const [showSchemaSection, setShowSchemaSection] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -181,6 +205,9 @@ export const PortalCategoriesView: React.FC = () => {
     setParentId(defaultParentId !== undefined ? defaultParentId : null);
     setDescription('');
     setIsVisible(true);
+    setVariantSchemaFields([]);
+    setSchemaModified(false);
+    setShowSchemaSection(false);
     setFormError('');
     setShowModal(true);
   };
@@ -193,6 +220,15 @@ export const PortalCategoriesView: React.FC = () => {
     setParentId(cat.parentId || null);
     setDescription(cat.description || '');
     setIsVisible(cat.isVisible !== false);
+    const ownSchema = Array.isArray(cat.variantSchema) ? cat.variantSchema : [];
+    setVariantSchemaFields(
+      ownSchema.map((f) => ({
+        ...f,
+        optionsText: Array.isArray(f.options) ? f.options.join(', ') : '',
+      }))
+    );
+    setSchemaModified(false);
+    setShowSchemaSection(ownSchema.length > 0);
     setFormError('');
     setShowModal(true);
   };
@@ -226,6 +262,39 @@ export const PortalCategoriesView: React.FC = () => {
       return;
     }
 
+    const sanitizedSchema: VariantSchemaField[] = [];
+    const seenKeys = new Set<string>();
+    for (const f of variantSchemaFields) {
+      const cleanKey = f.key.trim();
+      const cleanLabel = f.label.trim();
+      if (!cleanKey || !cleanLabel) {
+        setFormError('Mỗi trường thuộc tính biến thể phải có Key và Tên hiển thị!');
+        return;
+      }
+      if (seenKeys.has(cleanKey.toLowerCase())) {
+        setFormError(`Trùng mã trường thuộc tính "${cleanKey}" trong Variant Schema!`);
+        return;
+      }
+      seenKeys.add(cleanKey.toLowerCase());
+      const item: VariantSchemaField = {
+        key: cleanKey,
+        label: cleanLabel,
+        storage: f.storage,
+        type: f.type,
+        required: Boolean(f.required),
+      };
+      if (f.unit && f.unit.trim()) {
+        item.unit = f.unit.trim();
+      }
+      if (f.type === 'select') {
+        const opts = parseSelectOptions(f.optionsText ?? (f.options || []).join(', '), cleanKey);
+        if (opts.length > 0) {
+          item.options = opts;
+        }
+      }
+      sanitizedSchema.push(item);
+    }
+
     const payload: CategoryPayload = {
       parentId: parentId || null,
       name: name.trim(),
@@ -233,6 +302,14 @@ export const PortalCategoriesView: React.FC = () => {
       description: description.trim(),
       isVisible: isVisible,
     };
+
+    if (editingCategory) {
+      if (schemaModified || sanitizedSchema.length > 0) {
+        payload.variantSchema = sanitizedSchema;
+      }
+    } else if (sanitizedSchema.length > 0) {
+      payload.variantSchema = sanitizedSchema;
+    }
 
     setIsSubmitting(true);
     setFormError('');
@@ -370,6 +447,19 @@ export const PortalCategoriesView: React.FC = () => {
   const ancestorHiddenIds = getAncestorHiddenSet(categoryTree);
   const forbiddenParentIds = editingCategory ? getDescendantIds(editingCategory.categoryId) : [];
 
+  const selectedParentCat = parentId !== null
+    ? flatCategories.find((c) => c.categoryId === parentId)
+    : null;
+  const inheritedSchema: VariantSchemaField[] =
+    selectedParentCat?.effectiveVariantSchema ||
+    selectedParentCat?.variantSchema ||
+    (editingCategory && parentId === editingCategory.parentId
+      ? editingCategory.effectiveVariantSchema
+      : undefined) ||
+    variantSchemaService.getStandardSchemaByCategoryName(
+      selectedParentCat?.name || name
+    );
+
   return (
     <div className="space-y-6 animate-in fade-in duration-150">
       
@@ -494,6 +584,15 @@ export const PortalCategoriesView: React.FC = () => {
                                   Gốc
                                 </span>
                               )}
+                              {cat.variantSchema && cat.variantSchema.length > 0 ? (
+                                <span className="text-[10px] font-semibold bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded border border-purple-200">
+                                  Schema riêng ({cat.variantSchema.length})
+                                </span>
+                              ) : cat.effectiveVariantSchema && cat.effectiveVariantSchema.length > 0 ? (
+                                <span className="text-[10px] font-medium bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded border border-slate-200">
+                                  Kế thừa ({cat.effectiveVariantSchema.length})
+                                </span>
+                              ) : null}
                             </div>
                             {cat.description && (
                               <div className="text-[11px] text-slate-400 max-w-[280px] truncate" title={cat.description}>
@@ -602,9 +701,9 @@ export const PortalCategoriesView: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <form 
             onSubmit={handleSaveCategory} 
-            className="max-w-md w-full bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            className="max-w-xl w-full max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
           >
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
               <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
                 <FolderTree className="text-blue-600" size={18} />
                 <span>{editingCategory ? 'Chỉnh sửa danh mục' : 'Thêm danh mục sản phẩm'}</span>
@@ -618,7 +717,7 @@ export const PortalCategoriesView: React.FC = () => {
               </button>
             </div>
 
-            <div className="p-5 space-y-4 text-xs">
+            <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
               {formError && (
                 <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl flex items-center gap-2">
                   <AlertCircle size={15} className="flex-shrink-0" />
@@ -704,9 +803,236 @@ export const PortalCategoriesView: React.FC = () => {
                   Hiển thị trên website cho khách hàng xem
                 </span>
               </label>
+
+              {/* Variant Schema Preview & Editor */}
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-slate-800">
+                      Cấu hình thuộc tính biến thể (Variant Schema)
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {variantSchemaFields.length > 0
+                        ? `Đang dùng schema riêng (${variantSchemaFields.length} trường)`
+                        : `Đang kế thừa schema hiệu lực (${inheritedSchema.length} trường)`}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {variantSchemaFields.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVariantSchemaFields([]);
+                          setSchemaModified(true);
+                        }}
+                        className="px-2 py-1 text-[10px] font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition"
+                      >
+                        Xóa schema riêng
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowSchemaSection((prev) => !prev)}
+                      className="px-2.5 py-1 text-[10px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition"
+                    >
+                      {showSchemaSection ? 'Thu gọn' : 'Xem / Chỉnh sửa'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Read-only chips preview */}
+                <div className="flex flex-wrap gap-1.5">
+                  {(variantSchemaFields.length > 0 ? variantSchemaFields : inheritedSchema).map((f, idx) => (
+                    <span
+                      key={`${f.key}-${idx}`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border ${
+                        variantSchemaFields.length > 0
+                          ? 'bg-purple-50 text-purple-800 border-purple-200'
+                          : 'bg-white text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      <span className="font-bold">{f.label || f.key || 'Trường mới'}</span>
+                      <span className="font-mono text-slate-400">({f.key || '?'})</span>
+                      {f.required && <span className="text-rose-500 font-bold">*</span>}
+                    </span>
+                  ))}
+                </div>
+
+                {showSchemaSection && (
+                  <div className="pt-2 border-t border-slate-200 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] text-slate-500">
+                        Quy định các trường hiển thị khi tạo/sửa SKU thuộc danh mục này.
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {variantSchemaFields.length === 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVariantSchemaFields(
+                                inheritedSchema.map((f) => ({
+                                  ...f,
+                                  optionsText: Array.isArray(f.options) ? f.options.join(', ') : '',
+                                }))
+                              );
+                              setSchemaModified(true);
+                            }}
+                            className="px-2 py-1 text-[10px] font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition"
+                          >
+                            Sao chép từ mẫu kế thừa
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVariantSchemaFields((prev) => [
+                              ...prev,
+                              {
+                                key: '',
+                                label: '',
+                                storage: 'ATTRIBUTE',
+                                type: 'text',
+                                required: false,
+                                optionsText: '',
+                              },
+                            ]);
+                            setSchemaModified(true);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition"
+                        >
+                          <Plus size={11} />
+                          <span>Thêm trường</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {variantSchemaFields.map((field, idx) => (
+                      <div
+                        key={idx}
+                        className="p-2.5 bg-white border border-slate-200 rounded-lg space-y-2"
+                      >
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          <input
+                            type="text"
+                            placeholder="Key (vd: color, ramGb)"
+                            value={field.key}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setVariantSchemaFields((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, key: val } : it))
+                              );
+                              setSchemaModified(true);
+                            }}
+                            className="h-7 px-2 border border-slate-300 rounded text-[11px] font-mono text-slate-800 focus:outline-none focus:border-blue-500"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Tên hiển thị (vd: RAM)"
+                            value={field.label}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setVariantSchemaFields((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, label: val } : it))
+                              );
+                              setSchemaModified(true);
+                            }}
+                            className="h-7 px-2 border border-slate-300 rounded text-[11px] text-slate-800 focus:outline-none focus:border-blue-500"
+                          />
+                          <select
+                            value={field.storage}
+                            onChange={(e) => {
+                              const val = e.target.value as 'COLUMN' | 'ATTRIBUTE';
+                              setVariantSchemaFields((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, storage: val } : it))
+                              );
+                              setSchemaModified(true);
+                            }}
+                            className="h-7 px-1.5 border border-slate-300 rounded text-[11px] bg-white text-slate-800 focus:outline-none focus:border-blue-500"
+                          >
+                            <option value="COLUMN">COLUMN</option>
+                            <option value="ATTRIBUTE">ATTRIBUTE</option>
+                          </select>
+                          <select
+                            value={field.type}
+                            onChange={(e) => {
+                              const val = e.target.value as 'text' | 'number' | 'select';
+                              setVariantSchemaFields((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, type: val } : it))
+                              );
+                              setSchemaModified(true);
+                            }}
+                            className="h-7 px-1.5 border border-slate-300 rounded text-[11px] bg-white text-slate-800 focus:outline-none focus:border-blue-500"
+                          >
+                            <option value="text">text</option>
+                            <option value="number">number</option>
+                            <option value="select">select</option>
+                          </select>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            placeholder="Đơn vị (vd: GB)"
+                            value={field.unit || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setVariantSchemaFields((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, unit: val } : it))
+                              );
+                              setSchemaModified(true);
+                            }}
+                            className="w-24 h-7 px-2 border border-slate-300 rounded text-[11px] text-slate-800 focus:outline-none focus:border-blue-500"
+                          />
+                          {field.type === 'select' && (
+                            <input
+                              type="text"
+                              placeholder="Tùy chọn (phân cách bởi dấu phẩy, vd: 8, 16, 32)"
+                              value={field.optionsText ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setVariantSchemaFields((prev) =>
+                                  prev.map((it, i) => (i === idx ? { ...it, optionsText: val } : it))
+                                );
+                                setSchemaModified(true);
+                              }}
+                              className="flex-1 min-w-[160px] h-7 px-2 border border-slate-300 rounded text-[11px] text-slate-800 focus:outline-none focus:border-blue-500"
+                            />
+                          )}
+                          <label className="flex items-center gap-1 text-[11px] text-slate-700 cursor-pointer ml-auto">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(field.required)}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setVariantSchemaFields((prev) =>
+                                  prev.map((it, i) => (i === idx ? { ...it, required: checked } : it))
+                                );
+                                setSchemaModified(true);
+                              }}
+                              className="rounded text-blue-600 w-3.5 h-3.5"
+                            />
+                            <span>Bắt buộc</span>
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVariantSchemaFields((prev) => prev.filter((_, i) => i !== idx));
+                              setSchemaModified(true);
+                            }}
+                            className="p-1 text-rose-500 hover:bg-rose-50 rounded transition"
+                            title="Xóa trường này"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5">
+            <div className="p-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowModal(false)}

@@ -87,6 +87,7 @@ export function getInventoryTxnLabel(txnType?: string | null): string {
     case 'RETURN':
       return 'Hoàn nhập kho';
     case 'ADJUST':
+    case 'ADJUSTMENT':
       return 'Kiểm kê điều chỉnh';
     case 'RESERVE':
       return 'Giữ hàng cho đơn';

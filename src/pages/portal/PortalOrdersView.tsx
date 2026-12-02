@@ -7,8 +7,8 @@ import { getOrderStatusLabel, getOrderFormTypeLabel, getReturnStatusLabel } from
 import { paymentService } from '../../services/paymentService';
 import { returnService } from '../../services/returnService';
 import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
-import { OrderDetail, OrderStatus, OrderItemSnapshot } from '../../types/order';
-import { PortalShipment, PortalReturnRequest } from '../../types/portal';
+import { OrderDetail, OrderStatus, OrderItemSnapshot, OrderPipelineSummary } from '../../types/order';
+import { PortalShipment, PortalReturnRequest, ShipmentStatus } from '../../types/portal';
 import { formatVND } from '../../components/common/PriceDisplay';
 import { PortalPagination } from '../../components/portal/PortalPagination';
 import { PortalCancelOrderModal, PortalRefundModal } from '../../components/portal/PortalOrderModals';
@@ -87,6 +87,12 @@ const STATUS_PIPELINE: { key: OrderStatus; label: string; badgeClass: string; de
     label: 'Đang giao hàng', 
     badgeClass: 'bg-cyan-50 text-cyan-700 border-cyan-200',
     desc: 'Bưu tá đang giao kiện hàng tới địa chỉ người nhận'
+  },
+  { 
+    key: 'DELIVERED', 
+    label: 'Đã giao hàng', 
+    badgeClass: 'bg-teal-50 text-teal-700 border-teal-200',
+    desc: 'Đã giao hàng tới khách, đang chờ xác nhận hoàn tất thanh toán/thu tiền COD'
   },
   { 
     key: 'RETURNING', 
@@ -199,11 +205,23 @@ const formatHistoryNote = (note?: string): string => {
   );
 };
 
+const canAdminConfirmPayment = (order: OrderDetail): boolean =>
+  order.status === 'PENDING_PAYMENT' &&
+  (order.paymentStatus === 'PENDING' ||
+    order.paymentStatus === 'UNPAID' ||
+    order.paymentStatus === 'CUSTOMER_NOTIFIED') &&
+  (order.paymentMethod === 'BANK_TRANSFER' ||
+    order.paymentMethod === 'SIMULATED_TRANSFER' ||
+    order.status === 'PENDING_PAYMENT');
+
 export const PortalOrdersView: React.FC = () => {
   // 1. DATA STATE
   const [orders, setOrders] = useState<OrderDetail[]>(sharedStore.getOrders());
   const [shipments, setShipments] = useState<PortalShipment[]>(sharedStore.getShipments());
-  const [returnRequests, setReturnRequests] = useState<PortalReturnRequest[]>(sharedStore.getReturnRequests());
+  const [returnRequests, setReturnRequests] = useState<PortalReturnRequest[]>([]);
+  const [pipelineSummary, setPipelineSummary] = useState<OrderPipelineSummary | null>(null);
+  const [totalBackendOrders, setTotalBackendOrders] = useState<number | null>(null);
+  const hasBackendOrdersRef = useRef(false);
 
   // 2. FILTER & SEARCH STATE
   const [searchTerm, setSearchTerm] = useState('');
@@ -266,21 +284,100 @@ export const PortalOrdersView: React.FC = () => {
 
 
 
-  // API 8.5: Tải danh sách đơn hàng quản trị & Pipeline Funnel
+  // API 8.5: Tải danh sách đơn hàng quản trị, vận đơn & đổi trả thực tế (đầy đủ tất cả các trang)
   const loadAdminOrders = useCallback(async () => {
-    try {
-      const res = await orderService.getAdminOrders({
-        page: 1,
-        size: 100,
+    const fetchAllAdminReturns = async (): Promise<PortalReturnRequest[]> => {
+      const firstPage = await returnService.getAdminReturns({ page: 1, limit: 100 });
+      const allReturns: PortalReturnRequest[] = [...(firstPage.items || [])];
+      const totalPages = Math.min(Number(firstPage.pagination?.totalPages || 1), 50);
+      if (totalPages > 1) {
+        const remainingPages: number[] = [];
+        for (let p = 2; p <= totalPages; p += 1) remainingPages.push(p);
+        const rest = await Promise.all(
+          remainingPages.map((p) => returnService.getAdminReturns({ page: p, limit: 100 }))
+        );
+        const seenIds = new Set(allReturns.map((r) => r.returnId));
+        for (const pageRes of rest) {
+          for (const item of pageRes.items || []) {
+            if (!seenIds.has(item.returnId)) {
+              seenIds.add(item.returnId);
+              allReturns.push(item);
+            }
+          }
+        }
+      }
+      return allReturns;
+    };
+
+    const fetchAllAdminShipments = async (): Promise<PortalShipment[]> => {
+      const allItems: any[] = [];
+      let page = 1;
+      let hasNext = true;
+      while (hasNext && page <= 50) {
+        const res = await apiClient.get<{ success: boolean; data: any }>('/admin/shipments', {
+          params: { page, size: 100, status: 'ALL' }
+        });
+        const pageData = res.data?.data;
+        const content = Array.isArray(pageData?.content) ? pageData.content : [];
+        allItems.push(...content);
+        hasNext = Boolean(pageData?.hasNext) && content.length > 0;
+        page += 1;
+      }
+      return allItems.map((b: any) => ({
+        shipmentId: b.shipmentId,
+        orderId: b.orderId,
+        orderCode: b.orderCode || `ORD-${b.orderId || b.shipmentId}`,
+        carrier: b.carrier || 'Chưa phân bổ',
+        trackingCode: b.trackingCode || `VĐ-${b.shipmentId}`,
+        status: (b.status === 'READY_TO_PICK' ? 'PREPARING' :
+                 b.status === 'PICKED' ? 'PICKED_UP' :
+                 b.status === 'FAILED_DELIVERY' ? 'DELIVERY_FAILED' :
+                 b.status) as ShipmentStatus,
+        failReason: b.failReason,
+        recipientName: b.recipientName || 'Khách hàng',
+        recipientPhone: b.recipientPhone || 'N/A',
+        shippingAddress: b.shippingAddress || 'Địa chỉ nhận hàng',
+        codAmount: b.codAmount != null ? Number(b.codAmount) : (b.paymentMethod === 'COD' ? Number(b.orderTotalAmount) || 0 : 0),
+        orderStatus: b.orderStatus,
+        updatedBy: b.updatedBy,
+        updatedAt: b.updatedAt
+      }));
+    };
+
+    const [ordersResult, returnsResult, shipmentsResult] = await Promise.allSettled([
+      orderService.getAdminOrders({
         status: 'ALL',
         paymentStatus: 'ALL',
-      });
-      if (res?.content) {
-        sharedStore.syncExternalOrders(res.content);
-        setOrders([...sharedStore.getOrders()]);
+      }),
+      fetchAllAdminReturns(),
+      fetchAllAdminShipments(),
+    ]);
+
+    if (ordersResult.status === 'fulfilled' && Array.isArray(ordersResult.value?.content)) {
+      hasBackendOrdersRef.current = true;
+      sharedStore.syncExternalOrders(ordersResult.value.content);
+      setOrders(ordersResult.value.content);
+      setPipelineSummary(ordersResult.value.pipelineSummary ?? null);
+      setTotalBackendOrders(
+        typeof ordersResult.value.totalElements === 'number'
+          ? ordersResult.value.totalElements
+          : ordersResult.value.content.length
+      );
+    } else if (ordersResult.status === 'rejected') {
+      console.warn('[PortalOrdersView] loadAdminOrders error', ordersResult.reason);
+    }
+
+    if (returnsResult.status === 'fulfilled' && Array.isArray(returnsResult.value)) {
+      setReturnRequests(returnsResult.value);
+    } else if (returnsResult.status === 'rejected') {
+      console.warn('[PortalOrdersView] loadAdminReturns error', returnsResult.reason);
+    }
+
+    if (shipmentsResult.status === 'fulfilled' && Array.isArray(shipmentsResult.value)) {
+      setShipments(shipmentsResult.value);
+      if (shipmentsResult.value.length > 0) {
+        sharedStore.syncExternalShipments(shipmentsResult.value, true);
       }
-    } catch (err) {
-      console.warn('[PortalOrdersView] loadAdminOrders error', err);
     }
   }, []);
 
@@ -297,9 +394,10 @@ export const PortalOrdersView: React.FC = () => {
   // Subscribe changes from shared store
   useEffect(() => {
     const unsubscribe = sharedStore.subscribe(() => {
-      setOrders([...sharedStore.getOrders()]);
+      if (!hasBackendOrdersRef.current) {
+        setOrders([...sharedStore.getOrders()]);
+      }
       setShipments([...sharedStore.getShipments()]);
-      setReturnRequests([...sharedStore.getReturnRequests()]);
     });
     return () => unsubscribe();
   }, []);
@@ -325,15 +423,23 @@ export const PortalOrdersView: React.FC = () => {
 
   // Helper tính trạng thái đơn hàng hiệu lực (kết hợp đồng bộ tiến trình vận đơn)
   const getEffectiveOrderStatus = (order: OrderDetail): OrderStatus => {
+    if (
+      order.status === 'COMPLETED' ||
+      order.status === 'CANCELLED' ||
+      order.status === 'RETURNING' ||
+      order.status === 'DELIVERED'
+    ) {
+      return order.status;
+    }
     const sh = getShipmentForOrder(order);
-    if (sh?.status === 'PICKED_UP' && order.status !== 'COMPLETED' && order.status !== 'CANCELLED') {
-      return 'PICKED_UP';
+    if (sh?.status === 'DELIVERED') {
+      return 'DELIVERED';
     }
     if (sh?.status === 'IN_TRANSIT' && (order.status === 'PREPARING' || order.status === 'PICKED_UP' || order.status === 'CONFIRMED')) {
       return 'SHIPPING';
     }
-    if (sh?.status === 'DELIVERED' && order.status !== 'CANCELLED') {
-      return 'COMPLETED';
+    if (sh?.status === 'PICKED_UP' && (order.status === 'CONFIRMED' || order.status === 'PREPARING')) {
+      return 'PICKED_UP';
     }
     return order.status;
   };
@@ -358,25 +464,66 @@ export const PortalOrdersView: React.FC = () => {
     if (order.status === 'PREPARING') return 'PREPARING';
     if (order.status === 'PICKED_UP') return 'PICKED_UP';
     if (order.status === 'SHIPPING') return 'IN_TRANSIT';
-    if (order.status === 'COMPLETED') return 'DELIVERED';
-    if (order.status === 'CANCELLED') return 'DELIVERY_FAILED';
+    if (order.status === 'DELIVERED' || order.status === 'COMPLETED') return 'DELIVERED';
+    if (order.status === 'RETURNING' || order.status === 'CANCELLED') return 'DELIVERY_FAILED';
     return 'NONE';
   };
 
+  const pipelineCounts = useMemo<Record<OrderStatus, number>>(() => {
+    const counts: Record<OrderStatus, number> = {
+      PENDING: 0,
+      PENDING_PAYMENT: 0,
+      WAITING_CONFIRMATION: 0,
+      CONFIRMED: 0,
+      PREPARING: 0,
+      PICKED_UP: 0,
+      SHIPPING: 0,
+      DELIVERED: 0,
+      RETURNING: 0,
+      COMPLETED: 0,
+      CANCELLED: 0,
+    };
+    for (const o of orders) {
+      const effectiveStatus = getEffectiveOrderStatus(o);
+      counts[effectiveStatus] = (counts[effectiveStatus] || 0) + 1;
+    }
+    if (pipelineSummary && (orders.length === 0 || (totalBackendOrders !== null && totalBackendOrders > orders.length))) {
+      counts.PENDING_PAYMENT = Number(pipelineSummary.pendingPayment ?? counts.PENDING_PAYMENT);
+      counts.WAITING_CONFIRMATION = Number(pipelineSummary.waitingConfirmation ?? counts.WAITING_CONFIRMATION);
+      counts.CONFIRMED = Number(pipelineSummary.confirmed ?? counts.CONFIRMED);
+      counts.PREPARING = Number(pipelineSummary.preparing ?? counts.PREPARING);
+      counts.SHIPPING = Number(pipelineSummary.shipping ?? counts.SHIPPING);
+      counts.COMPLETED = Number(pipelineSummary.completed ?? counts.COMPLETED);
+      counts.CANCELLED = Number(pipelineSummary.cancelled ?? counts.CANCELLED);
+      if (pipelineSummary.pending !== undefined) counts.PENDING = Number(pipelineSummary.pending);
+      if (pipelineSummary.pickedUp !== undefined) counts.PICKED_UP = Number(pipelineSummary.pickedUp);
+      if (pipelineSummary.delivered !== undefined) counts.DELIVERED = Number(pipelineSummary.delivered);
+      if (pipelineSummary.returning !== undefined) counts.RETURNING = Number(pipelineSummary.returning);
+    }
+    return counts;
+  }, [orders, shipments, pipelineSummary, totalBackendOrders]);
+
   // KPI Metrics tính toán động từ dữ liệu thực tế (Không hardcode)
   const metrics = useMemo(() => {
-    const totalCount = orders.length;
-    const waitingConfirmation = orders.filter(o => {
-      const s = getEffectiveOrderStatus(o);
-      return s === 'WAITING_CONFIRMATION' || s === 'PENDING';
-    }).length;
-    const inProcess = orders.filter(o => {
-      const s = getEffectiveOrderStatus(o);
-      return s === 'PREPARING' || s === 'PICKED_UP' || s === 'SHIPPING';
-    }).length;
-    const completed = orders.filter(o => getEffectiveOrderStatus(o) === 'COMPLETED').length;
-    const cancelled = orders.filter(o => getEffectiveOrderStatus(o) === 'CANCELLED').length;
-    const totalRevenue = orders.filter(o => getEffectiveOrderStatus(o) === 'COMPLETED').reduce((sum, o) => sum + o.totalAmount, 0);
+    const totalCount = totalBackendOrders ?? orders.length;
+    const waitingConfirmation = pipelineCounts.WAITING_CONFIRMATION + pipelineCounts.PENDING;
+    const inProcess =
+      pipelineCounts.CONFIRMED +
+      pipelineCounts.PREPARING +
+      pipelineCounts.PICKED_UP +
+      pipelineCounts.SHIPPING +
+      pipelineCounts.DELIVERED;
+    const completed = pipelineCounts.COMPLETED;
+    const cancelled = pipelineCounts.CANCELLED;
+    const totalRevenue = orders
+      .filter(
+        o =>
+          getEffectiveOrderStatus(o) === 'COMPLETED' &&
+          o.paymentStatus !== 'UNPAID' &&
+          o.paymentStatus !== 'REFUNDED' &&
+          o.paymentStatus !== 'CANCELLED'
+      )
+      .reduce((sum, o) => sum + o.totalAmount, 0);
 
     return {
       totalCount,
@@ -386,7 +533,7 @@ export const PortalOrdersView: React.FC = () => {
       cancelled,
       totalRevenue
     };
-  }, [orders]);
+  }, [orders, shipments, pipelineCounts, totalBackendOrders]);
 
   // Bộ lọc dữ liệu đơn hàng
   const filteredOrders = useMemo(() => {
@@ -480,10 +627,12 @@ export const PortalOrdersView: React.FC = () => {
     try {
       let apiSuccess = false;
       let apiMsg = '';
+      const targetOrder = orders.find(o => o.orderId === orderId);
+      const existingCarrier = targetOrder?.carrier || (targetOrder ? getShipmentForOrder(targetOrder)?.carrier : undefined);
 
       // API 8.6: POST /api/v1/admin/orders/{id}/confirm
       if (nextStatus === 'CONFIRMED') {
-        const res = await orderService.confirmOrder(orderId, { carrier: 'Giao Hàng Nhanh (GHN)', note: 'Duyệt xác nhận đơn hàng MB02' });
+        const res = await orderService.confirmOrder(orderId, { carrier: existingCarrier || 'Giao Hàng Nhanh (GHN)', note: 'Duyệt xác nhận đơn hàng MB02' });
         apiSuccess = res.success;
         apiMsg = res.message;
       }
@@ -494,7 +643,11 @@ export const PortalOrdersView: React.FC = () => {
       }
       // API 8.7: POST /api/v1/admin/orders/{id}/pack-export
       else if (nextStatus === 'SHIPPING') {
-        const res = await orderService.packExportOrder(orderId, { packageWeightGrams: 650, exportNote: 'Đã dán niêm phong bảo hành và bọc bóng khí 4 lớp', assignedShipper: 'Tài xế GHN' });
+        const res = await orderService.packExportOrder(orderId, {
+          packageWeightGrams: 650,
+          exportNote: 'Đã dán niêm phong bảo hành và bọc bóng khí 4 lớp',
+          assignedShipper: existingCarrier || undefined
+        });
         apiSuccess = res?.success ?? true;
       }
       // Đồng bộ hoàn tất giao hàng xuống Vận đơn Backend
@@ -698,11 +851,16 @@ export const PortalOrdersView: React.FC = () => {
 
       try {
         let calledBackend = false;
-        if (targetStatus === 'CONFIRMED' && (order.status === 'WAITING_CONFIRMATION' || order.status === 'PENDING_PAYMENT' || order.status === 'PENDING')) {
-          await orderService.confirmOrder(orderId, { carrier: order.carrier || 'Giao Hàng Nhanh (GHN)', note: 'Duyệt xác nhận đơn hàng MB02' });
+        const existingCarrier = order.carrier || getShipmentForOrder(order)?.carrier;
+        if (targetStatus === 'CONFIRMED' && order.status === 'WAITING_CONFIRMATION') {
+          await orderService.confirmOrder(orderId, { carrier: existingCarrier || 'Giao Hàng Nhanh (GHN)', note: 'Duyệt xác nhận đơn hàng MB02' });
           calledBackend = true;
         } else if (targetStatus === 'SHIPPING' && (order.status === 'PREPARING' || order.status === 'PICKED_UP')) {
-          await orderService.packExportOrder(orderId, { packageWeightGrams: 650, exportNote: 'Đã dán niêm phong bảo hành và bọc bóng khí 4 lớp', assignedShipper: 'Tài xế GHN' });
+          await orderService.packExportOrder(orderId, {
+            packageWeightGrams: 650,
+            exportNote: 'Đã dán niêm phong bảo hành và bọc bóng khí 4 lớp',
+            assignedShipper: existingCarrier || undefined
+          });
           calledBackend = true;
         } else if (targetStatus === 'COMPLETED' && order.status === 'SHIPPING') {
           const ship = shipments.find(s => s.orderCode === order.orderCode || s.orderId === order.orderId);
@@ -752,19 +910,24 @@ export const PortalOrdersView: React.FC = () => {
       if (!order) continue;
 
       let nextStatus: OrderStatus | null = null;
-      if (order.status === 'WAITING_CONFIRMATION' || order.status === 'PENDING') nextStatus = 'CONFIRMED';
+      if (order.status === 'WAITING_CONFIRMATION') nextStatus = 'CONFIRMED';
       else if (order.status === 'CONFIRMED') nextStatus = 'PREPARING';
-      else if (order.status === 'PREPARING') nextStatus = 'SHIPPING';
+      else if (order.status === 'PREPARING' || order.status === 'PICKED_UP') nextStatus = 'SHIPPING';
       else if (order.status === 'SHIPPING') nextStatus = 'COMPLETED';
 
       if (nextStatus) {
         try {
+          const existingCarrier = order.carrier || getShipmentForOrder(order)?.carrier;
           if (nextStatus === 'CONFIRMED') {
-            await orderService.confirmOrder(orderId, { carrier: order.carrier || 'Giao Hàng Nhanh (GHN)', note: 'Duyệt xác nhận đơn hàng MB02' });
+            await orderService.confirmOrder(orderId, { carrier: existingCarrier || 'Giao Hàng Nhanh (GHN)', note: 'Duyệt xác nhận đơn hàng MB02' });
           } else if (nextStatus === 'PREPARING') {
             await orderService.prepareOrder(orderId);
           } else if (nextStatus === 'SHIPPING') {
-            await orderService.packExportOrder(orderId, { packageWeightGrams: 650, exportNote: 'Đã dán niêm phong bảo hành và bọc bóng khí 4 lớp', assignedShipper: 'Tài xế GHN' });
+            await orderService.packExportOrder(orderId, {
+              packageWeightGrams: 650,
+              exportNote: 'Đã dán niêm phong bảo hành và bọc bóng khí 4 lớp',
+              assignedShipper: existingCarrier || undefined
+            });
           } else if (nextStatus === 'COMPLETED') {
             const ship = shipments.find(s => s.orderCode === order.orderCode || s.orderId === order.orderId);
             if (!ship?.shipmentId) continue;
@@ -794,8 +957,8 @@ export const PortalOrdersView: React.FC = () => {
     }
   };
 
-  const selectedWaitingCount = orders.filter(o => selectedOrderIds.includes(o.orderId) && (o.status === 'WAITING_CONFIRMATION' || o.status === 'PENDING')).length;
-  const selectedPreparingCount = orders.filter(o => selectedOrderIds.includes(o.orderId) && o.status === 'PREPARING').length;
+  const selectedWaitingCount = orders.filter(o => selectedOrderIds.includes(o.orderId) && o.status === 'WAITING_CONFIRMATION').length;
+  const selectedPreparingCount = orders.filter(o => selectedOrderIds.includes(o.orderId) && (o.status === 'PREPARING' || o.status === 'PICKED_UP')).length;
 
   return (
     <div className="space-y-6 relative pb-20">
@@ -819,7 +982,7 @@ export const PortalOrdersView: React.FC = () => {
 
           <div className="flex items-center gap-2 self-start md:self-auto">
             <div className="text-xs text-slate-600 font-medium px-3 py-1.5 bg-slate-100 rounded-xl border border-slate-200">
-              Hiển thị: <strong className="text-slate-900 font-bold">{filteredOrders.length}</strong> / {orders.length} đơn
+              Hiển thị: <strong className="text-slate-900 font-bold">{filteredOrders.length}</strong> / {metrics.totalCount} đơn
             </div>
             <button
               onClick={() => handleResetFilters()}
@@ -933,9 +1096,9 @@ export const PortalOrdersView: React.FC = () => {
               onChange={(e) => setSelectedStatus(e.target.value)}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-xs focus:bg-white focus:outline-none focus:border-blue-500 font-semibold transition text-slate-800 cursor-pointer"
             >
-              <option value="ALL">Tất cả trạng thái đơn ({orders.length})</option>
+              <option value="ALL">Tất cả trạng thái đơn ({metrics.totalCount})</option>
               {STATUS_PIPELINE.map(st => {
-                const count = orders.filter(o => o.status === st.key).length;
+                const count = pipelineCounts[st.key] ?? 0;
                 return (
                   <option key={st.key} value={st.key}>
                     {st.label} ({count})
@@ -1255,19 +1418,25 @@ export const PortalOrdersView: React.FC = () => {
                             <Eye size={15} />
                           </button>
 
-                          {/* Nút Xác nhận TT: CHỈ hiển thị khi khách ĐÃ bấm "Tôi đã chuyển khoản" (PENDING / CUSTOMER_NOTIFIED) */}
-                          {((order.paymentStatus === 'PENDING' || order.paymentStatus === 'CUSTOMER_NOTIFIED') && (order.status === 'PENDING_PAYMENT' || order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER')) && (
+                          {/* Nút Xác nhận TT: hiển thị khi đơn PENDING_PAYMENT và paymentStatus là PENDING / CUSTOMER_NOTIFIED / UNPAID */}
+                          {canAdminConfirmPayment(order) && (
                             <button
                               onClick={() => handleAdminConfirmPayment(order)}
-                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-xs transition animate-pulse"
-                              title="Khách hàng đã xác nhận chuyển khoản qua QR! Bấm để duyệt và ghi nhận đã nhận tiền."
+                              className={`px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-xs transition ${
+                                order.paymentStatus === 'PENDING' || order.paymentStatus === 'CUSTOMER_NOTIFIED' ? 'animate-pulse' : ''
+                              }`}
+                              title={
+                                order.paymentStatus === 'UNPAID'
+                                  ? 'Xác nhận đã nhận tiền chuyển khoản thủ công (khách chưa bấm báo CK)'
+                                  : 'Khách hàng đã xác nhận chuyển khoản qua QR! Bấm để duyệt và ghi nhận đã nhận tiền.'
+                              }
                             >
                               <Check size={12} />
                               <span>Xác nhận TT</span>
                             </button>
                           )}
                           {/* Khi khách hàng CHƯA bấm chuyển khoản (paymentStatus === 'UNPAID') */}
-                          {(order.paymentStatus === 'UNPAID' && (order.status === 'PENDING_PAYMENT' || order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER')) && (
+                          {(order.status === 'PENDING_PAYMENT' && order.paymentStatus === 'UNPAID') && (
                             <span 
                               className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200 flex items-center gap-1 cursor-default"
                               title="Khách hàng đang quét mã QR và chưa nhấn 'Tôi đã chuyển khoản'"
@@ -1289,8 +1458,31 @@ export const PortalOrdersView: React.FC = () => {
                             </button>
                           )}
 
-                          {/* 2. WAITING_CONFIRMATION / PENDING: Chờ xác nhận -> Xác nhận chuyển sang Đã xác nhận */}
-                          {(order.status === 'WAITING_CONFIRMATION' || order.status === 'PENDING') && (
+                          {/* 2. PENDING (Saga) -> chỉ hiển thị trạng thái xử lý & cho phép hủy nếu kẹt */}
+                          {order.status === 'PENDING' && (
+                            <>
+                              <span
+                                className="px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-700 rounded-md text-[10px] font-bold inline-flex items-center gap-1"
+                                title="Hệ thống đang xử lý Saga tạo đơn, chưa thể duyệt xác nhận"
+                              >
+                                <Clock size={11} className="text-amber-600" />
+                                <span>Đang xử lý (Saga)</span>
+                              </span>
+                              <button
+                                onClick={() => {
+                                  setCancelModal(order);
+                                  setCancelReason('Khách hàng yêu cầu hủy đơn');
+                                }}
+                                className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                                title="Hủy đơn hàng"
+                              >
+                                <XCircle size={15} />
+                              </button>
+                            </>
+                          )}
+
+                          {/* 2b. WAITING_CONFIRMATION: Chờ xác nhận -> Xác nhận chuyển sang Đã xác nhận */}
+                          {order.status === 'WAITING_CONFIRMATION' && (
                             <>
                               <button
                                 onClick={() => handleTransition(order.orderId, 'CONFIRMED')}
@@ -1388,7 +1580,7 @@ export const PortalOrdersView: React.FC = () => {
                           )}
 
                           {/* 5. SHIPPING: Đang giao -> Cập nhật từ Bảng Vận đơn */}
-                          {order.status === 'SHIPPING' && (
+                          {effectiveStatus === 'SHIPPING' && (
                             <span 
                               className="px-2 py-0.5 bg-cyan-50 border border-cyan-200 text-cyan-700 rounded-md text-[10px] font-bold inline-flex items-center gap-1 shadow-2xs"
                               title="Bưu tá đang giao hàng, tiến trình do Quản lý Vận đơn xử lý"
@@ -1398,8 +1590,19 @@ export const PortalOrdersView: React.FC = () => {
                             </span>
                           )}
 
+                          {/* 5.2. DELIVERED: Đã giao hàng nhưng chưa chốt thu tiền/hoàn tất */}
+                          {effectiveStatus === 'DELIVERED' && (
+                            <span
+                              className="px-2 py-0.5 bg-teal-50 border border-teal-200 text-teal-700 rounded-md text-[10px] font-bold inline-flex items-center gap-1"
+                              title="Đã giao hàng tới khách, đang chờ xác nhận hoàn tất thanh toán COD"
+                            >
+                              <CheckCircle2 size={11} className="text-teal-600" />
+                              <span>Đã giao (Chờ TT)</span>
+                            </span>
+                          )}
+
                           {/* 5.5. RETURNING: Đang hoàn về -> Nút Thao tác nhanh nhận hàng hoàn kho ngay ngoài danh sách */}
-                          {order.status === 'RETURNING' && (
+                          {effectiveStatus === 'RETURNING' && (
                             <button
                               onClick={() => handleReceiveReturn(order)}
                               className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-xs transition animate-pulse"
@@ -1410,14 +1613,14 @@ export const PortalOrdersView: React.FC = () => {
                             </button>
                           )}
 
-                          {order.status === 'COMPLETED' && (
+                          {effectiveStatus === 'COMPLETED' && (
                             <span className="px-2 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-md text-[10px] font-bold inline-flex items-center gap-1">
                               <CheckCircle2 size={11} className="text-emerald-600" />
                               <span>Đã hoàn tất</span>
                             </span>
                           )}
 
-                          {order.status === 'CANCELLED' && (
+                          {effectiveStatus === 'CANCELLED' && (
                             <span className="px-2 py-0.5 bg-slate-50 border border-slate-200 text-slate-500 rounded-md text-[10px] font-bold inline-flex items-center gap-1">
                               <XCircle size={11} className="text-slate-400" />
                               <span>Đã hủy</span>
@@ -1427,9 +1630,9 @@ export const PortalOrdersView: React.FC = () => {
                           {/* Xem nhanh Biểu mẫu số hóa */}
                           <button
                             onClick={() => {
-                              const formType = order.status === 'WAITING_CONFIRMATION'? 'ORDER':
-                                               order.status === 'CONFIRMED' || order.status === 'PREPARING'? 'CONFIRM':
-                                               order.status === 'SHIPPING'? 'EXPORT': 'RETURN';
+                              const formType = (order.status === 'WAITING_CONFIRMATION' || order.status === 'PENDING' || order.status === 'PENDING_PAYMENT') ? 'ORDER' :
+                                               (order.status === 'CONFIRMED' || order.status === 'PREPARING' || order.status === 'PICKED_UP') ? 'CONFIRM' :
+                                               (order.status === 'SHIPPING' || order.status === 'DELIVERED' || order.status === 'COMPLETED') ? 'EXPORT' : 'RETURN';
                               setViewFormModal({ type: formType, order });
                             }}
                             className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition"
@@ -1602,19 +1805,25 @@ export const PortalOrdersView: React.FC = () => {
                       </div>
 
                       {/* Các thao tác hợp lệ theo từng tiến trình */}
-                      <div className="flex items-center gap-2">
-                        {/* Thao tác xác nhận tiền: Chỉ hiện khi khách đã xác nhận chuyển khoản (paymentStatus === 'PENDING') */}
-                        {(order.paymentStatus === 'PENDING' && (order.status === 'PENDING_PAYMENT' || order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER')) && (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {/* Thao tác xác nhận tiền: hiển thị khớp bảng cho PENDING / UNPAID / CUSTOMER_NOTIFIED khi đơn PENDING_PAYMENT */}
+                        {canAdminConfirmPayment(order) && (
                           <button
                             onClick={() => handleAdminConfirmPayment(order)}
-                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-xs transition animate-pulse"
-                            title="Khách hàng đã báo chuyển khoản thành công. Bấm để xác nhận tiền đã vào tài khoản!"
+                            className={`px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-xs transition ${
+                              order.paymentStatus === 'PENDING' || order.paymentStatus === 'CUSTOMER_NOTIFIED' ? 'animate-pulse' : ''
+                            }`}
+                            title={
+                              order.paymentStatus === 'UNPAID'
+                                ? 'Xác nhận đã nhận tiền chuyển khoản thủ công (khách chưa bấm báo CK)'
+                                : 'Khách hàng đã báo chuyển khoản thành công. Bấm để xác nhận tiền đã vào tài khoản!'
+                            }
                           >
                             <Check size={14} />
                             <span>Xác nhận đã nhận tiền</span>
                           </button>
                         )}
-                        {(order.paymentStatus === 'UNPAID' && (order.status === 'PENDING_PAYMENT' || order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER')) && (
+                        {(order.status === 'PENDING_PAYMENT' && order.paymentStatus === 'UNPAID') && (
                           <span className="px-2.5 py-1 bg-slate-100 text-slate-600 rounded-xl text-xs font-medium border border-slate-200 flex items-center gap-1.5">
                             <Clock size={13} className="text-amber-500" />
                             <span>Chờ khách quét QR & báo CK</span>
@@ -1632,7 +1841,25 @@ export const PortalOrdersView: React.FC = () => {
                           </button>
                         )}
 
-                        {(order.status === 'WAITING_CONFIRMATION' || order.status === 'PENDING') && (
+                        {order.status === 'PENDING' && (
+                          <>
+                            <span className="px-2.5 py-1 bg-amber-50 text-amber-700 rounded-xl text-xs font-semibold border border-amber-200 flex items-center gap-1.5">
+                              <Clock size={13} className="text-amber-600" />
+                              <span>Đang xử lý (Saga)</span>
+                            </span>
+                            <button
+                              onClick={() => {
+                                setCancelModal(order);
+                                setCancelReason('Khách hàng yêu cầu hủy đơn');
+                              }}
+                              className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl font-bold text-xs transition"
+                            >
+                              Hủy đơn
+                            </button>
+                          </>
+                        )}
+
+                        {order.status === 'WAITING_CONFIRMATION' && (
                           <>
                             <button
                               onClick={() => handleTransition(order.orderId, 'CONFIRMED')}
@@ -1702,14 +1929,21 @@ export const PortalOrdersView: React.FC = () => {
                           </div>
                         )}
 
-                        {order.status === 'COMPLETED' && (
+                        {effectiveStatus === 'DELIVERED' && (
+                          <div className="flex items-center gap-1.5 px-3 py-1.5 bg-teal-50 border border-teal-200 text-teal-700 rounded-xl text-xs font-semibold">
+                            <CheckCircle2 size={13} className="text-teal-600" />
+                            <span>Đã giao hàng (Chờ xác nhận thu tiền/hoàn tất)</span>
+                          </div>
+                        )}
+
+                        {effectiveStatus === 'COMPLETED' && (
                           <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl text-xs font-semibold">
                             <CheckCircle2 size={13} className="text-emerald-600" />
                             <span>Đơn hàng đã hoàn tất</span>
                           </div>
                         )}
 
-                        {order.status === 'CANCELLED' && (
+                        {effectiveStatus === 'CANCELLED' && (
                           <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 border border-slate-200 text-slate-600 rounded-xl text-xs font-semibold">
                             <XCircle size={13} className="text-slate-400" />
                             <span>Đơn hàng đã hủy</span>
@@ -1901,10 +2135,20 @@ export const PortalOrdersView: React.FC = () => {
                           </p>
                         )}
 
-                        {order.paymentStatus === 'PENDING' && (order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER' || order.status === 'PENDING_PAYMENT') && (
-                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                            <span className="text-[11px] text-emerald-700 font-bold flex items-center gap-1">
-                              <Check size={13} className="text-emerald-600" /> Khách đã gửi xác nhận chuyển khoản
+                        {canAdminConfirmPayment(order) && (
+                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <span className={`text-[11px] font-bold flex items-center gap-1 ${
+                              order.paymentStatus === 'UNPAID' ? 'text-slate-600' : 'text-emerald-700'
+                            }`}>
+                              {order.paymentStatus === 'UNPAID' ? (
+                                <>
+                                  <Clock size={13} className="text-amber-500" /> Khách chưa bấm "Tôi đã chuyển khoản"
+                                </>
+                              ) : (
+                                <>
+                                  <Check size={13} className="text-emerald-600" /> Khách đã gửi xác nhận chuyển khoản
+                                </>
+                              )}
                             </span>
                             <button
                               onClick={() => handleAdminConfirmPayment(order)}
@@ -1913,13 +2157,6 @@ export const PortalOrdersView: React.FC = () => {
                               <Check size={12} />
                               <span>Xác nhận đã nhận tiền</span>
                             </button>
-                          </div>
-                        )}
-                        {order.paymentStatus === 'UNPAID' && (order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER' || order.status === 'PENDING_PAYMENT') && (
-                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                            <span className="flex items-center gap-1">
-                              <Clock size={12} className="text-amber-500" /> Khách chưa bấm "Tôi đã chuyển khoản"
-                            </span>
                           </div>
                         )}
                       </div>

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { 
   MessageSquare, 
   HelpCircle, 
@@ -8,16 +8,13 @@ import {
   EyeOff, 
   Send, 
   Clock, 
-  User, 
   Phone, 
   Search, 
-  Filter, 
-  Check, 
   X,
   BadgeCheck
 } from 'lucide-react';
 import { sharedStore } from '../../services/sharedStore';
-import { reviewService, ticketService } from '../../services/feedbackService';
+import { reviewService, ticketService, AdminTicketsResponse } from '../../services/feedbackService';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 
@@ -47,91 +44,143 @@ const formatTicketDateTime = (raw?: string): string => {
   });
 };
 
+const mapModeratedReviews = (items: ProductReview[]): ModeratedReview[] =>
+  items.map((r) => ({
+    ...r,
+    status: r.status === 'HIDDEN' ? 'HIDDEN' : 'PUBLISHED',
+  }));
+
 export const PortalReviewsTicketsView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'REVIEWS' | 'TICKETS'>('REVIEWS');
 
   // Reviews State
-  const [reviews, setReviews] = useState<ModeratedReview[]>(() =>
-    sharedStore.getReviews(undefined, true).map(r => ({
-      ...r,
-      status: r.status === 'HIDDEN' || sharedStore.isReviewHidden(r.reviewId) ? 'HIDDEN' : 'PUBLISHED',
-    }))
-  );
-
-  React.useEffect(() => {
-    const unsub = sharedStore.subscribe(() => {
-      setReviews(prev =>
-        (prev.length > 0 ? prev : sharedStore.getReviews(undefined, true)).map(r => ({
-          ...r,
-          status: sharedStore.isReviewHidden(r.reviewId) || r.status === 'HIDDEN' ? 'HIDDEN' : 'PUBLISHED',
-        }))
-      );
-      setTickets([...sharedStore.getTickets()]);
-    });
-    return () => unsub();
-  }, []);
-
+  const [reviews, setReviews] = useState<ModeratedReview[]>([]);
+  const [reviewTotalItems, setReviewTotalItems] = useState(0);
   const [ratingFilter, setRatingFilter] = useState<number | 'ALL'>('ALL');
   const [reviewSearch, setReviewSearch] = useState('');
+  const [reviewPage, setReviewPage] = useState(1);
+  const [reviewPageSize, setReviewPageSize] = useState(5);
   const [replyingReviewId, setReplyingReviewId] = useState<number | null>(null);
   const [storeReplyText, setStoreReplyText] = useState('');
 
   // Tickets State
   const [tickets, setTickets] = useState<PortalSupportTicket[]>([]);
+  const [ticketTotalItems, setTicketTotalItems] = useState(0);
+  const [ticketStatusCounts, setTicketStatusCounts] = useState<AdminTicketsResponse['statusCounts']>({
+    OPEN: 0,
+    IN_PROGRESS: 0,
+    RESOLVED: 0,
+    CLOSED: 0,
+    REJECTED: 0,
+  });
   const [ticketStatusFilter, setTicketStatusFilter] = useState<'ALL' | 'WAITING' | 'RESOLVED' | 'REJECTED'>('ALL');
+  const [ticketPage, setTicketPage] = useState(1);
+  const [ticketPageSize, setTicketPageSize] = useState(8);
   const [selectedTicket, setSelectedTicket] = useState<PortalSupportTicket | null>(null);
   const [ticketReplyText, setTicketReplyText] = useState('');
+  const [isUpdatingTicket, setIsUpdatingTicket] = useState(false);
 
   const debouncedReviewSearch = useDebounce(reviewSearch, 300);
+  const prevReviewFiltersRef = useRef({ ratingFilter, debouncedReviewSearch });
 
-  // API 12.3: Tải danh sách đánh giá quản trị (có debounce)
+  const isServerPaginatedTickets =
+    ticketStatusFilter === 'ALL' || ticketStatusFilter === 'RESOLVED';
+  const fetchTicketPage = isServerPaginatedTickets ? ticketPage : 1;
+  const fetchTicketSize = isServerPaginatedTickets ? ticketPageSize : 100;
+  const fetchTicketStatus = ticketStatusFilter === 'RESOLVED' ? 'RESOLVED' : undefined;
+
+  // API 12.3: Tải danh sách đánh giá quản trị (phân trang server + debounce tìm kiếm)
   useEffect(() => {
+    const filtersChanged =
+      prevReviewFiltersRef.current.ratingFilter !== ratingFilter ||
+      prevReviewFiltersRef.current.debouncedReviewSearch !== debouncedReviewSearch;
+    prevReviewFiltersRef.current = { ratingFilter, debouncedReviewSearch };
+
+    if (filtersChanged && reviewPage !== 1) {
+      setReviewPage(1);
+      return;
+    }
+
     let active = true;
     reviewService.getAdminReviews({
+      page: reviewPage,
+      size: reviewPageSize,
       rating: ratingFilter !== 'ALL' ? ratingFilter : undefined,
       search: debouncedReviewSearch.trim() || undefined,
     }).then(res => {
-      if (active && res?.items && res.items.length > 0) {
-        setReviews(res.items.map(r => ({ ...r, status: (r.status === 'HIDDEN' ? 'HIDDEN' : 'PUBLISHED') as any })));
+      if (active && Array.isArray(res?.items)) {
+        setReviews(mapModeratedReviews(res.items));
+        setReviewTotalItems(res.pageInfo?.totalElements ?? res.items.length);
       }
     }).catch(() => {});
     return () => {
       active = false;
     };
-  }, [ratingFilter, debouncedReviewSearch]);
+  }, [reviewPage, reviewPageSize, ratingFilter, debouncedReviewSearch]);
+
+  // API 12.5: Tải danh sách phiếu hỗ trợ quản trị (tránh gửi status WAITING/REJECTED không hợp lệ lên BE)
+  useEffect(() => {
+    let active = true;
+    ticketService.getAdminTickets({
+      page: fetchTicketPage,
+      size: fetchTicketSize,
+      status: fetchTicketStatus,
+    }).then(res => {
+      if (active && Array.isArray(res?.items)) {
+        setTickets(res.items);
+        setTicketTotalItems(res.pageInfo?.totalElements ?? res.items.length);
+        if (res.statusCounts) {
+          setTicketStatusCounts(res.statusCounts);
+        }
+      }
+    }).catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [fetchTicketPage, fetchTicketSize, fetchTicketStatus, ticketStatusFilter]);
 
   const loadAdminReviewsAndTickets = useCallback(async () => {
     await Promise.allSettled([
       reviewService.getAdminReviews({
+        page: reviewPage,
+        size: reviewPageSize,
         rating: ratingFilter !== 'ALL' ? ratingFilter : undefined,
         search: debouncedReviewSearch.trim() || undefined,
       }).then(res => {
-        if (res?.items) {
-          setReviews(res.items.map(r => ({ ...r, status: (r.status === 'HIDDEN' ? 'HIDDEN' : 'PUBLISHED') as any })));
+        if (Array.isArray(res?.items)) {
+          setReviews(mapModeratedReviews(res.items));
+          setReviewTotalItems(res.pageInfo?.totalElements ?? res.items.length);
         }
       }),
-      ticketService.getAdminTickets().then(res => {
-        if (res?.items) {
+      ticketService.getAdminTickets({
+        page: fetchTicketPage,
+        size: fetchTicketSize,
+        status: fetchTicketStatus,
+      }).then(res => {
+        if (Array.isArray(res?.items)) {
           setTickets(res.items);
+          setTicketTotalItems(res.pageInfo?.totalElements ?? res.items.length);
+          if (res.statusCounts) {
+            setTicketStatusCounts(res.statusCounts);
+          }
         }
       }),
     ]);
-  }, [ratingFilter, debouncedReviewSearch]);
+  }, [
+    reviewPage,
+    reviewPageSize,
+    ratingFilter,
+    debouncedReviewSearch,
+    fetchTicketPage,
+    fetchTicketSize,
+    fetchTicketStatus,
+  ]);
 
   usePortalAutoRefresh({
     domains: ['REVIEWS'],
     onRefresh: loadAdminReviewsAndTickets,
     paused: Boolean(replyingReviewId !== null || selectedTicket),
   });
-
-  // API 12.5: Load Admin Tickets
-  useEffect(() => {
-    ticketService.getAdminTickets().then(res => {
-      if (res?.items && res.items.length > 0) {
-        setTickets(res.items);
-      }
-    }).catch(() => {});
-  }, []);
 
   // Toast
   const [toastMsg, setToastMsg] = useState('');
@@ -184,83 +233,64 @@ export const PortalReviewsTicketsView: React.FC = () => {
   };
 
   const handleResolveTicket = async (ticketId: number, status: 'RESOLVED' | 'REJECTED') => {
+    if (isUpdatingTicket) return;
     if (!ticketReplyText.trim() && status === 'RESOLVED') {
       alert('Vui lòng nhập nội dung trả lời hỗ trợ khách hàng');
       return;
     }
 
-    const res = await ticketService.updateAdminTicket(ticketId, {
-      status: status === 'RESOLVED' ? 'RESOLVED' : 'REJECTED',
-      resolutionNote: ticketReplyText.trim(),
-    });
+    setIsUpdatingTicket(true);
+    try {
+      const res = await ticketService.updateAdminTicket(ticketId, {
+        status: status === 'RESOLVED' ? 'RESOLVED' : 'REJECTED',
+        resolutionNote: ticketReplyText.trim() || undefined,
+      });
 
-    if (!res.success) {
-      showToast(res.message || 'Không thể cập nhật phiếu hỗ trợ.');
-      return;
-    }
-
-    setTickets(prev => prev.map(t => {
-      if (t.ticketId === ticketId) {
-        return {...t,
-          status,
-          reply: ticketReplyText.trim() || undefined,
-          resolutionNote: ticketReplyText.trim() || undefined,
-          handledBy: 'Nguyễn Thanh Hùng (Staff)',
-          handledAt: new Date().toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
-        };
+      if (!res.success) {
+        showToast(res.message || 'Không thể cập nhật phiếu hỗ trợ.');
+        return;
       }
-      return t;
-    }));
 
-    setSelectedTicket(null);
-    setTicketReplyText('');
-    showToast(`Đã cập nhật trạng thái phiếu hỗ trợ #${ticketId} thành ${status === 'RESOLVED'? 'Đã giải quyết': 'Từ chối'}`);
+      setSelectedTicket(null);
+      setTicketReplyText('');
+      showToast(`Đã cập nhật trạng thái phiếu hỗ trợ #${ticketId} thành ${status === 'RESOLVED'? 'Đã giải quyết': 'Từ chối'}`);
+      await loadAdminReviewsAndTickets();
+    } finally {
+      setIsUpdatingTicket(false);
+    }
   };
 
-  // Phân trang đánh giá
-  const [reviewPage, setReviewPage] = useState(1);
-  const [reviewPageSize, setReviewPageSize] = useState(5);
-
-  // Phân trang phiếu hỗ trợ
-  const [ticketPage, setTicketPage] = useState(1);
-  const [ticketPageSize, setTicketPageSize] = useState(8);
-
-  // Filtered lists
-  const filteredReviews = useMemo(() => {
-    return reviews.filter(r => {
-      const matchRating = ratingFilter === 'ALL' || r.rating === ratingFilter;
-      const matchSearch = (r.comment || '').toLowerCase().includes(reviewSearch.toLowerCase()) ||
-        (r.userName || '').toLowerCase().includes(reviewSearch.toLowerCase());
-      return matchRating && matchSearch;
-    });
-  }, [reviews, ratingFilter, reviewSearch]);
-
-  const paginatedReviews = useMemo(() => {
-    const start = (reviewPage - 1) * reviewPageSize;
-    return filteredReviews.slice(start, start + reviewPageSize);
-  }, [filteredReviews, reviewPage, reviewPageSize]);
-
   const filteredTickets = useMemo(() => {
+    if (isServerPaginatedTickets) {
+      return tickets;
+    }
     return tickets.filter(t => {
-      if (ticketStatusFilter === 'ALL') return true;
       if (ticketStatusFilter === 'WAITING') return isTicketWaiting(t.status);
       if (ticketStatusFilter === 'REJECTED') return isTicketRejected(t.status);
-      return t.status === ticketStatusFilter;
+      return true;
     });
-  }, [tickets, ticketStatusFilter]);
+  }, [tickets, isServerPaginatedTickets, ticketStatusFilter]);
 
-  const paginatedTickets = useMemo(() => {
+  const displayedTickets = useMemo(() => {
+    if (isServerPaginatedTickets) {
+      return tickets;
+    }
     const start = (ticketPage - 1) * ticketPageSize;
     return filteredTickets.slice(start, start + ticketPageSize);
-  }, [filteredTickets, ticketPage, ticketPageSize]);
+  }, [tickets, isServerPaginatedTickets, filteredTickets, ticketPage, ticketPageSize]);
+
+  const effectiveTicketTotal = isServerPaginatedTickets
+    ? ticketTotalItems
+    : filteredTickets.length;
+
+  const waitingTicketsCount =
+    (ticketStatusCounts?.OPEN || 0) + (ticketStatusCounts?.IN_PROGRESS || 0);
 
   useEffect(() => {
-    setReviewPage(1);
-  }, [ratingFilter, reviewSearch]);
-
-  useEffect(() => {
-    setTicketPage(1);
-  }, [ticketStatusFilter]);
+    if (!isServerPaginatedTickets && ticketPage > 1 && (ticketPage - 1) * ticketPageSize >= filteredTickets.length) {
+      setTicketPage(Math.max(1, Math.ceil(filteredTickets.length / ticketPageSize)));
+    }
+  }, [isServerPaginatedTickets, ticketPage, ticketPageSize, filteredTickets.length]);
 
   return (
     <div className="space-y-6">
@@ -292,7 +322,7 @@ export const PortalReviewsTicketsView: React.FC = () => {
             }`}
           >
             <Star size={14} className={activeTab === 'REVIEWS'? 'text-amber-500 fill-amber-500': 'text-slate-400'} />
-            Đánh giá sản phẩm ({reviews.length})
+            Đánh giá sản phẩm ({reviewTotalItems})
           </button>
           <button
             onClick={() => setActiveTab('TICKETS')}
@@ -301,7 +331,7 @@ export const PortalReviewsTicketsView: React.FC = () => {
             }`}
           >
             <HelpCircle size={14} className={activeTab === 'TICKETS'? 'text-blue-600': 'text-slate-400'} />
-            Phiếu hỗ trợ & Khiếu nại ({tickets.filter(t => isTicketWaiting(t.status)).length} chờ xử lý)
+            Phiếu hỗ trợ & Khiếu nại ({waitingTicketsCount} chờ xử lý)
           </button>
         </div>
       </div>
@@ -326,7 +356,10 @@ export const PortalReviewsTicketsView: React.FC = () => {
               <span className="text-xs text-slate-500 font-medium">Lọc số sao:</span>
               <select
                 value={ratingFilter}
-                onChange={e => setRatingFilter(e.target.value === 'ALL'? 'ALL': Number(e.target.value))}
+                onChange={e => {
+                  setRatingFilter(e.target.value === 'ALL'? 'ALL': Number(e.target.value));
+                  setReviewPage(1);
+                }}
                 className="text-xs border border-slate-200 rounded-md px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none"
               >
                 <option value="ALL">Tất cả sao</option>
@@ -341,12 +374,12 @@ export const PortalReviewsTicketsView: React.FC = () => {
 
           {/* Review items list */}
           <div className="space-y-3">
-            {paginatedReviews.length === 0 ? (
+            {reviews.length === 0 ? (
               <div className="bg-white border border-slate-200 rounded-lg p-8 text-center text-slate-400 text-xs">
                 Không tìm thấy đánh giá nào thỏa mãn điều kiện lọc
               </div>
             ) : (
-              paginatedReviews.map(r => (
+              reviews.map(r => (
                 <div 
                   key={r.reviewId} 
                   className={`bg-white border rounded-lg p-4 shadow-xs transition ${
@@ -486,14 +519,17 @@ export const PortalReviewsTicketsView: React.FC = () => {
           </div>
 
           {/* Phân trang danh sách đánh giá */}
-          {filteredReviews.length > 0 && (
+          {reviewTotalItems > 0 && (
             <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-xs">
               <PortalPagination
                 currentPage={reviewPage}
-                totalItems={filteredReviews.length}
+                totalItems={reviewTotalItems}
                 pageSize={reviewPageSize}
                 onPageChange={setReviewPage}
-                onPageSizeChange={setReviewPageSize}
+                onPageSizeChange={(size) => {
+                  setReviewPageSize(size);
+                  setReviewPage(1);
+                }}
                 pageSizeOptions={[5, 10, 20]}
               />
             </div>
@@ -516,7 +552,10 @@ export const PortalReviewsTicketsView: React.FC = () => {
               ].map(f => (
                 <button
                   key={f.key}
-                  onClick={() => setTicketStatusFilter(f.key as any)}
+                  onClick={() => {
+                    setTicketStatusFilter(f.key as any);
+                    setTicketPage(1);
+                  }}
                   className={`text-xs px-3 py-1 rounded-md font-medium transition ${
                     ticketStatusFilter === f.key? 'bg-blue-600 text-white': 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
@@ -541,14 +580,14 @@ export const PortalReviewsTicketsView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {paginatedTickets.length === 0 ? (
+                {displayedTickets.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-8 text-center text-slate-400">
                       Không có phiếu hỗ trợ nào phù hợp
                     </td>
                   </tr>
                 ) : (
-                  paginatedTickets.map(t => (
+                  displayedTickets.map(t => (
                     <tr key={t.ticketId} className="hover:bg-slate-50 transition align-top">
                       <td className="py-3 px-4 font-mono">
                         <div className="font-semibold text-slate-900">#TK-{t.ticketId}</div>
@@ -615,10 +654,13 @@ export const PortalReviewsTicketsView: React.FC = () => {
             {/* Phân trang danh sách phiếu hỗ trợ */}
             <PortalPagination
               currentPage={ticketPage}
-              totalItems={filteredTickets.length}
+              totalItems={effectiveTicketTotal}
               pageSize={ticketPageSize}
               onPageChange={setTicketPage}
-              onPageSizeChange={setTicketPageSize}
+              onPageSizeChange={(size) => {
+                setTicketPageSize(size);
+                setTicketPage(1);
+              }}
               pageSizeOptions={[5, 8, 15, 30]}
             />
           </div>
@@ -636,7 +678,8 @@ export const PortalReviewsTicketsView: React.FC = () => {
               </h3>
               <button 
                 onClick={() => setSelectedTicket(null)}
-                className="text-slate-400 hover:text-slate-600"
+                disabled={isUpdatingTicket}
+                className="text-slate-400 hover:text-slate-600 disabled:opacity-50"
               >
                 <X size={18} />
               </button>
@@ -675,8 +718,9 @@ export const PortalReviewsTicketsView: React.FC = () => {
                   rows={4}
                   value={ticketReplyText}
                   onChange={e => setTicketReplyText(e.target.value)}
+                  disabled={isUpdatingTicket}
                   placeholder="Nhập nội dung giải pháp hướng dẫn đổi máy theo quy định đổi trả hoặc hướng dẫn khách hàng gửi máy..."
-                  className="w-full p-2.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full p-2.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100"
                 />
               </div>
 
@@ -690,8 +734,9 @@ export const PortalReviewsTicketsView: React.FC = () => {
             <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
               <button
                 type="button"
+                disabled={isUpdatingTicket}
                 onClick={() => handleResolveTicket(selectedTicket.ticketId, 'REJECTED')}
-                className="px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-md transition"
+                className="px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-md transition disabled:opacity-50"
               >
                 Từ chối xử lý
               </button>
@@ -699,17 +744,19 @@ export const PortalReviewsTicketsView: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={isUpdatingTicket}
                   onClick={() => setSelectedTicket(null)}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-200 rounded-md transition"
+                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-200 rounded-md transition disabled:opacity-50"
                 >
                   Đóng
                 </button>
                 <button
                   type="button"
+                  disabled={isUpdatingTicket}
                   onClick={() => handleResolveTicket(selectedTicket.ticketId, 'RESOLVED')}
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-sm transition"
+                  className="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-sm transition disabled:opacity-50"
                 >
-                  Lưu & Gửi thông báo đến khách hàng
+                  {isUpdatingTicket ? 'Đang lưu...' : 'Lưu & Gửi thông báo đến khách hàng'}
                 </button>
               </div>
             </div>

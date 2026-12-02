@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { sharedStore } from '../../services/sharedStore';
+import React, { useState, useEffect, useCallback } from 'react';
 import { promotionService } from '../../services/promotionService';
 import { PortalVoucher, PortalPromotion } from '../../types/portal';
 import { formatVND } from '../../components/common/PriceDisplay';
@@ -10,9 +9,7 @@ import {
   Flame, 
   Plus, 
   Trash2, 
-  CheckCircle, 
   Clock, 
-  ShieldCheck, 
   AlertCircle,
   Calendar,
   Layers,
@@ -23,13 +20,13 @@ import {
 } from 'lucide-react';
 
 export const PortalPromotionsView: React.FC = () => {
-  const [promotions, setPromotions] = useState<PortalPromotion[]>(sharedStore.getPromotions());
-  const [vouchers, setVouchers] = useState<PortalVoucher[]>(sharedStore.getVouchers());
+  const [promotions, setPromotions] = useState<PortalPromotion[]>([]);
+  const [vouchers, setVouchers] = useState<PortalVoucher[]>([]);
   const [showAddPromoModal, setShowAddPromoModal] = useState(false);
   const [showAddVoucherModal, setShowAddVoucherModal] = useState(false);
   const EXPIRY_GRACE_MS = 10_000;
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [expandedPromoId, setExpandedPromoId] = useState<number | null>(1);
+  const [expandedPromoId, setExpandedPromoId] = useState<number | null>(null);
 
   // Cập nhật mốc thời gian hết hạn mỗi 30 giây thay vì 1 giây để tránh render lại toàn bộ bảng & hộp thoại
   useEffect(() => {
@@ -45,14 +42,15 @@ export const PortalPromotionsView: React.FC = () => {
     return !Number.isNaN(ms) && nowMs >= ms + EXPIRY_GRACE_MS;
   };
 
-  // Phân trang danh sách voucher
+  // Phân trang danh sách chiến dịch khuyến mãi (server-side)
+  const [promoPage, setPromoPage] = useState(1);
+  const [promoPageSize, setPromoPageSize] = useState(10);
+  const [promoTotalItems, setPromoTotalItems] = useState(0);
+
+  // Phân trang danh sách voucher (server-side)
   const [voucherPage, setVoucherPage] = useState(1);
   const [voucherPageSize, setVoucherPageSize] = useState(6);
-
-  const paginatedVouchers = useMemo(() => {
-    const start = (voucherPage - 1) * voucherPageSize;
-    return vouchers.slice(start, start + voucherPageSize);
-  }, [vouchers, voucherPage, voucherPageSize]);
+  const [voucherTotalItems, setVoucherTotalItems] = useState(0);
 
   // Form add voucher
   const [code, setCode] = useState('');
@@ -88,64 +86,75 @@ export const PortalPromotionsView: React.FC = () => {
     });
   };
 
-  // API 6.2: GET /api/v1/admin/promotions
+  // API 6.2: GET /api/v1/admin/promotions (server pagination)
   const loadPromotions = useCallback(async () => {
     try {
-      const res = await promotionService.getAdminPromotions();
-      if (res?.content && res.content.length > 0) {
-        setPromotions(res.content.map(p => ({
-          promotionId: p.promotionId,
-          name: p.name,
-          description: p.description,
-          startAt: p.startAt,
-          endAt: p.endAt,
-          status: p.status,
-          createdBy: p.createdBy,
-          createdAt: p.createdAt,
-          variants: p.variants || [],
-        })));
+      const res = await promotionService.getAdminPromotions({
+        page: promoPage,
+        size: promoPageSize,
+        status: 'ALL',
+      });
+      const content = res?.content || [];
+      if (promoPage > 1 && content.length === 0 && (res?.totalElements ?? 0) > 0) {
+        setPromoPage(Math.max(1, res?.totalPages || 1));
+        return;
       }
+      setPromotions(content.map(p => ({
+        promotionId: p.promotionId,
+        name: p.name,
+        description: p.description,
+        startAt: p.startAt,
+        endAt: p.endAt,
+        status: p.status,
+        createdBy: p.createdBy,
+        createdAt: p.createdAt,
+        variants: p.variants || [],
+      })));
+      setPromoTotalItems(res?.totalElements ?? content.length);
     } catch (err) {
       console.warn('[PortalPromotionsView] loadPromotions error', err);
     }
-  }, []);
+  }, [promoPage, promoPageSize]);
 
-  // API 6.7: GET /api/v1/admin/vouchers
+  // API 6.7: GET /api/v1/admin/vouchers (server pagination)
   const loadVouchers = useCallback(async () => {
     try {
-      const res = await promotionService.getAdminVouchers();
-      if (res?.content && res.content.length > 0) {
-        setVouchers(res.content.map(v => ({
-          voucherId: v.voucherId,
-          code: v.code,
-          discountType: (v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE') ? 'PERCENT' : 'FIXED',
-          discountValue: v.discountValue,
-          maxDiscount: v.maxDiscount || undefined,
-          minOrderValue: v.minOrderValue,
-          usageLimit: v.usageLimit,
-          usedCount: v.usedCount,
-          startAt: v.startAt || '',
-          expiredAt: v.expiredAt,
-          isActive: v.isActive,
-        })));
+      const res = await promotionService.getAdminVouchers({
+        page: voucherPage,
+        size: voucherPageSize,
+        status: 'ALL',
+      });
+      const content = res?.content || [];
+      if (voucherPage > 1 && content.length === 0 && (res?.totalElements ?? 0) > 0) {
+        setVoucherPage(Math.max(1, res?.totalPages || 1));
+        return;
       }
+      setVouchers(content.map(v => ({
+        voucherId: v.voucherId,
+        code: v.code,
+        discountType: (v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE') ? 'PERCENT' : 'FIXED',
+        discountValue: v.discountValue,
+        maxDiscount: v.maxDiscount || undefined,
+        minOrderValue: v.minOrderValue,
+        usageLimit: v.usageLimit,
+        usedCount: v.usedCount,
+        startAt: v.startAt || '',
+        expiredAt: v.expiredAt,
+        isActive: v.isActive,
+      })));
+      setVoucherTotalItems(res?.totalElements ?? content.length);
     } catch (err) {
       console.warn('[PortalPromotionsView] loadVouchers error', err);
     }
-  }, []);
+  }, [voucherPage, voucherPageSize]);
 
   useEffect(() => {
     loadPromotions();
-    loadVouchers();
-  }, [loadPromotions, loadVouchers]);
+  }, [loadPromotions]);
 
   useEffect(() => {
-    const unsubscribe = sharedStore.subscribe(() => {
-      setPromotions([...sharedStore.getPromotions()]);
-      setVouchers([...sharedStore.getVouchers()]);
-    });
-    return () => unsubscribe();
-  }, []);
+    loadVouchers();
+  }, [loadVouchers]);
 
   // API 6.8: POST /api/v1/admin/vouchers
   const handleAddVoucher = async (e: React.FormEvent) => {
@@ -209,7 +218,11 @@ export const PortalPromotionsView: React.FC = () => {
     setCode('');
     setVoucherError(null);
     setShowAddVoucherModal(false);
-    loadVouchers();
+    if (voucherPage !== 1) {
+      setVoucherPage(1);
+    } else {
+      loadVouchers();
+    }
     alert(`Đã khởi tạo mã Voucher ${cleanCode} thành công! Khách hàng có thể áp dụng tại giỏ hàng.`);
   };
 
@@ -240,7 +253,6 @@ export const PortalPromotionsView: React.FC = () => {
     if (!window.confirm(`Bạn có chắc chắn muốn xóa chiến dịch khuyến mãi "${name}"?`)) return;
     try {
       await promotionService.deletePromotion(id);
-      sharedStore.deletePromotion(id);
       loadPromotions();
     } catch (err: any) {
       alert(err?.response?.data?.message || err?.message || 'Không thể xóa chiến dịch khuyến mãi.');
@@ -318,9 +330,7 @@ export const PortalPromotionsView: React.FC = () => {
                   : isActive
                     ? 'bg-success/10 text-success border-success/30'
                     : 'bg-charcoal/10 text-charcoal border-charcoal/20';
-              const promoVariants = (promo.variants && promo.variants.length > 0)
-                ? promo.variants
-                : (sharedStore.getPromotions().find(sp => sp.promotionId === promo.promotionId || sp.name === promo.name)?.variants || []);
+              const promoVariants = promo.variants || [];
 
               return (
                 <div
@@ -452,6 +462,20 @@ export const PortalPromotionsView: React.FC = () => {
             })}
           </div>
         )}
+
+        {/* Phân trang danh sách chiến dịch khuyến mãi */}
+        {(promotions.length > 0 || promoTotalItems > 0) && (
+          <div className="border border-hairline-soft rounded-xl overflow-hidden mt-3">
+            <PortalPagination
+              currentPage={promoPage}
+              totalItems={promoTotalItems}
+              pageSize={promoPageSize}
+              onPageChange={setPromoPage}
+              onPageSizeChange={setPromoPageSize}
+              pageSizeOptions={[5, 10, 20, 50]}
+            />
+          </div>
+        )}
       </div>
 
       {/* ========================================================================= */}
@@ -480,12 +504,12 @@ export const PortalPromotionsView: React.FC = () => {
 
         {/* Voucher Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-          {paginatedVouchers.length === 0 ? (
+          {vouchers.length === 0 ? (
             <div className="col-span-full p-8 text-center text-slate-400 bg-surface-soft/40 rounded-xl border border-hairline-soft">
               Chưa có mã giảm giá nào.
             </div>
           ) : (
-            paginatedVouchers.map(v => {
+            vouchers.map(v => {
               const isPercent = v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE';
               const isExpired = isTimePassed(v.expiredAt);
               const isEffectiveActive = v.isActive && !isExpired;
@@ -568,11 +592,11 @@ export const PortalPromotionsView: React.FC = () => {
         </div>
 
         {/* Phân trang danh sách Voucher */}
-        {vouchers.length > 0 && (
+        {(vouchers.length > 0 || voucherTotalItems > 0) && (
           <div className="border border-hairline-soft rounded-xl overflow-hidden mt-3">
             <PortalPagination
               currentPage={voucherPage}
-              totalItems={vouchers.length}
+              totalItems={voucherTotalItems}
               pageSize={voucherPageSize}
               onPageChange={setVoucherPage}
               onPageSizeChange={setVoucherPageSize}
@@ -587,8 +611,11 @@ export const PortalPromotionsView: React.FC = () => {
         isOpen={showAddPromoModal}
         onClose={() => setShowAddPromoModal(false)}
         onSuccess={() => {
-          setPromotions([...sharedStore.getPromotions()]);
-          loadPromotions();
+          if (promoPage !== 1) {
+            setPromoPage(1);
+          } else {
+            loadPromotions();
+          }
         }}
       />
 

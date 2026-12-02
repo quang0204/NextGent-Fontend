@@ -261,9 +261,36 @@ export const ProductListPage: React.FC = () => {
         currentBrandList.some(item => item.name.toLowerCase() === b.toLowerCase())
       );
 
+      let resolvedCategoryId = currentCategoryId;
+      if (!isSale && !resolvedCategoryId && currentCategory && currentCategory !== 'all') {
+        try {
+          const catRes = await categoryService.getCategories(false);
+          const rootCategories = Array.isArray(catRes?.data)
+            ? catRes.data
+            : (categoriesTree.length > 0 ? categoriesTree : DEFAULT_ROOT_CATEGORIES);
+          if (!cancelled && Array.isArray(catRes?.data) && categoriesTree.length === 0) {
+            setCategoriesTree(catRes.data);
+          }
+          const matchedRoot = rootCategories.find(
+            (cat) => resolveLegacyCategoryKey(cat) === currentCategory
+          );
+          if (matchedRoot?.categoryId) {
+            resolvedCategoryId = matchedRoot.categoryId;
+          }
+        } catch {
+          const fallbackRoots = categoriesTree.length > 0 ? categoriesTree : DEFAULT_ROOT_CATEGORIES;
+          const matchedRoot = fallbackRoots.find(
+            (cat) => resolveLegacyCategoryKey(cat) === currentCategory
+          );
+          if (matchedRoot?.categoryId) {
+            resolvedCategoryId = matchedRoot.categoryId;
+          }
+        }
+      }
+
       const prodList = await productService.getProducts({
         category: isSale ? undefined : (currentCategory === 'all' ? undefined : currentCategory),
-        categoryId: currentCategoryId,
+        categoryId: resolvedCategoryId,
         isFlashSale: isSale ? true : undefined,
         brands: validSelectedBrands.length > 0 ? validSelectedBrands : undefined,
         sort: currentSort,

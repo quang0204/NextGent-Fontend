@@ -1656,7 +1656,8 @@ export const sharedStore = {
       'CONFIRMED': ['PREPARING', 'CANCELLED'],
       'PREPARING': ['PICKED_UP', 'SHIPPING', 'RETURNING', 'CANCELLED'],
       'PICKED_UP': ['SHIPPING', 'RETURNING', 'CANCELLED'],
-      'SHIPPING': ['COMPLETED', 'RETURNING', 'CANCELLED'],
+      'SHIPPING': ['DELIVERED', 'COMPLETED', 'RETURNING', 'CANCELLED'],
+      'DELIVERED': ['COMPLETED', 'RETURNING'],
       'RETURNING': ['CANCELLED'],
       'COMPLETED': [],
       'CANCELLED': []
@@ -1791,6 +1792,14 @@ export const sharedStore = {
         entityId: order.orderCode,
         oldValue: 'PREPARING',
         newValue: `SHIPPING - Xuất kho thực tế ${order.items.reduce((s, i) => s + i.quantity, 0)} sản phẩm `
+      });
+
+    } else if (nextStatus === 'DELIVERED') {
+      order.status = 'DELIVERED';
+      order.statusHistory.unshift({
+        status: 'DELIVERED',
+        time: nowTimeStr,
+        note: 'Đơn hàng đã giao đến khách hàng, đang chờ hoàn tất đối soát thu tiền COD.'
       });
 
     } else if (nextStatus === 'COMPLETED') {

@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { sharedStore } from '../services/sharedStore';
 import { faqService, ticketService } from '../services/feedbackService';
+import { useAuthStore } from '../stores/authStore';
 import { PortalFaqItem } from '../types/portal';
-import { HelpCircle, ChevronDown, ChevronUp, Send, CheckCircle, ShieldCheck, PhoneCall, Mail } from 'lucide-react';
+import { HelpCircle, ChevronDown, ChevronUp, Send, CheckCircle, PhoneCall, Mail, LogIn } from 'lucide-react';
 
 const FAQ_TOPIC_LABELS: Record<string, string> = {
   RETURN_POLICY: 'Chính sách đổi trả',
@@ -21,6 +23,7 @@ const formatFaqTopic = (topic?: string): string => {
 };
 
 export const FaqSupportPage: React.FC = () => {
+  const { isAuthenticated, user } = useAuthStore();
   const [faqs, setFaqs] = useState<PortalFaqItem[]>(sharedStore.getFaqs().filter(f => f.isVisible));
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
@@ -41,10 +44,25 @@ export const FaqSupportPage: React.FC = () => {
   const [content, setContent] = useState('');
   const [formError, setFormError] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      setName((prev) => prev || user.fullName || '');
+      setPhone((prev) => prev || (user.phone ? user.phone.replace(/[^0-9]/g, '').slice(0, 10) : ''));
+      setEmail((prev) => prev || user.email || '');
+    }
+  }, [isAuthenticated, user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+    setSubmitted(false);
+
+    if (!isAuthenticated) {
+      setFormError('Vui lòng đăng nhập tài khoản để gửi phiếu hỗ trợ.');
+      return;
+    }
 
     const cleanName = name.trim();
     const cleanPhone = phone.trim().replace(/\s+/g, '');
@@ -68,22 +86,31 @@ export const FaqSupportPage: React.FC = () => {
       return;
     }
 
+    setIsSubmitting(true);
     try {
-      await ticketService.createTicket({
+      const res = await ticketService.createTicket({
         subject: `${category} - ${cleanName} (${cleanPhone})`,
         description: `Email liên hệ: ${cleanEmail}\n${cleanContent}`,
         priority: category.includes('Bảo hành') ? 'HIGH' : 'MEDIUM',
       });
-    } catch (err) {
-      console.warn('[FaqSupportPage] createTicket error', err);
-    }
 
-    setSubmitted(true);
-    setName('');
-    setPhone('');
-    setEmail('');
-    setContent('');
-    setTimeout(() => setSubmitted(false), 5000);
+      if (!res?.success) {
+        setFormError(res?.message || 'Không thể gửi phiếu hỗ trợ lúc này.');
+        return;
+      }
+
+      setSubmitted(true);
+      setName('');
+      setPhone('');
+      setEmail('');
+      setContent('');
+      setTimeout(() => setSubmitted(false), 5000);
+    } catch (err: any) {
+      console.warn('[FaqSupportPage] createTicket error', err);
+      setFormError(err?.response?.data?.message || 'Không thể gửi phiếu hỗ trợ lúc này.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -153,6 +180,19 @@ export const FaqSupportPage: React.FC = () => {
             <Send size={15} className="text-primary" />
             <span>Gửi yêu cầu hỗ trợ</span>
           </h3>
+
+          {!isAuthenticated && (
+            <div className="p-3.5 bg-surface-soft border border-primary/25 text-charcoal text-xs rounded-xl flex items-center justify-between gap-3">
+              <span>Vui lòng đăng nhập tài khoản để gửi và theo dõi phiếu hỗ trợ.</span>
+              <Link
+                to="/auth?mode=login&redirect=/faq"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary text-white font-bold whitespace-nowrap hover:opacity-90 transition-opacity"
+              >
+                <LogIn size={13} />
+                <span>Đăng nhập</span>
+              </Link>
+            </div>
+          )}
 
           {submitted && (
             <div className="p-3.5 bg-surface-soft border border-success/30 text-charcoal text-xs rounded-xl flex items-center gap-2.5">
@@ -235,9 +275,10 @@ export const FaqSupportPage: React.FC = () => {
 
             <button
               type="submit"
-              className="btn-marketing w-full py-3 rounded-full text-xs font-bold shadow-xs"
+              disabled={isSubmitting}
+              className="btn-marketing w-full py-3 rounded-full text-xs font-bold shadow-xs disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Gửi yêu cầu hỗ trợ
+              {isSubmitting ? 'Đang gửi yêu cầu...' : 'Gửi yêu cầu hỗ trợ'}
             </button>
           </form>
         </div>

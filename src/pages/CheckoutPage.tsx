@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams, Link, Navigate } from 'react-router-dom';
 import { useCartStore, isCartItemOutOfStock } from '../stores/cartStore';
 import { useAuthStore } from '../stores/authStore';
@@ -94,6 +94,7 @@ export const CheckoutPage: React.FC = () => {
   const [appliedVoucher, setAppliedVoucher] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const checkoutIdempotencyKeyRef = useRef<{ signature: string; key: string } | null>(null);
 
   const [vouchers, setVouchers] = useState<Array<{
     voucherId: number;
@@ -377,6 +378,7 @@ export const CheckoutPage: React.FC = () => {
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg('');
 
     // Bắt buộc phải có địa chỉ nhận hàng trong Sổ địa chỉ
@@ -434,6 +436,34 @@ export const CheckoutPage: React.FC = () => {
       }
 
       const fullShippingAddress = formatFullAddress(addressLine, ward, district, province);
+      const orderItemsPayload = sync.latestItems.map(i => ({ variantId: i.variantId, quantity: i.quantity }));
+      const attemptSignature = JSON.stringify({
+        recipientName: fullName.trim(),
+        recipientPhone: cleanPhone,
+        shippingAddress: fullShippingAddress,
+        paymentMethod,
+        shippingMethod,
+        shippingFee,
+        expectedTotalAmount: sync.latestTotal,
+        voucherCode: sync.latestVoucher || '',
+        note: note.trim(),
+        items: [...orderItemsPayload].sort((a, b) => a.variantId - b.variantId),
+      });
+      if (
+        !checkoutIdempotencyKeyRef.current ||
+        checkoutIdempotencyKeyRef.current.signature !== attemptSignature
+      ) {
+        const key =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `order-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+        checkoutIdempotencyKeyRef.current = {
+          signature: attemptSignature,
+          key,
+        };
+      }
+      const idempotencyKey = checkoutIdempotencyKeyRef.current.key;
+
       const res = await orderService.createOrder(
         {
           recipientName: fullName.trim(),
@@ -445,11 +475,13 @@ export const CheckoutPage: React.FC = () => {
           expectedTotalAmount: sync.latestTotal,
           note: note.trim(),
           voucherCode: sync.latestVoucher || undefined,
-          items: sync.latestItems.map(i => ({ variantId: i.variantId, quantity: i.quantity }))
+          items: orderItemsPayload
         },
         user?.role || 'CUSTOMER',
-        fullName.trim()
+        fullName.trim(),
+        idempotencyKey
       );
+      checkoutIdempotencyKeyRef.current = null;
 
       // API 10.1: POST /api/v1/payments/create-intent (Chỉ tạo QR Intent cho hình thức Chuyển khoản ngân hàng)
       if (paymentMethod === 'SIMULATED_TRANSFER' || (paymentMethod as any) === 'BANK_TRANSFER') {

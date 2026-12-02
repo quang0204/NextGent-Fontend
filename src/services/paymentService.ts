@@ -26,6 +26,7 @@ export interface PaymentIntentData {
   paymentDeadline?: string;
   remainingSeconds?: number;
   serverTime?: string;
+  demoEnabled?: boolean;
   createdAt: string;
 }
 
@@ -236,53 +237,15 @@ export const paymentService = {
       if (res.data?.data?.items) {
         return res.data.data;
       }
-    } catch (error) {
-      console.warn('[paymentService.getAdminPayments] Backend failed or offline, fallback to sharedStore', error);
+      throw new Error('Dữ liệu danh sách giao dịch thanh toán từ máy chủ không hợp lệ.');
+    } catch (error: unknown) {
+      const errObj = error as { response?: { data?: { message?: string } }; message?: string };
+      throw new Error(
+        errObj?.response?.data?.message ||
+          errObj?.message ||
+          'Không thể tải danh sách giao dịch thanh toán từ máy chủ.'
+      );
     }
-
-    // Fallback: Sinh danh sách giao dịch từ sharedStore.getOrders()
-    const orders = sharedStore.getOrders();
-    const items: AdminPaymentItem[] = orders.map((o, idx) => {
-      const isPaid = o.paymentStatus === 'PAID';
-      const isPending = o.paymentStatus === 'UNPAID' && o.status !== 'CANCELLED';
-      const isCancelled = o.status === 'CANCELLED';
-
-      const status: AdminPaymentItem['status'] = isPaid
-        ? 'SUCCESS'
-        : isCancelled
-        ? 'CANCELLED'
-        : isPending
-        ? 'PENDING'
-        : 'FAILED';
-
-      const method = o.paymentMethod === 'SIMULATED_TRANSFER' ? 'BANK_TRANSFER' : o.paymentMethod || 'COD';
-
-      return {
-        paymentId: 100 + idx,
-        orderId: o.orderId,
-        orderCode: o.orderCode,
-        customerName: o.recipientName,
-        customerPhone: o.recipientPhone,
-        paymentMethod: method,
-        amount: o.totalAmount,
-        status,
-        transactionRef: `PAY${o.orderCode.replace(/\D/g, '') || idx + 1000}`,
-        paidAt: isPaid ? o.updatedAt || o.createdAt : undefined,
-        createdAt: o.createdAt,
-      };
-    });
-
-    const start = (page - 1) * size;
-    return {
-      items: items.slice(start, start + size),
-      pageInfo: {
-        page,
-        size,
-        totalPages: Math.ceil(items.length / size) || 1,
-        totalElements: items.length,
-        hasNext: page * size < items.length,
-      },
-    };
   },
 
   /**
@@ -304,43 +267,14 @@ export const paymentService = {
       if (res.data?.data) {
         return res.data.data;
       }
-    } catch (error) {
-      console.warn('[paymentService.getPaymentSummary] Backend failed or offline, fallback to sharedStore', error);
+      throw new Error('Dữ liệu báo cáo tổng hợp thanh toán từ máy chủ không hợp lệ.');
+    } catch (error: unknown) {
+      const errObj = error as { response?: { data?: { message?: string } }; message?: string };
+      throw new Error(
+        errObj?.response?.data?.message ||
+          errObj?.message ||
+          'Không thể tải báo cáo tổng hợp thanh toán từ máy chủ.'
+      );
     }
-
-    // Fallback: Tính toán tổng hợp từ sharedStore
-    const orders = sharedStore.getOrders();
-    const paidOrders = orders.filter((o) => o.paymentStatus === 'PAID');
-    const pendingOrders = orders.filter((o) => o.paymentStatus === 'UNPAID' && o.status !== 'CANCELLED');
-    const cancelledOrders = orders.filter((o) => o.status === 'CANCELLED');
-
-    const totalCollected = paidOrders.reduce((sum, o) => sum + o.totalAmount, 0);
-    const totalPending = pendingOrders.reduce((sum, o) => sum + o.totalAmount, 0);
-    const totalRefunded = 0;
-
-    const bankCollected = paidOrders
-      .filter((o) => o.paymentMethod === 'SIMULATED_TRANSFER' || (o.paymentMethod as any) === 'BANK_TRANSFER')
-      .reduce((sum, o) => sum + o.totalAmount, 0);
-
-    const codCollected = paidOrders
-      .filter((o) => o.paymentMethod === 'COD')
-      .reduce((sum, o) => sum + o.totalAmount, 0);
-
-    return {
-      fromDate: params?.fromDate || '2026-11-01',
-      toDate: params?.toDate || '2026-11-09',
-      totalTransactions: orders.length,
-      successTransactions: paidOrders.length,
-      pendingTransactions: pendingOrders.length,
-      failedTransactions: 0,
-      refundedTransactions: cancelledOrders.length,
-      totalCollected,
-      totalPending,
-      totalRefunded,
-      collectedByMethod: {
-        BANK_TRANSFER: bankCollected || Math.round(totalCollected * 0.65),
-        COD: codCollected || Math.round(totalCollected * 0.35),
-      },
-    };
   },
 };

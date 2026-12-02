@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { brandService, BrandItem, BrandPayload } from '../../services/brandService';
+import { brandService, BrandItem, BrandPayload, normalizeImageMimeType } from '../../services/brandService';
 import { categoryService, CategoryItem } from '../../services/categoryService';
 import { sharedStore } from '../../services/sharedStore';
 import { useAuthStore } from '../../stores/authStore';
@@ -200,12 +200,16 @@ export const PortalBrandsView: React.FC = () => {
     setShowModal(true);
   };
 
-  // Upload logo trực tiếp lên MinIO theo quy trình Presigned URL & Redis Session
+  // Upload logo trực tiếp lên MinIO theo quy trình Presigned URL & Redis Session (chỉ gắn vào Brand khi bấm Lưu)
   const handleLogoFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
+    const isValidImage = file.type
+      ? file.type.trim().toLowerCase().startsWith('image/')
+      : /\.(png|jpe?g|webp|gif|svg)$/i.test(file.name);
+
+    if (!isValidImage) {
       showToast('Tệp chọn không phải là định dạng hình ảnh hợp lệ (JPG, PNG, WEBP, GIF, SVG)!', 'error');
       return;
     }
@@ -219,13 +223,14 @@ export const PortalBrandsView: React.FC = () => {
     setUploadError('');
 
     try {
-      // Bước 1: Yêu cầu backend cấp Presigned URL
+      const normalizedContentType = normalizeImageMimeType(file.type, file.name);
+
+      // Bước 1: Yêu cầu backend cấp Presigned URL (không truyền brandId để tránh mutate DB trước khi Lưu)
       const presignedRes = await brandService.createPresignedUrls({
         storageType: 'BRANDS',
-        brandId: editingBrand?.brandId,
         files: [{
           fileName: file.name,
-          contentType: file.type,
+          contentType: normalizedContentType,
           fileSize: file.size,
         }],
       });
@@ -236,9 +241,13 @@ export const PortalBrandsView: React.FC = () => {
       }
 
       // Bước 2: Tải binary trực tiếp từ trình duyệt lên MinIO bằng HTTP PUT
-      await brandService.uploadBinaryToMinio(item.uploadUrl, file);
+      const putHeaders =
+        item.requiredHeaders?.['Content-Type'] || item.requiredHeaders?.['content-type']
+          ? item.requiredHeaders
+          : { ...item.requiredHeaders, 'Content-Type': normalizedContentType };
+      await brandService.uploadBinaryToMinio(item.uploadUrl, file, putHeaders);
 
-      // Bước 3: Xác nhận tải lên hoàn tất và kiểm tra magic bytes
+      // Bước 3: Xác nhận tải lên hoàn tất và kiểm tra magic bytes (chờ bấm Lưu để gắn logoUploadId)
       const confirmRes = await brandService.confirmUpload({
         uploadId: item.uploadId,
         objectKey: item.objectKey,
@@ -248,12 +257,7 @@ export const PortalBrandsView: React.FC = () => {
       setLogoUrl(confirmedData.accessUrl || confirmedData.canonicalUrl);
       setLogoUploadId(confirmedData.uploadId);
 
-      showToast('Tải lên và xác thực logo qua MinIO thành công!', 'success');
-
-      // Nếu là Cách A (cập nhật trực tiếp vào brandId có sẵn), DB đã lưu thẳng -> refresh danh sách
-      if (editingBrand) {
-        await loadBrands();
-      }
+      showToast('Tải lên và xác thực logo qua MinIO thành công! Nhấn Lưu để áp dụng thay đổi.', 'success');
     } catch (err: any) {
       const msg = err.response?.data?.message || err.message || 'Lỗi tải ảnh lên MinIO!';
       setUploadError(msg);

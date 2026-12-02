@@ -78,7 +78,7 @@ export const variantSchemaService = {
         } else if (key === 'ramGb' && variant.ramGb && variant.ramGb > 0) {
           val = `${variant.ramGb}${field.unit || 'GB'}`;
         } else if (key === 'romGb' && variant.romGb && variant.romGb > 0) {
-          val = variant.romGb >= 1024 ? '1TB' : `${variant.romGb}${field.unit || 'GB'}`;
+          val = `${variant.romGb}${field.unit || 'GB'}`;
         } else if (key === 'connectionType' && variant.connectionType) {
           val = variant.connectionType;
         }

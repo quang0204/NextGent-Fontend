@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   History, 
   Search, 
@@ -6,8 +6,8 @@ import {
   User, 
   Database
 } from 'lucide-react';
-import { sharedStore } from '../../services/sharedStore';
 import { auditService } from '../../services/auditService';
+import { useDebounce } from '../../hooks/useDebounce';
 import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 import { PortalAuditLog } from '../../types/portal';
 import { PortalPagination } from '../../components/portal/PortalPagination';
@@ -49,64 +49,58 @@ const formatAuditDateTime = (raw?: string): string => {
 };
 
 export const PortalAuditLogView: React.FC = () => {
-  const [logs, setLogs] = useState<PortalAuditLog[]>(sharedStore.getAuditLogs());
+  const [logs, setLogs] = useState<PortalAuditLog[]>([]);
+  const [totalItems, setTotalItems] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [actionFilter, setActionFilter] = useState<string>('ALL');
-
-  const loadAuditLogs = useCallback(async () => {
-    try {
-      const res = await auditService.getAdminAuditLogs({
-        page: 1,
-        size: 100,
-        action: actionFilter !== 'ALL' ? actionFilter : undefined,
-      });
-      setLogs(res?.items || []);
-    } catch {
-      // ignore transient error
-    }
-  }, [actionFilter]);
-
-  useEffect(() => {
-    loadAuditLogs();
-  }, [loadAuditLogs]);
-
-  usePortalAutoRefresh({
-    domains: ['ORDERS', 'SHIPMENTS', 'RETURNS', 'INVENTORY', 'REVIEWS'],
-    onRefresh: loadAuditLogs,
-    liveFallbackIntervalMs: 30000,
-  });
-
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const filteredLogs = useMemo(() => {
-    return logs.filter(log => {
-      const matchSearch = (log.performedBy || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (log.entityName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (log.entityId || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (log.action || '').toLowerCase().includes(searchQuery.toLowerCase());
-      const matchAction = actionFilter === 'ALL' || log.action === actionFilter || log.action.startsWith(actionFilter);
-      return matchSearch && matchAction;
-    });
-  }, [logs, searchQuery, actionFilter]);
+  const debouncedSearchQuery = useDebounce(searchQuery, 300);
+  const prevFiltersRef = useRef({ actionFilter, debouncedSearchQuery, pageSize });
+  const requestIdRef = useRef(0);
 
-  const paginatedLogs = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredLogs.slice(start, start + pageSize);
-  }, [filteredLogs, currentPage, pageSize]);
+  const fetchAuditLogs = useCallback(async (pageToFetch: number) => {
+    const reqId = ++requestIdRef.current;
+    try {
+      const res = await auditService.getAdminAuditLogs({
+        page: pageToFetch,
+        size: pageSize,
+        action: actionFilter !== 'ALL' ? actionFilter : undefined,
+        search: debouncedSearchQuery.trim() || undefined,
+      });
+      if (reqId !== requestIdRef.current) return;
+      setLogs(res?.items || []);
+      setTotalItems(res?.pageInfo?.totalElements ?? 0);
+    } catch {
+      // ignore transient error
+    }
+  }, [pageSize, actionFilter, debouncedSearchQuery]);
 
   useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, actionFilter]);
+    const filtersChanged =
+      prevFiltersRef.current.actionFilter !== actionFilter ||
+      prevFiltersRef.current.debouncedSearchQuery !== debouncedSearchQuery ||
+      prevFiltersRef.current.pageSize !== pageSize;
+    prevFiltersRef.current = { actionFilter, debouncedSearchQuery, pageSize };
 
-  const formatActionLabel = (action: string) => {
-    return action
-      .replace('_MB01', '')
-      .replace('_MB02', '')
-      .replace('_MB03', '')
-      .replace('_MB04', '')
-      .replace('_MB05', '');
-  };
+    if (filtersChanged && currentPage !== 1) {
+      setCurrentPage(1);
+      return;
+    }
+
+    fetchAuditLogs(currentPage);
+  }, [currentPage, pageSize, actionFilter, debouncedSearchQuery, fetchAuditLogs]);
+
+  const refreshAuditLogs = useCallback(() => {
+    return fetchAuditLogs(currentPage);
+  }, [fetchAuditLogs, currentPage]);
+
+  usePortalAutoRefresh({
+    domains: ['ORDERS', 'SHIPMENTS', 'RETURNS', 'INVENTORY', 'REVIEWS'],
+    onRefresh: refreshAuditLogs,
+    liveFallbackIntervalMs: 30000,
+  });
 
   const getActionBadgeColor = (action: string) => {
     switch (action) {
@@ -195,14 +189,14 @@ export const PortalAuditLogView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {paginatedLogs.length === 0 ? (
+              {logs.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-8 text-slate-400">
                     Không tìm thấy bản ghi kiểm toán phù hợp.
                   </td>
                 </tr>
               ) : (
-                paginatedLogs.map(log => (
+                logs.map(log => (
                   <tr key={log.logId} className="hover:bg-slate-50 transition-colors">
                     <td className="py-3 px-4 text-slate-400 font-mono text-[11px] whitespace-nowrap">
                       {formatAuditDateTime(log.createdAt)}
@@ -245,10 +239,13 @@ export const PortalAuditLogView: React.FC = () => {
         {/* Phân trang nhật ký kiểm toán */}
         <PortalPagination
           currentPage={currentPage}
-          totalItems={filteredLogs.length}
+          totalItems={totalItems}
           pageSize={pageSize}
           onPageChange={setCurrentPage}
-          onPageSizeChange={setPageSize}
+          onPageSizeChange={(newSize) => {
+            setPageSize(newSize);
+            setCurrentPage(1);
+          }}
           pageSizeOptions={[5, 10, 20, 50]}
         />
       </div>

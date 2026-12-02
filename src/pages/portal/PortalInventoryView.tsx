@@ -1,12 +1,10 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { sharedStore } from '../../services/sharedStore';
-import { inventoryService } from '../../services/inventoryService';
+import React, { useState, useEffect, useCallback } from 'react';
+import { inventoryService, InventorySummary } from '../../services/inventoryService';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 import { getInventoryTxnLabel } from '../../utils/vietnameseLabels';
 import { 
   PortalInventoryItem, 
-  StockAdjustmentRecord, 
   StockMovementRecord 
 } from '../../types/portal';
 import { PortalPagination } from '../../components/portal/PortalPagination';
@@ -16,134 +14,172 @@ import {
   FileText, 
   Search, 
   CheckCircle, 
-  History,
-  TrendingDown,
-  ShieldAlert,
   Printer,
   Eye
 } from 'lucide-react';
 
+const formatTxnTime = (raw?: string): string => {
+  if (!raw) return '—';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw;
+  return d.toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
 export const PortalInventoryView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'stock' | 'adjustment' | 'movements'>('stock');
 
-  const [inventories, setInventories] = useState<PortalInventoryItem[]>(sharedStore.getInventories());
-  const [adjustments, setAdjustments] = useState<StockAdjustmentRecord[]>(sharedStore.getAdjustments());
-  const [movements, setMovements] = useState<StockMovementRecord[]>(sharedStore.getMovements());
+  const [inventories, setInventories] = useState<PortalInventoryItem[]>([]);
+  const [summary, setSummary] = useState<InventorySummary | null>(null);
+  const [adjSkuOptions, setAdjSkuOptions] = useState<PortalInventoryItem[]>([]);
+  const [adjustments, setAdjustments] = useState<StockMovementRecord[]>([]);
+  const [movements, setMovements] = useState<StockMovementRecord[]>([]);
 
   const [filterLowStockOnly, setFilterLowStockOnly] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
+  // Phân trang bảng tồn kho (server-side)
+  const [stockPage, setStockPage] = useState(1);
+  const [stockPageSize, setStockPageSize] = useState(10);
+  const [stockTotalItems, setStockTotalItems] = useState(0);
+
+  // Phân trang phiếu điều chỉnh kiểm kê (server-side)
+  const [adjPage, setAdjPage] = useState(1);
+  const [adjPageSize, setAdjPageSize] = useState(10);
+  const [adjTotalItems, setAdjTotalItems] = useState(0);
+
+  // Phân trang nhật ký biến động kho (server-side)
+  const [movementPage, setMovementPage] = useState(1);
+  const [movementPageSize, setMovementPageSize] = useState(10);
+  const [movementTotalItems, setMovementTotalItems] = useState(0);
+
   // Form kiểm kê state
-  const [selectedSkuForAdj, setSelectedSkuForAdj] = useState(inventories[0]?.sku || '');
-  const [actualCount, setActualCount] = useState<number>(15);
+  const [selectedSkuForAdj, setSelectedSkuForAdj] = useState('');
+  const [actualCount, setActualCount] = useState<number>(0);
   const [adjReason, setAdjReason] = useState('Đếm nhầm / nhập liệu sai trong kỳ kiểm kê');
   const [adjDetailedReason, setAdjDetailedReason] = useState('');
 
   // Modal xem phiếu kiểm kê
-  const [viewMb05Record, setViewMb05Record] = useState<StockAdjustmentRecord | null>(null);
+  const [viewMb05Record, setViewMb05Record] = useState<StockMovementRecord | null>(null);
   const [adjustmentFeedback, setAdjustmentFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
 
-  // API 5.1 & 5.5: Tải danh sách tồn kho biến thể từ Backend (có debounce)
+  // API 5.1 & 5.5: Tải danh sách tồn kho biến thể từ Backend (server pagination + summary)
   const loadInventories = useCallback(async () => {
     try {
       const res = await inventoryService.getInventories({
-        page: 1,
-        size: 100,
-        keyword: debouncedSearchTerm,
+        page: stockPage,
+        size: stockPageSize,
+        keyword: debouncedSearchTerm.trim() || undefined,
         lowStockOnly: filterLowStockOnly,
       });
-      if (res?.content && res.content.length > 0) {
-        setInventories(res.content);
-      }
+      const content = res?.content || [];
+      setInventories(content);
+      setStockTotalItems(res?.totalElements ?? content.length);
+      setSummary(res?.summary ?? null);
     } catch (err) {
       console.warn('[PortalInventoryView] loadInventories error', err);
     }
-  }, [debouncedSearchTerm, filterLowStockOnly]);
+  }, [stockPage, stockPageSize, debouncedSearchTerm, filterLowStockOnly]);
 
-  // API 5.4: Tải sổ cái biến động kho từ Backend
+  // Tải danh sách SKU đầy đủ phục vụ dropdown lập phiếu kiểm kê Tab 2
+  const loadAdjSkuOptions = useCallback(async () => {
+    try {
+      const first = await inventoryService.getInventories({ page: 1, size: 100 });
+      const allItems = [...(first?.content || [])];
+      const totalPages = first?.totalPages || 1;
+      for (let p = 2; p <= totalPages; p++) {
+        const next = await inventoryService.getInventories({ page: p, size: 100 });
+        if (!next?.content || next.content.length === 0) break;
+        allItems.push(...next.content);
+        if (!next.hasNext) break;
+      }
+      setAdjSkuOptions(allItems);
+    } catch (err) {
+      console.warn('[PortalInventoryView] loadAdjSkuOptions error', err);
+    }
+  }, []);
+
+  // API 5.4 (Tab 2): Tải lịch sử phiếu điều chỉnh tồn kho từ Backend (ADJUST / ADJUSTMENT)
+  const loadAdjustments = useCallback(async () => {
+    try {
+      const res = await inventoryService.getTransactions({
+        page: adjPage,
+        size: adjPageSize,
+        txnType: 'ADJUST',
+      });
+      const content = res?.content || [];
+      setAdjustments(content);
+      setAdjTotalItems(res?.totalElements ?? content.length);
+    } catch (err) {
+      console.warn('[PortalInventoryView] loadAdjustments error', err);
+    }
+  }, [adjPage, adjPageSize]);
+
+  // API 5.4 (Tab 3): Tải sổ cái biến động kho bất biến từ Backend
   const loadTransactions = useCallback(async () => {
     try {
-      const res = await inventoryService.getTransactions({ page: 1, size: 100 });
-      if (res?.content && res.content.length > 0) {
-        setMovements(res.content);
-      }
+      const res = await inventoryService.getTransactions({
+        page: movementPage,
+        size: movementPageSize,
+      });
+      const content = res?.content || [];
+      setMovements(content);
+      setMovementTotalItems(res?.totalElements ?? content.length);
     } catch (err) {
       console.warn('[PortalInventoryView] loadTransactions error', err);
     }
-  }, []);
+  }, [movementPage, movementPageSize]);
 
   useEffect(() => {
     loadInventories();
   }, [loadInventories]);
 
   useEffect(() => {
-    if (activeTab === 'movements') {
-      loadTransactions();
-    }
-  }, [activeTab, loadTransactions]);
+    loadAdjSkuOptions();
+  }, [loadAdjSkuOptions]);
+
+  useEffect(() => {
+    loadAdjustments();
+  }, [loadAdjustments]);
+
+  useEffect(() => {
+    loadTransactions();
+  }, [loadTransactions]);
 
   usePortalAutoRefresh({
     domains: ['INVENTORY', 'ORDERS', 'RETURNS'],
     onRefresh: async () => {
-      await loadInventories();
-      if (activeTab === 'movements') {
-        await loadTransactions();
-      }
+      await Promise.all([
+        loadInventories(),
+        loadAdjSkuOptions(),
+        loadAdjustments(),
+        loadTransactions(),
+      ]);
     },
   });
 
-  useEffect(() => {
-    const unsubscribe = sharedStore.subscribe(() => {
-      setInventories([...sharedStore.getInventories()]);
-      setAdjustments([...sharedStore.getAdjustments()]);
-      setMovements([...sharedStore.getMovements()]);
-    });
-    return () => unsubscribe();
-  }, []);
+  const skuDropdownSource = adjSkuOptions.length > 0 ? adjSkuOptions : inventories;
 
   useEffect(() => {
-    if (inventories.length > 0 && (!selectedSkuForAdj || !inventories.some(i => i.sku === selectedSkuForAdj))) {
-      setSelectedSkuForAdj(inventories[0].sku);
-      setActualCount(inventories[0].onHandQty);
+    if (skuDropdownSource.length > 0 && (!selectedSkuForAdj || !skuDropdownSource.some(i => i.sku === selectedSkuForAdj))) {
+      setSelectedSkuForAdj(skuDropdownSource[0].sku);
+      setActualCount(skuDropdownSource[0].onHandQty);
     }
-  }, [inventories, selectedSkuForAdj]);
+  }, [skuDropdownSource, selectedSkuForAdj]);
 
-  const currentInventoryItem = inventories.find(i => i.sku === selectedSkuForAdj) || inventories[0];
-  const calculatedDiff = currentInventoryItem? actualCount - currentInventoryItem.onHandQty: 0;
-
-  // Phân trang bảng tồn kho
-  const [stockPage, setStockPage] = useState(1);
-  const [stockPageSize, setStockPageSize] = useState(10);
-
-  // Phân trang nhật ký biến động kho
-  const [movementPage, setMovementPage] = useState(1);
-  const [movementPageSize, setMovementPageSize] = useState(10);
-
-  // Lọc danh sách tồn kho
-  const filteredInventories = useMemo(() => {
-    return inventories.filter(item => {
-      const matchSearch = (item.productName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (item.sku || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchLowStock = filterLowStockOnly? (item.availableQty <= item.minThreshold): true;
-      return matchSearch && matchLowStock;
-    });
-  }, [inventories, searchTerm, filterLowStockOnly]);
-
-  const paginatedInventories = useMemo(() => {
-    const start = (stockPage - 1) * stockPageSize;
-    return filteredInventories.slice(start, start + stockPageSize);
-  }, [filteredInventories, stockPage, stockPageSize]);
-
-  const paginatedMovements = useMemo(() => {
-    const start = (movementPage - 1) * movementPageSize;
-    return movements.slice(start, start + movementPageSize);
-  }, [movements, movementPage, movementPageSize]);
+  const currentInventoryItem = skuDropdownSource.find(i => i.sku === selectedSkuForAdj) || skuDropdownSource[0];
+  const calculatedDiff = currentInventoryItem ? actualCount - currentInventoryItem.onHandQty : 0;
 
   useEffect(() => {
     setStockPage(1);
-  }, [searchTerm, filterLowStockOnly]);
+  }, [debouncedSearchTerm, filterLowStockOnly]);
 
   // Xử lý tạo Phiếu điều chỉnh tồn kho kiểm kê (API 5.3: POST /api/v1/admin/inventories/adjustments)
   const handleCreateAdjustment = async (e: React.FormEvent) => {
@@ -176,7 +212,7 @@ export const PortalInventoryView: React.FC = () => {
       return item;
     }));
 
-    // 2. Gửi request tạo phiếu kiểm kê (gửi backend và lưu vào sharedStore)
+    // 2. Gửi request tạo phiếu kiểm kê lên Backend
     const res = await inventoryService.createStockAdjustment({
       variantId: currentInventoryItem.variantId,
       sku: targetSku,
@@ -186,29 +222,24 @@ export const PortalInventoryView: React.FC = () => {
 
     if (!res.success) {
       alert(res.message);
-      // Rollback nếu có lỗi
-      setInventories([...sharedStore.getInventories()]);
+      await loadInventories();
     } else {
+      const updatedOnHand = res.data?.qtyActual ?? newOnHand;
+      const updatedAvail = res.data?.availableQty ?? newAvail;
       setAdjDetailedReason('');
       setAdjustmentFeedback({
         type: 'success',
-        message: `✓ Đã lập phiếu kiểm kê và cập nhật tồn kho SKU ${targetSku} thành công! Tồn hệ thống mới: ${newOnHand} chiếc (Khả dụng: ${newAvail}).`
+        message: `✓ Đã lập phiếu kiểm kê ${res.data?.formCode ? `${res.data.formCode} ` : ''}và cập nhật tồn kho SKU ${targetSku} thành công! Tồn hệ thống mới: ${updatedOnHand} chiếc (Khả dụng: ${updatedAvail}).`
       });
       setTimeout(() => setAdjustmentFeedback(null), 5000);
+      setActualCount(updatedOnHand);
 
-      // Cập nhật lại các state từ sharedStore
-      setInventories([...sharedStore.getInventories()]);
-      setAdjustments([...sharedStore.getAdjustments()]);
-      setMovements([...sharedStore.getMovements()]);
-
-      // Đồng bộ actualCount khớp với tồn mới để chênh lệch về 0
-      setActualCount(newOnHand);
-
-      // Hoãn gọi loadInventories để tránh backend ghi đè
-      setTimeout(() => {
-        loadInventories();
-        loadTransactions();
-      }, 1500);
+      await Promise.all([
+        loadInventories(),
+        loadAdjSkuOptions(),
+        loadAdjustments(),
+        loadTransactions(),
+      ]);
     }
   };
 
@@ -238,6 +269,41 @@ export const PortalInventoryView: React.FC = () => {
         </div>
       </div>
 
+      {/* Khối tổng quan tồn kho từ Backend (res.summary) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+          <div className="text-xs text-slate-500 font-medium">Tổng tồn vật lý (Q)</div>
+          <div className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
+            {(summary?.totalOnHand ?? 0).toLocaleString('vi-VN')}
+          </div>
+          <div className="text-[10px] text-slate-400 mt-0.5">Toàn bộ sản phẩm trong kho</div>
+        </div>
+
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+          <div className="text-xs text-slate-500 font-medium">Đang giữ chỗ (R)</div>
+          <div className="text-xl font-bold text-amber-700 mt-1 tabular-nums">
+            {(summary?.totalReserved ?? 0).toLocaleString('vi-VN')}
+          </div>
+          <div className="text-[10px] text-amber-600 mt-0.5">Đang chờ đóng gói / xuất kho</div>
+        </div>
+
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+          <div className="text-xs text-slate-500 font-medium">Tồn khả dụng (A)</div>
+          <div className="text-xl font-bold text-emerald-700 mt-1 tabular-nums">
+            {(summary?.totalAvailable ?? 0).toLocaleString('vi-VN')}
+          </div>
+          <div className="text-[10px] text-emerald-600 mt-0.5">Có thể bán ngay trên Storefront</div>
+        </div>
+
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+          <div className="text-xs text-slate-500 font-medium">SKU chạm ngưỡng / hết</div>
+          <div className="text-xl font-bold text-rose-600 mt-1 tabular-nums">
+            {(summary?.lowStockCount ?? 0).toLocaleString('vi-VN')}
+          </div>
+          <div className="text-[10px] text-rose-500 mt-0.5">Cần kiểm tra & bổ sung nhập kho</div>
+        </div>
+      </div>
+
       {/* Tabs Switcher Modern Pills */}
       <div className="flex bg-slate-200/60 p-1 rounded-2xl text-xs font-bold text-slate-600 max-w-lg shadow-inner">
         <button
@@ -248,7 +314,7 @@ export const PortalInventoryView: React.FC = () => {
         >
           <span>Tồn kho SKU</span>
           <span className="px-1.5 py-0.2 rounded-md font-mono text-[10px] bg-slate-100 text-slate-600">
-            {inventories.length}
+            {stockTotalItems}
           </span>
         </button>
 
@@ -260,7 +326,7 @@ export const PortalInventoryView: React.FC = () => {
         >
           <span>Phiếu kiểm kê</span>
           <span className="px-1.5 py-0.2 rounded-md font-mono text-[10px] bg-slate-100 text-slate-600">
-            {adjustments.length}
+            {adjTotalItems}
           </span>
         </button>
 
@@ -272,7 +338,7 @@ export const PortalInventoryView: React.FC = () => {
         >
           <span>Lịch sử biến động</span>
           <span className="px-1.5 py-0.2 rounded-md font-mono text-[10px] bg-slate-100 text-slate-600">
-            {movements.length}
+            {movementTotalItems}
           </span>
         </button>
       </div>
@@ -329,14 +395,14 @@ export const PortalInventoryView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {paginatedInventories.length === 0 ? (
+                  {inventories.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="p-8 text-center text-slate-400">
                         Không tìm thấy biến thể sản phẩm nào phù hợp với bộ lọc.
                       </td>
                     </tr>
                   ) : (
-                    paginatedInventories.map((item) => {
+                    inventories.map((item) => {
                       const isLowStock = item.availableQty <= item.minThreshold;
                       const isOutOfStock = item.availableQty <= 0;
 
@@ -347,7 +413,7 @@ export const PortalInventoryView: React.FC = () => {
                           </td>
                           <td className="p-3.5">
                             <strong className="text-slate-900 block text-xs">{item.productName}</strong>
-                            <span className="text-[11px] text-slate-500">{item.color} {item.romGb ? `• ${item.romGb >= 1024 ? '1TB' : `${item.romGb}GB`}` : ''}</span>
+                            <span className="text-[11px] text-slate-500">{item.color} {item.romGb ? `• ${item.romGb}GB` : ''}</span>
                           </td>
                           <td className="p-3.5 text-center font-bold text-slate-700 tabular-nums text-xs">
                             {item.onHandQty}
@@ -386,6 +452,9 @@ export const PortalInventoryView: React.FC = () => {
                           <td className="p-3.5 text-center whitespace-nowrap">
                             <button
                               onClick={() => {
+                                setAdjSkuOptions(prev =>
+                                  prev.some(o => o.sku === item.sku) ? prev : [item, ...prev]
+                                );
                                 setSelectedSkuForAdj(item.sku);
                                 setActualCount(item.onHandQty);
                                 setActiveTab('adjustment');
@@ -407,7 +476,7 @@ export const PortalInventoryView: React.FC = () => {
             {/* Phân trang danh sách tồn kho */}
             <PortalPagination
               currentPage={stockPage}
-              totalItems={filteredInventories.length}
+              totalItems={stockTotalItems}
               pageSize={stockPageSize}
               onPageChange={setStockPage}
               onPageSizeChange={setStockPageSize}
@@ -454,12 +523,12 @@ export const PortalInventoryView: React.FC = () => {
                   value={selectedSkuForAdj}
                   onChange={(e) => {
                     setSelectedSkuForAdj(e.target.value);
-                    const it = inventories.find(i => i.sku === e.target.value);
+                    const it = skuDropdownSource.find(i => i.sku === e.target.value);
                     if (it) setActualCount(it.onHandQty);
                   }}
                   className="w-full bg-slate-50 border border-slate-300 rounded p-2 text-slate-800 font-mono"
                 >
-                  {inventories.map(inv => (
+                  {skuDropdownSource.map(inv => (
                     <option key={inv.sku} value={inv.sku}>
                       {inv.sku} - {inv.productName} ({inv.color})
                     </option>
@@ -541,41 +610,72 @@ export const PortalInventoryView: React.FC = () => {
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
             <h3 className="font-bold text-xs text-slate-900 uppercase tracking-wider pb-2 border-b border-slate-100 flex items-center justify-between">
               <span>Danh sách Phiếu điều chỉnh kho đã ký duyệt</span>
-              <span className="text-[11px] font-normal text-slate-400">({adjustments.length} phiếu)</span>
+              <span className="text-[11px] font-normal text-slate-400">({adjTotalItems} phiếu)</span>
             </h3>
 
             <div className="divide-y divide-slate-100 max-h-[500px] overflow-y-auto pr-1">
-              {adjustments.map((adj) => (
-                <div key={adj.id} className="py-3 flex items-start justify-between gap-3 text-xs">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <strong className="font-mono text-blue-700 font-black">{adj.formCode}</strong>
-                      <span className="text-[10px] text-slate-400">{adj.createdAt}</span>
-                    </div>
-                    <div className="font-bold text-slate-800">{adj.productName}</div>
-                    <div className="text-[11px] text-slate-500">
-                      Lý do: <span className="text-slate-700">{adj.reason}</span>
-                    </div>
-                    <div className="text-[10px] text-slate-400">Thủ kho: {adj.performedBy}</div>
-                  </div>
-
-                  <div className="text-right flex flex-col items-end gap-1.5 flex-shrink-0">
-                    <span className={`text-xs font-mono font-black px-2 py-0.5 rounded ${
-                      adj.qtyDiff > 0? 'bg-blue-50 text-blue-700': 'bg-rose-50 text-rose-700'
-                    }`}>
-                      {adj.qtyDiff > 0? `+${adj.qtyDiff}`: adj.qtyDiff} máy
-                    </span>
-                    <button
-                      onClick={() => setViewMb05Record(adj)}
-                      className="text-[11px] text-blue-600 hover:underline flex items-center gap-1 font-semibold"
-                    >
-                      <Eye size={12} />
-                      <span>Xem phiếu kiểm kê</span>
-                    </button>
-                  </div>
+              {adjustments.length === 0 ? (
+                <div className="py-8 text-center text-slate-400 text-xs">
+                  Chưa có phiếu kiểm kê điều chỉnh tồn kho nào.
                 </div>
-              ))}
+              ) : (
+                adjustments.map((adj) => (
+                  <div key={adj.txnId} className="py-3 flex items-start justify-between gap-3 text-xs">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <strong className="font-mono text-blue-700 font-black">{adj.formCode}</strong>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          (adj.txnType === 'ADJUST' || adj.txnType === 'ADJUSTMENT')
+                            ? 'bg-purple-50 text-purple-800 border border-purple-200'
+                            : 'bg-slate-100 text-slate-800'
+                        }`}>
+                          {getInventoryTxnLabel(adj.txnType)}
+                        </span>
+                        <span className="text-[10px] text-slate-400">{formatTxnTime(adj.performedAt)}</span>
+                      </div>
+                      <div className="font-bold text-slate-800">
+                        {adj.productName} <span className="font-mono text-[11px] text-slate-500 font-normal">({adj.sku})</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Trước &rarr; Sau: <strong className="font-mono text-slate-700">{adj.qtyBefore} &rarr; {adj.qtyAfter}</strong>
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Lý do: <span className="text-slate-700">{adj.reason}</span>
+                      </div>
+                      <div className="text-[10px] text-slate-400">Thủ kho: {adj.performedBy}</div>
+                    </div>
+
+                    <div className="text-right flex flex-col items-end gap-1.5 flex-shrink-0">
+                      <span className={`text-xs font-mono font-black px-2 py-0.5 rounded ${
+                        adj.quantityChange > 0
+                          ? 'bg-blue-50 text-blue-700'
+                          : adj.quantityChange < 0
+                            ? 'bg-rose-50 text-rose-700'
+                            : 'bg-slate-100 text-slate-600'
+                      }`}>
+                        {adj.quantityChange > 0 ? `+${adj.quantityChange}` : adj.quantityChange} máy
+                      </span>
+                      <button
+                        onClick={() => setViewMb05Record(adj)}
+                        className="text-[11px] text-blue-600 hover:underline flex items-center gap-1 font-semibold"
+                      >
+                        <Eye size={12} />
+                        <span>Xem phiếu kiểm kê</span>
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
+
+            <PortalPagination
+              currentPage={adjPage}
+              totalItems={adjTotalItems}
+              pageSize={adjPageSize}
+              onPageChange={setAdjPage}
+              onPageSizeChange={setAdjPageSize}
+              pageSizeOptions={[5, 10, 20, 50]}
+            />
           </div>
 
         </div>
@@ -611,17 +711,17 @@ export const PortalInventoryView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
-                {paginatedMovements.length === 0 ? (
+                {movements.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-slate-400 font-sans">
                       Chưa có ghi nhận biến động kho nào.
                     </td>
                   </tr>
                 ) : (
-                  paginatedMovements.map((m) => (
+                  movements.map((m) => (
                     <tr key={m.txnId} className="hover:bg-slate-50 font-sans">
                       <td className="p-3 font-mono text-[10px] text-slate-400 whitespace-nowrap">
-                        {m.performedAt}
+                        {formatTxnTime(m.performedAt)}
                       </td>
                       <td className="p-3 font-mono font-bold text-blue-700 whitespace-nowrap">
                         {m.formCode}
@@ -632,9 +732,9 @@ export const PortalInventoryView: React.FC = () => {
                       </td>
                       <td className="p-3">
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          m.txnType === 'EXPORT'? 'bg-cyan-50 text-cyan-800 border border-cyan-200':
-                          m.txnType === 'RETURN'? 'bg-emerald-50 text-emerald-800 border border-emerald-200':
-                          m.txnType === 'ADJUST'? 'bg-purple-50 text-purple-800 border border-purple-200':
+                          m.txnType === 'EXPORT' ? 'bg-cyan-50 text-cyan-800 border border-cyan-200' :
+                          m.txnType === 'RETURN' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' :
+                          (m.txnType === 'ADJUST' || m.txnType === 'ADJUSTMENT') ? 'bg-purple-50 text-purple-800 border border-purple-200' :
                           'bg-slate-100 text-slate-800'
                         }`}>
                           {getInventoryTxnLabel(m.txnType)}
@@ -662,7 +762,7 @@ export const PortalInventoryView: React.FC = () => {
           {/* Phân trang lịch sử biến động kho */}
           <PortalPagination
             currentPage={movementPage}
-            totalItems={movements.length}
+            totalItems={movementTotalItems}
             pageSize={movementPageSize}
             onPageChange={setMovementPage}
             onPageSizeChange={setMovementPageSize}
@@ -693,7 +793,7 @@ export const PortalInventoryView: React.FC = () => {
                 </div>
                 <div className="text-right">
                   <div className="font-bold font-mono">Mã phiếu: {viewMb05Record.formCode}</div>
-                  <div>Thời điểm: {viewMb05Record.createdAt}</div>
+                  <div>Thời điểm: {formatTxnTime(viewMb05Record.performedAt)}</div>
                 </div>
               </div>
 
@@ -716,10 +816,10 @@ export const PortalInventoryView: React.FC = () => {
                   <tr>
                     <td className="p-2 border-r border-slate-300 font-mono font-bold">{viewMb05Record.sku}</td>
                     <td className="p-2 border-r border-slate-300">{viewMb05Record.productName}</td>
-                    <td className="p-2 border-r border-slate-300 text-center">{viewMb05Record.qtySystem}</td>
-                    <td className="p-2 border-r border-slate-300 text-center font-bold">{viewMb05Record.qtyActual}</td>
+                    <td className="p-2 border-r border-slate-300 text-center">{viewMb05Record.qtyBefore}</td>
+                    <td className="p-2 border-r border-slate-300 text-center font-bold">{viewMb05Record.qtyAfter}</td>
                     <td className="p-2 text-center font-bold text-blue-700">
-                      {viewMb05Record.qtyDiff > 0? `+${viewMb05Record.qtyDiff}`: viewMb05Record.qtyDiff}
+                      {viewMb05Record.quantityChange > 0 ? `+${viewMb05Record.quantityChange}` : viewMb05Record.quantityChange}
                     </td>
                   </tr>
                 </tbody>

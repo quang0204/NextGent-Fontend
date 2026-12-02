@@ -13,6 +13,7 @@ export interface ReviewImageUploaderProps {
   maxImages?: number;
   maxSizeMB?: number;
   disabled?: boolean;
+  label?: string;
 }
 
 /** Khớp backend: ảnh đánh giá chỉ nhận JPEG, PNG, WEBP, GIF. */
@@ -23,7 +24,8 @@ export const ReviewImageUploader: React.FC<ReviewImageUploaderProps> = ({
   onChange,
   maxImages = 5,
   maxSizeMB = 5,
-  disabled = false
+  disabled = false,
+  label = 'Hình ảnh thực tế đính kèm:',
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
@@ -91,7 +93,7 @@ export const ReviewImageUploader: React.FC<ReviewImageUploaderProps> = ({
       <div className="flex items-center justify-between text-xs">
         <label className="font-bold text-charcoal flex items-center gap-1.5">
           <Camera size={14} className="text-primary" />
-          <span>Hình ảnh thực tế đính kèm:</span>
+          <span>{label}</span>
         </label>
         <span className="text-[11px] text-steel">
           ({images.length}/{maxImages} ảnh)

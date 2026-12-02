@@ -39,6 +39,7 @@ import { paymentService, PaymentSummaryResponse } from '../../services/paymentSe
 import { orderService } from '../../services/orderService';
 import { inventoryService } from '../../services/inventoryService';
 import { productService } from '../../services/productService';
+import { promotionService } from '../../services/promotionService';
 import { categoryService, CategoryItem } from '../../services/categoryService';
 import { 
   reportService, 
@@ -99,26 +100,6 @@ export const PortalDashboardView: React.FC = () => {
 
   const debouncedSlowSearchTerm = useDebounce(slowSearchTerm, 300);
 
-  // Đồng bộ Báo cáo hàng bán chậm & tồn kho lâu ngày từ Backend
-  useEffect(() => {
-    let active = true;
-    reportService.getSlowMoving({
-      keyword: debouncedSlowSearchTerm || undefined,
-      sortBy: slowSortBy,
-      severity: slowSeverityFilter === 'ALL' ? undefined : (slowSeverityFilter === 'CRITICAL' ? 'CRITICAL' : undefined),
-      categoryId: slowCategoryId !== 'ALL' ? Number(slowCategoryId) : undefined,
-    }).then(res => {
-      if (active && res && Array.isArray(res.items)) {
-        setBackendSlowMoving(res);
-      }
-    }).catch(() => {
-      // Tự động tính toán fallback phía client nếu backend offline
-    });
-    return () => {
-      active = false;
-    };
-  }, [debouncedSlowSearchTerm, slowSortBy, slowSeverityFilter, slowCategoryId]);
-
   // Dashboard Biểu đồ doanh thu theo Ngày, Tuần, Tháng, Danh mục & Thương hiệu
   const [revenuePeriod, setRevenuePeriod] = useState<'DAY' | 'WEEK' | 'MONTH'>('DAY');
   const [breakdownTab, setBreakdownTab] = useState<'CATEGORY' | 'BRAND'>('CATEGORY');
@@ -150,6 +131,8 @@ export const PortalDashboardView: React.FC = () => {
 
   // Modal áp dụng chính sách xả hàng
   const [clearanceModalItem, setClearanceModalItem] = useState<{
+    variantId?: number;
+    productId?: number;
     sku: string;
     productName: string;
     color?: string;
@@ -163,6 +146,7 @@ export const PortalDashboardView: React.FC = () => {
   const [clearanceDiscountPercent, setClearanceDiscountPercent] = useState<number>(20);
   const [clearancePolicyType, setClearancePolicyType] = useState<'FLASH_SALE' | 'VOUCHER' | 'COMBO'>('FLASH_SALE');
   const [clearanceNote, setClearanceNote] = useState('');
+  const [isApplyingClearance, setIsApplyingClearance] = useState(false);
 
   // 1. Tải dữ liệu ban đầu & đồng bộ realtime từ Backend API
   const loadDashboardCore = useCallback(async () => {
@@ -206,11 +190,31 @@ export const PortalDashboardView: React.FC = () => {
       }).then(res => {
         if (Array.isArray(res)) setBackendTop10(res);
       }),
+      reportService.getSlowMoving({
+        keyword: debouncedSlowSearchTerm || undefined,
+        sortBy: slowSortBy,
+        severity: slowSeverityFilter === 'CRITICAL' ? 'CRITICAL' : undefined,
+        categoryId: slowCategoryId !== 'ALL' ? Number(slowCategoryId) : undefined,
+      }).then(res => {
+        if (res && Array.isArray(res.items)) {
+          setBackendSlowMoving(res);
+        }
+      }),
       reportService.getRevenueAnalytics(revenuePeriod).then(res => {
         if (res) setRevenueAnalytics(res);
       }),
     ]);
-  }, [top10Metric, top10Scope, top10TimeRange, top10CategoryId, revenuePeriod]);
+  }, [
+    top10Metric,
+    top10Scope,
+    top10TimeRange,
+    top10CategoryId,
+    revenuePeriod,
+    debouncedSlowSearchTerm,
+    slowSortBy,
+    slowSeverityFilter,
+    slowCategoryId,
+  ]);
 
   useEffect(() => {
     loadDashboardCore();
@@ -471,6 +475,7 @@ export const PortalDashboardView: React.FC = () => {
       }
       const totalSlowCapital = filtered.reduce((sum, i) => sum + (Number(i.tiedCapital) || 0), 0);
       const totalSlowStock = filtered.reduce((sum, i) => sum + (Number(i.onHandQty) || 0), 0);
+      const isClientSubFiltered = slowSeverityFilter === 'ZERO_SALE' || slowSeverityFilter === 'AGING_60';
 
       return {
         items: filtered.map(i => ({
@@ -483,7 +488,9 @@ export const PortalDashboardView: React.FC = () => {
           daysInStock: Number(i.daysInStock),
           suggestedDiscountPercent: Number(i.suggestedDiscountPercent),
         })),
-        totalCount: filtered.length,
+        totalCount: !isClientSubFiltered && typeof backendSlowMoving.totalCount === 'number'
+          ? backendSlowMoving.totalCount
+          : filtered.length,
         totalSlowCapital,
         totalSlowStock,
       };
@@ -687,44 +694,87 @@ export const PortalDashboardView: React.FC = () => {
   // =========================================================================
   // XÁC NHẬN ÁP DỤNG CHÍNH SÁCH XẢ HÀNG
   // =========================================================================
-  const handleApplyClearancePolicy = () => {
-    if (!clearanceModalItem) return;
+  const handleApplyClearancePolicy = async () => {
+    if (!clearanceModalItem || isApplyingClearance) return;
 
     const discountRate = clearanceDiscountPercent / 100;
     const newPrice = Math.round(clearanceModalItem.currentPrice * (1 - discountRate));
+    const variantId =
+      clearanceModalItem.variantId ||
+      products.flatMap(p => p.variants || []).find(v => v.sku === clearanceModalItem.sku)?.variantId;
 
-    // Cập nhật giá bán xả hàng trực tiếp vào sharedStore
-    const prod = products.find(p => p.variants.some(v => v.sku === clearanceModalItem.sku));
-    if (prod) {
-      const updatedVariants = prod.variants.map(v => {
-        if (v.sku === clearanceModalItem.sku) {
-          return {
-            ...v,
-            salePrice: newPrice,
-          };
-        }
-        return v;
-      });
-      sharedStore.updateProduct(prod.productId, { variants: updatedVariants });
+    if ((clearancePolicyType === 'FLASH_SALE' || clearancePolicyType === 'COMBO') && (!variantId || variantId <= 0)) {
+      useToastStore.getState().showToast(
+        `Không xác định được mã biến thể cho SKU ${clearanceModalItem.sku}.`,
+        'error',
+        4000
+      );
+      return;
     }
 
-    // Ghi nhận nhật ký kiểm toán
-    sharedStore.addAuditLog({
-      performedBy: 'Quản trị viên (Admin)',
-      action: 'APPLY_CLEARANCE_POLICY',
-      entityName: 'InventoryClearance',
-      entityId: clearanceModalItem.sku,
-      oldValue: `Giá niêm yết: ${formatVND(clearanceModalItem.currentPrice)}`,
-      newValue: `Giảm ${clearanceDiscountPercent}% sang giá xả hàng: ${formatVND(newPrice)} (${clearancePolicyType}) - Lý do: ${clearanceNote || 'Xả kho hàng tồn lâu ngày'}`
-    });
+    if (newPrice <= 0) {
+      useToastStore.getState().showToast(
+        'Giá bán sau chiết khấu phải lớn hơn 0đ.',
+        'error',
+        4000
+      );
+      return;
+    }
 
-    useToastStore.getState().showToast(
-      `✓ Đã áp dụng chính sách xả kho cho SKU ${clearanceModalItem.sku}: Giảm ${clearanceDiscountPercent}% còn ${formatVND(newPrice)}!`,
-      'success',
-      4000
-    );
+    setIsApplyingClearance(true);
+    try {
+      const now = new Date();
+      const endAt = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+      let successMessage = `✓ Đã áp dụng chính sách xả kho cho SKU ${clearanceModalItem.sku}: Giảm ${clearanceDiscountPercent}% còn ${formatVND(newPrice)}!`;
 
-    setClearanceModalItem(null);
+      if (clearancePolicyType === 'FLASH_SALE') {
+        const res = await promotionService.createPromotion({
+          name: `Xả kho Flash Sale - ${clearanceModalItem.sku}`,
+          description: clearanceNote.trim() || `Xả kho hàng tồn ${clearanceModalItem.daysInStock} ngày`,
+          startAt: now.toISOString(),
+          endAt: endAt.toISOString(),
+          status: 'ACTIVE',
+          variants: [{ variantId: variantId!, promoPrice: newPrice }],
+        });
+        if (!res.success) {
+          throw new Error(res.message || 'Không thể tạo chiến dịch Flash Sale xả kho.');
+        }
+      } else if (clearancePolicyType === 'VOUCHER') {
+        const cleanSku = clearanceModalItem.sku.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6);
+        const shortTs = Date.now().toString(36).slice(-4).toUpperCase();
+        const voucherCode = cleanSku
+          ? `CLR-${cleanSku}-${shortTs}`
+          : `CLR-${Date.now().toString(36).slice(-6).toUpperCase()}`;
+        const res = await promotionService.createVoucher({
+          code: voucherCode,
+          discountType: 'PERCENT',
+          discountValue: clearanceDiscountPercent,
+          minOrderValue: 0,
+          usageLimit: Math.max(1, clearanceModalItem.availableQty || 50),
+          startAt: now.toISOString(),
+          expiredAt: endAt.toISOString(),
+          isActive: true,
+        });
+        if (!res.success) {
+          throw new Error(res.message || 'Không thể khởi tạo mã Voucher xả kho.');
+        }
+        successMessage = `✓ Đã tạo Voucher xả kho ${voucherCode} (-${clearanceDiscountPercent}%) cho SKU ${clearanceModalItem.sku}!`;
+      } else {
+        await productService.updateAdminVariant(variantId!, { salePrice: newPrice });
+      }
+
+      useToastStore.getState().showToast(successMessage, 'success', 4500);
+      setClearanceModalItem(null);
+      await loadDashboardCore();
+    } catch (err: any) {
+      const errMsg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Không thể áp dụng chính sách xả kho. Vui lòng thử lại.';
+      useToastStore.getState().showToast(errMsg, 'error', 5000);
+    } finally {
+      setIsApplyingClearance(false);
+    }
   };
 
   return (
@@ -1940,7 +1990,12 @@ export const PortalDashboardView: React.FC = () => {
                           <td className="py-3.5 px-3 text-center">
                             <button
                               onClick={() => {
+                                const resolvedVariantId =
+                                  item.variantId ||
+                                  products.flatMap(p => p.variants || []).find(v => v.sku === item.sku)?.variantId;
                                 setClearanceModalItem({
+                                  variantId: resolvedVariantId,
+                                  productId: item.productId,
                                   sku: item.sku,
                                   productName: item.productName,
                                   color: item.color,
@@ -1992,8 +2047,10 @@ export const PortalDashboardView: React.FC = () => {
                 </div>
               </div>
               <button
+                type="button"
+                disabled={isApplyingClearance}
                 onClick={() => setClearanceModalItem(null)}
-                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 flex items-center justify-center transition"
+                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 flex items-center justify-center transition disabled:opacity-50"
               >
                 ✕
               </button>
@@ -2119,18 +2176,20 @@ export const PortalDashboardView: React.FC = () => {
             <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
               <button
                 type="button"
+                disabled={isApplyingClearance}
                 onClick={() => setClearanceModalItem(null)}
-                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold rounded-xl transition"
+                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold rounded-xl transition disabled:opacity-50"
               >
                 Hủy bỏ
               </button>
               <button
                 type="button"
+                disabled={isApplyingClearance}
                 onClick={handleApplyClearancePolicy}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl transition shadow-xs flex items-center gap-1.5"
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl transition shadow-xs flex items-center gap-1.5 disabled:opacity-60"
               >
                 <Check size={14} />
-                <span>Kích hoạt chính sách xả kho</span>
+                <span>{isApplyingClearance ? 'Đang kích hoạt...' : 'Kích hoạt chính sách xả kho'}</span>
               </button>
             </div>
 

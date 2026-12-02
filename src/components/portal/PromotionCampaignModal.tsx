@@ -3,7 +3,7 @@ import { sharedStore } from '../../services/sharedStore';
 import { AdminPromotionItem, promotionService } from '../../services/promotionService';
 import { productService } from '../../services/productService';
 import { Product } from '../../types/product';
-import { PortalPromotion, PortalPromotionVariant, PromotionStatus } from '../../types/portal';
+import { PromotionStatus } from '../../types/portal';
 import { formatVND } from '../common/PriceDisplay';
 import { 
   X, 
@@ -42,7 +42,6 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
     d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
     return d.toISOString().slice(0, 16);
   });
-  const [status, setStatus] = useState<PromotionStatus>('ACTIVE');
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [brandFilter, setBrandFilter] = useState('ALL');
@@ -59,8 +58,8 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
         setProductsList(prods);
       }
     }).catch(() => {});
-    promotionService.getAdminPromotions({ page: 1, size: 100, status: 'ALL' })
-      .then(res => setExistingPromotions(res.content || []))
+    promotionService.getAllAdminPromotions('ALL')
+      .then(setExistingPromotions)
       .catch(() => {});
   }, [isOpen]);
 
@@ -240,31 +239,16 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
       promoPrice: Number(selectedVariantsMap[vId])
     }));
 
-    const variantDetails: PortalPromotionVariant[] = selectedIds.map((vId, idx) => {
-      const v = allVariants.find(av => av.variantId === vId);
-      const promoPrice = Number(selectedVariantsMap[vId]);
-      return {
-        promoVariantId: Date.now() + idx,
-        promotionId: 0,
-        variantId: vId,
-        productId: v?.productId || 0,
-        productName: v?.productName || '',
-        sku: v?.sku || '',
-        color: v?.color || '',
-        romGb: v?.romGb || 0,
-        listPrice: v?.listPrice || 0,
-        promoPrice: promoPrice
-      };
-    });
+    const initialStatus: PromotionStatus =
+      new Date(startAt).getTime() > Date.now() ? 'UPCOMING' : 'ACTIVE';
 
     promotionService.createPromotion({
       name: name.trim(),
       description: description.trim() || undefined,
       startAt: new Date(startAt).toISOString(),
       endAt: new Date(endAt).toISOString(),
-      status,
+      status: initialStatus,
       variants: apiVariants,
-      variantDetails,
     }).then(res => {
       if (!res.success) {
         setErrorMsg(res.message);
@@ -558,7 +542,11 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
                 className="btn-marketing px-5 py-2.5 text-xs font-bold rounded-full shadow-xs flex items-center gap-1.5"
               >
                 <Flame size={14} />
-                <span>Kích hoạt Chiến dịch</span>
+                <span>
+                  {new Date(startAt).getTime() > Date.now()
+                    ? 'Lên lịch Chiến dịch (Sắp diễn ra)'
+                    : 'Kích hoạt Chiến dịch'}
+                </span>
               </button>
             </div>
           </div>

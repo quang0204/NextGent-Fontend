@@ -27,9 +27,9 @@ export interface UserProfile {
 // API DTOs: PHẦN 1: API NGƯỜI DÙNG CÁ NHÂN (/api/v1/users)
 // ----------------------------------------------------------------------------
 export interface UpdateProfileRequest {
-  fullName?: string;
-  phone?: string;
-  email?: string;
+  fullName: string;
+  phone: string;
+  email: string;
 }
 
 export interface UpdateProfileOtpData {

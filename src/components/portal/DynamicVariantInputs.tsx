@@ -38,25 +38,47 @@ export const DynamicVariantInputs: React.FC<DynamicVariantInputsProps> = ({
     }
   };
 
+  const isNumericField = (field: VariantSchemaField): boolean => {
+    if (field.type === 'number' || field.key === 'ramGb' || field.key === 'romGb') {
+      return true;
+    }
+    if (field.type === 'select' && Array.isArray(field.options) && field.options.length > 0) {
+      return field.options.every(
+        (opt) => typeof opt === 'number' || (typeof opt === 'string' && /^-?\d+(\.\d+)?$/.test(opt.trim()))
+      );
+    }
+    return false;
+  };
+
   const handleFieldChange = (field: VariantSchemaField, rawValue: string) => {
     const next = { ...variant };
     let parsedValue: any = rawValue;
 
-    if (field.type === 'number') {
-      parsedValue = rawValue === '' ? undefined : Number(rawValue);
+    if (isNumericField(field)) {
+      if (rawValue.trim() === '') {
+        parsedValue = undefined;
+      } else {
+        const num = Number(rawValue);
+        parsedValue = Number.isNaN(num) ? undefined : num;
+      }
+    } else if (field.type === 'select' && rawValue === '') {
+      parsedValue = undefined;
     }
 
     if (field.storage === 'COLUMN') {
       if (field.key === 'color') next.color = rawValue;
       else if (field.key === 'ramGb') next.ramGb = parsedValue;
       else if (field.key === 'romGb') next.romGb = parsedValue;
-      else if (field.key === 'connectionType') next.connectionType = rawValue;
+      else if (field.key === 'connectionType') next.connectionType = parsedValue;
       else (next as any)[field.key] = parsedValue;
     } else {
-      next.attributes = {
-        ...(next.attributes || {}),
-        [field.key]: parsedValue
-      };
+      const nextAttrs = { ...(next.attributes || {}) };
+      if (parsedValue === undefined) {
+        delete nextAttrs[field.key];
+      } else {
+        nextAttrs[field.key] = parsedValue;
+      }
+      next.attributes = nextAttrs;
     }
 
     onChange(next);
@@ -88,7 +110,7 @@ export const DynamicVariantInputs: React.FC<DynamicVariantInputsProps> = ({
                 {field.options.map((opt) => (
                   <option key={String(opt)} value={String(opt)}>
                     {field.unit && typeof opt === 'number'
-                      ? `${opt >= 1024 ? '1TB' : `${opt}${field.unit}`}`
+                      ? `${opt}${field.unit}`
                       : String(opt)}
                   </option>
                 ))}

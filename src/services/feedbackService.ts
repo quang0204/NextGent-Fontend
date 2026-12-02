@@ -58,7 +58,7 @@ const mapApiReview = (it: any, fallback?: Partial<ProductReview>): ProductReview
 export interface AdminReviewsQuery {
   page?: number;
   size?: number;
-  status?: 'APPROVED' | 'HIDDEN' | string;
+  status?: 'VISIBLE' | 'HIDDEN' | string;
   rating?: number;
   search?: string;
 }
@@ -78,7 +78,7 @@ export interface CreateTicketPayload {
 export interface AdminTicketsQuery {
   page?: number;
   size?: number;
-  status?: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED' | 'WAITING' | 'REJECTED' | string;
+  status?: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED' | 'REJECTED' | string;
   priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT' | string;
   search?: string;
 }
@@ -91,11 +91,12 @@ export interface AdminTicketsResponse {
     IN_PROGRESS: number;
     RESOLVED: number;
     CLOSED: number;
+    REJECTED: number;
   };
 }
 
 export interface UpdateAdminTicketPayload {
-  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED' | string;
+  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED' | 'REJECTED' | string;
   resolutionNote?: string;
 }
 
@@ -331,6 +332,17 @@ export const reviewService = {
    * Quản lý đánh giá toàn hệ thống (Portal - STAFF / ADMIN)
    */
   async getAdminReviews(query: AdminReviewsQuery = {}): Promise<AdminReviewsResponse> {
+    const normalizedStatus =
+      query.status && query.status.trim()
+        ? query.status.trim().toUpperCase() === 'PUBLISHED'
+          ? 'VISIBLE'
+          : query.status.trim().toUpperCase()
+        : undefined;
+    const requestParams: AdminReviewsQuery = {
+      ...query,
+      status: normalizedStatus,
+    };
+
     try {
       const res = await apiClient.get<{
         success: boolean;
@@ -338,13 +350,20 @@ export const reviewService = {
           items: any[];
           pageInfo: ReviewPageInfo;
         };
-      }>('/admin/reviews', { params: query });
+      }>('/admin/reviews', { params: requestParams });
 
       if (res.data?.data) {
         const d = res.data.data;
+        const mappedItems = (d.items || []).map((it) => mapApiReview(it));
         return {
-          items: (d.items || []).map((it) => mapApiReview(it)),
-          pageInfo: d.pageInfo,
+          items: mappedItems,
+          pageInfo: d.pageInfo || {
+            page: query.page || 1,
+            size: query.size || 10,
+            totalPages: 1,
+            totalElements: mappedItems.length,
+            hasNext: false,
+          },
         };
       }
     } catch (err) {
@@ -354,8 +373,8 @@ export const reviewService = {
     // Fallback sang sharedStore (bao gồm cả đánh giá đã ẩn để quản trị)
     const all = sharedStore.getReviews(undefined, true);
     let filtered = [...all];
-    if (query.status) {
-      const target = query.status === 'HIDDEN' ? 'HIDDEN' : 'PUBLISHED';
+    if (normalizedStatus) {
+      const target = normalizedStatus === 'HIDDEN' ? 'HIDDEN' : 'PUBLISHED';
       filtered = filtered.filter((r) => (r.status === 'HIDDEN' ? 'HIDDEN' : 'PUBLISHED') === target);
     }
     if (query.rating) {
@@ -471,38 +490,19 @@ export const ticketService = {
           ticket: mappedTicket,
         };
       }
+      return {
+        success: false,
+        message: res.data?.message || 'Không thể gửi phiếu hỗ trợ lúc này.',
+      };
     } catch (err: any) {
-      console.warn('[ticketService.createTicket] Fallback to sharedStore', err);
-      if (err.response?.data?.message) {
-        return {
-          success: false,
-          message: err.response.data.message,
-        };
-      }
+      console.warn('[ticketService.createTicket] Failed', err);
+      return {
+        success: false,
+        message:
+          err?.response?.data?.message ||
+          'Vui lòng đăng nhập hoặc kiểm tra kết nối máy chủ trước khi gửi phiếu hỗ trợ.',
+      };
     }
-
-    // Fallback
-    const newT: PortalSupportTicket = {
-      ticketId: Date.now(),
-      userId: user.userId,
-      customerName: user.fullName || 'Khách hàng',
-      customerEmail: user.email,
-      customerPhone: user.phone || '0912345678',
-      phone: user.phone || '0912345678',
-      category: payload.subject,
-      content: payload.description,
-      subject: payload.subject,
-      description: payload.description,
-      priority: payload.priority || 'MEDIUM',
-      status: 'OPEN',
-      createdAt: new Date().toISOString(),
-    };
-    sharedStore.addTicket(newT);
-    return {
-      success: true,
-      message: 'Gửi phiếu hỗ trợ thành công (đã lưu cục bộ)',
-      ticket: newT,
-    };
   },
 
   /**
@@ -591,6 +591,7 @@ export const ticketService = {
             IN_PROGRESS: number;
             RESOLVED: number;
             CLOSED: number;
+            REJECTED?: number;
           };
         };
       }>('/admin/support-tickets', { params: query });
@@ -621,12 +622,19 @@ export const ticketService = {
 
         return {
           items: mappedItems,
-          pageInfo: d.pageInfo,
-          statusCounts: d.statusCounts || {
-            OPEN: 0,
-            IN_PROGRESS: 0,
-            RESOLVED: 0,
-            CLOSED: 0,
+          pageInfo: d.pageInfo || {
+            page: query.page || 1,
+            size: query.size || 10,
+            totalPages: 1,
+            totalElements: mappedItems.length,
+            hasNext: false,
+          },
+          statusCounts: {
+            OPEN: d.statusCounts?.OPEN ?? 0,
+            IN_PROGRESS: d.statusCounts?.IN_PROGRESS ?? 0,
+            RESOLVED: d.statusCounts?.RESOLVED ?? 0,
+            CLOSED: d.statusCounts?.CLOSED ?? 0,
+            REJECTED: d.statusCounts?.REJECTED ?? 0,
           },
         };
       }
@@ -637,23 +645,36 @@ export const ticketService = {
     // Fallback sang sharedStore
     const all = sharedStore.getTickets();
     const openCount = all.filter((t) => t.status === 'WAITING' || (t.status as string) === 'OPEN').length;
+    const inProgressCount = all.filter((t) => (t.status as string) === 'IN_PROGRESS').length;
     const resolvedCount = all.filter((t) => t.status === 'RESOLVED').length;
-    const rejectedCount = all.filter((t) => t.status === 'REJECTED' || (t.status as string) === 'CLOSED').length;
+    const closedCount = all.filter((t) => (t.status as string) === 'CLOSED').length;
+    const rejectedCount = all.filter((t) => t.status === 'REJECTED').length;
+
+    let filtered = [...all];
+    if (query.status) {
+      const target = query.status.toUpperCase();
+      filtered = filtered.filter((t) => String(t.status || '').toUpperCase() === target);
+    }
+    const page = query.page || 1;
+    const size = query.size || 10;
+    const start = (page - 1) * size;
+    const slice = filtered.slice(start, start + size);
 
     return {
-      items: all,
+      items: slice,
       pageInfo: {
-        page: 1,
-        size: all.length,
-        totalPages: 1,
-        totalElements: all.length,
-        hasNext: false,
+        page,
+        size,
+        totalPages: Math.ceil(filtered.length / size) || 1,
+        totalElements: filtered.length,
+        hasNext: start + size < filtered.length,
       },
       statusCounts: {
         OPEN: openCount,
-        IN_PROGRESS: 0,
+        IN_PROGRESS: inProgressCount,
         RESOLVED: resolvedCount,
-        CLOSED: rejectedCount,
+        CLOSED: closedCount,
+        REJECTED: rejectedCount,
       },
     };
   },

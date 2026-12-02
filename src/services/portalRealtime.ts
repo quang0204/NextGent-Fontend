@@ -1,5 +1,4 @@
-import axios from 'axios';
-import { API_BASE_URL } from './apiClient';
+import { API_BASE_URL, refreshAccessToken } from './apiClient';
 
 export type PortalRealtimeDomain =
   | 'ORDERS'
@@ -65,15 +64,25 @@ class PortalRealtimeClient {
     });
   }
 
+  private handleSessionExpired = (): void => {
+    this.stop();
+  };
+
   start(): void {
     if (this.isStarted) return;
     this.isStarted = true;
+    if (typeof window !== 'undefined') {
+      window.addEventListener('auth:session-expired', this.handleSessionExpired);
+    }
     this.connect();
   }
 
   stop(): void {
     this.isStarted = false;
     this.retryAttempt = 0;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('auth:session-expired', this.handleSessionExpired);
+    }
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -108,23 +117,11 @@ class PortalRealtimeClient {
   }
 
   private async tryRefreshAccessToken(): Promise<string | null> {
-    const legacyRefresh = localStorage.getItem('refresh_token');
     try {
-      const res = await axios.post(
-        `${API_BASE_URL}/auth/refresh-token`,
-        legacyRefresh ? { refreshToken: legacyRefresh } : {},
-        { headers: { 'Content-Type': 'application/json' }, withCredentials: true }
-      );
-      const newAccess = res.data?.data?.accessToken;
-      if (newAccess) {
-        localStorage.setItem('access_token', newAccess);
-        localStorage.removeItem('refresh_token');
-        return newAccess;
-      }
+      return await refreshAccessToken();
     } catch {
-      // ignore refresh errors; Auth guard / apiClient handles logout if needed
+      return null;
     }
-    return null;
   }
 
   private scheduleReconnect(): void {
@@ -147,7 +144,7 @@ class PortalRealtimeClient {
     if (!this.isStarted) return;
     let token = localStorage.getItem('access_token');
     if (!token) {
-      this.scheduleReconnect();
+      this.stop();
       return;
     }
 
@@ -169,21 +166,33 @@ class PortalRealtimeClient {
         signal: controller.signal,
       });
 
+      let attemptedRefresh = false;
       if (response.status === 401) {
+        attemptedRefresh = true;
         const refreshed = await this.tryRefreshAccessToken();
-        if (refreshed && this.isStarted && !controller.signal.aborted) {
-          token = refreshed;
-          response = await fetch(`${API_BASE_URL}/admin/events/stream`, {
-            method: 'GET',
-            credentials: 'include',
-            headers: {
-              Authorization: `Bearer ${token}`,
-              Accept: 'text/event-stream',
-              'Cache-Control': 'no-cache',
-            },
-            signal: controller.signal,
-          });
+        if (!this.isStarted || controller.signal.aborted) {
+          return;
         }
+        if (!refreshed || !localStorage.getItem('access_token')) {
+          this.stop();
+          return;
+        }
+        token = refreshed;
+        response = await fetch(`${API_BASE_URL}/admin/events/stream`, {
+          method: 'GET',
+          credentials: 'include',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'text/event-stream',
+            'Cache-Control': 'no-cache',
+          },
+          signal: controller.signal,
+        });
+      }
+
+      if (response.status === 403 || (attemptedRefresh && response.status === 401)) {
+        this.stop();
+        return;
       }
 
       if (!response.ok || !response.body) {

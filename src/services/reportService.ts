@@ -40,12 +40,13 @@ export interface SlowMovingItemResponse {
 
 export interface SlowMovingReportResponse {
   items: SlowMovingItemResponse[];
+  totalCount: number;
   totalSlowCapital: number;
   totalSlowStock: number;
-  criticalCount: number;
-  warningCount: number;
-  attentionCount: number;
-  analyzedAt: string;
+  criticalCount?: number;
+  warningCount?: number;
+  attentionCount?: number;
+  analyzedAt?: string;
 }
 
 export interface RevenueTimelinePoint {
@@ -128,6 +129,13 @@ export const reportService = {
           totalRevenue: Number(data.totalRevenue) || 0,
           totalOrders: Number(data.totalOrders) || 0,
           averageOrderValue: Number(data.averageOrderValue) || 0,
+          monthOverMonthGrowthPercent:
+            data.monthOverMonthGrowthPercent !== undefined &&
+            data.monthOverMonthGrowthPercent !== null &&
+            data.monthOverMonthGrowthPercent !== '' &&
+            Number.isFinite(Number(data.monthOverMonthGrowthPercent))
+              ? Number(data.monthOverMonthGrowthPercent)
+              : null,
           timeline: formattedTimeline,
           byCategory: formattedCategory,
           byBrand: formattedBrand,
@@ -275,14 +283,17 @@ export const reportService = {
   }): Promise<SlowMovingReportResponse> {
     const res = await apiClient.get('/admin/reports/slow-moving', { params });
     const body = res.data;
-    return body?.data || body || {
-      items: [],
-      totalSlowCapital: 0,
-      totalSlowStock: 0,
-      criticalCount: 0,
-      warningCount: 0,
-      attentionCount: 0,
-      analyzedAt: new Date().toISOString()
+    const raw = body?.data || body;
+    const items: SlowMovingItemResponse[] = Array.isArray(raw?.items) ? raw.items : [];
+    return {
+      items,
+      totalCount: typeof raw?.totalCount === 'number' ? raw.totalCount : items.length,
+      totalSlowCapital: Number(raw?.totalSlowCapital ?? 0),
+      totalSlowStock: Number(raw?.totalSlowStock ?? 0),
+      criticalCount: raw?.criticalCount ?? items.filter((i) => i.severity === 'CRITICAL').length,
+      warningCount: raw?.warningCount ?? items.filter((i) => i.severity === 'WARNING').length,
+      attentionCount: raw?.attentionCount ?? items.filter((i) => i.severity === 'ATTENTION').length,
+      analyzedAt: raw?.analyzedAt || new Date().toISOString(),
     };
   }
 };

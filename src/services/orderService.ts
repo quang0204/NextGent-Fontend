@@ -186,7 +186,7 @@ export const orderService = {
         paymentMethod: payload.paymentMethod === 'SIMULATED_TRANSFER' ? 'BANK_TRANSFER' : payload.paymentMethod,
       };
       const key =
-        idempotencyKey ||
+        idempotencyKey?.trim() ||
         (typeof crypto !== 'undefined' && crypto.randomUUID
           ? crypto.randomUUID()
           : `order-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`);
@@ -216,24 +216,81 @@ export const orderService = {
    * Khách hàng tra cứu lịch sử mua hàng cá nhân
    */
   async getMyOrders(params?: { page?: number; size?: number; status?: string }): Promise<OrderDetail[]> {
-    const page = params?.page || 1;
-    const size = params?.size || 10;
+    const hasExplicitPage = params?.page !== undefined;
     const status = params?.status || 'ALL';
+    const statusParam = status === 'ALL' ? undefined : status;
+    const safeSize = Math.min(Math.max(params?.size || (hasExplicitPage ? 10 : 50), 1), 100);
 
-    try {
+    const fetchPage = async (pageNum: number) => {
       const res = await apiClient.get<
         ApiEnvelope<{
           content: BackendOrderDto[];
-          totalElements: number;
+          page?: number;
+          size?: number;
+          totalElements?: number;
+          totalPages?: number;
+          hasNext?: boolean;
         }>
       >('/orders/my-orders', {
-        params: { page, size, status: status === 'ALL' ? undefined : status }
+        params: { page: pageNum, size: safeSize, status: statusParam }
       });
+      return res.data?.data;
+    };
 
-      if (res.data?.data?.content) {
-        return res.data.data.content.map((o: BackendOrderDto) => mapBackendOrderToFrontend(o));
+    try {
+      const firstPageData = await fetchPage(hasExplicitPage ? Math.max(1, params!.page!) : 1);
+      const firstMapped = (firstPageData?.content || []).map((o: BackendOrderDto) =>
+        mapBackendOrderToFrontend(o)
+      );
+
+      if (hasExplicitPage) {
+        return firstMapped;
       }
-      return [];
+
+      const totalPages = Math.min(Number(firstPageData?.totalPages || 1), 50);
+      if (totalPages <= 1 && !firstPageData?.hasNext) {
+        return firstMapped;
+      }
+
+      const combined: OrderDetail[] = [...firstMapped];
+      const seenOrderIds = new Set(firstMapped.map((o) => o.orderId));
+      let nextPage = 2;
+      let hasMore = totalPages > 1 || Boolean(firstPageData?.hasNext);
+
+      while (hasMore && nextPage <= 50) {
+        if (totalPages > 1) {
+          const remainingPageNums: number[] = [];
+          for (let p = 2; p <= totalPages; p += 1) {
+            remainingPageNums.push(p);
+          }
+          const pageResults = await Promise.all(remainingPageNums.map((p) => fetchPage(p)));
+          for (const pageData of pageResults) {
+            for (const dto of pageData?.content || []) {
+              const mapped = mapBackendOrderToFrontend(dto);
+              if (!seenOrderIds.has(mapped.orderId)) {
+                seenOrderIds.add(mapped.orderId);
+                combined.push(mapped);
+              }
+            }
+          }
+          break;
+        }
+
+        const nextData = await fetchPage(nextPage);
+        const nextItems = (nextData?.content || []).map((o: BackendOrderDto) =>
+          mapBackendOrderToFrontend(o)
+        );
+        for (const item of nextItems) {
+          if (!seenOrderIds.has(item.orderId)) {
+            seenOrderIds.add(item.orderId);
+            combined.push(item);
+          }
+        }
+        hasMore = Boolean(nextData?.hasNext) && nextItems.length > 0;
+        nextPage += 1;
+      }
+
+      return combined;
     } catch (err) {
       console.error('[orderService.getMyOrders] Failed to fetch orders from backend', err);
       throw err;
@@ -300,12 +357,27 @@ export const orderService = {
     status?: string;
     paymentStatus?: string;
   }): Promise<AdminOrdersPageResponse> {
-    const page = params?.page || 1;
-    const size = params?.size || 10;
+    const hasExplicitPage = params?.page !== undefined;
+    const page = hasExplicitPage ? Math.max(1, params!.page!) : 1;
+    const size = Math.min(Math.max(params?.size || (hasExplicitPage ? 10 : 100), 1), 100);
     const status = params?.status || 'ALL';
     const paymentStatus = params?.paymentStatus || 'ALL';
 
-    try {
+    const mapAdminDto = (o: BackendOrderDto): OrderDetail => {
+      const mapped = mapBackendOrderToFrontend(o);
+      const effectiveStatus: OrderStatus = (o.status as OrderStatus) || 'WAITING_CONFIRMATION';
+      return {
+        ...mapped,
+        status: effectiveStatus,
+        statusHistory: mapped.statusHistory.length > 0 ? mapped.statusHistory : [{
+          status: effectiveStatus,
+          time: new Date(o.createdAt || Date.now()).toLocaleString('vi-VN'),
+          note: o.itemsSummary || 'Khởi tạo đơn hàng thành công'
+        }]
+      };
+    };
+
+    const fetchAdminPage = async (pageNum: number) => {
       const res = await apiClient.get<
         ApiEnvelope<{
           content: BackendOrderDto[];
@@ -318,40 +390,79 @@ export const orderService = {
         }>
       >('/admin/orders', {
         params: {
-          page,
+          page: pageNum,
           size,
           status: status === 'ALL' ? undefined : status,
           paymentStatus: paymentStatus === 'ALL' ? undefined : paymentStatus,
         }
       });
+      return res.data?.data;
+    };
 
-      if (res.data?.data?.content) {
-        const d = res.data.data;
-        const mappedContent: OrderDetail[] = d.content.map((o: BackendOrderDto) => {
-          const mapped = mapBackendOrderToFrontend(o);
-          const effectiveStatus: OrderStatus = (o.status as OrderStatus) || 'WAITING_CONFIRMATION';
-          return {
-            ...mapped,
-            status: effectiveStatus,
-            statusHistory: mapped.statusHistory.length > 0 ? mapped.statusHistory : [{
-              status: effectiveStatus,
-              time: new Date(o.createdAt || Date.now()).toLocaleString('vi-VN'),
-              note: o.itemsSummary || 'Khởi tạo đơn hàng thành công'
-            }]
-          };
-        });
+    try {
+      const firstPageData = await fetchAdminPage(page);
+      if (!firstPageData?.content) {
+        throw new Error('Không thể tải danh sách đơn hàng từ máy chủ');
+      }
 
+      const firstContent = firstPageData.content.map(mapAdminDto);
+      if (hasExplicitPage) {
         return {
-          content: mappedContent,
-          page: d.page || page,
-          size: d.size || size,
-          totalElements: d.totalElements || mappedContent.length,
-          totalPages: d.totalPages || 1,
-          hasNext: d.hasNext ?? false,
-          pipelineSummary: d.pipelineSummary
+          content: firstContent,
+          page: firstPageData.page || page,
+          size: firstPageData.size || size,
+          totalElements: firstPageData.totalElements ?? firstContent.length,
+          totalPages: firstPageData.totalPages || 1,
+          hasNext: firstPageData.hasNext ?? false,
+          pipelineSummary: firstPageData.pipelineSummary
         };
       }
-      throw new Error('Không thể tải danh sách đơn hàng từ máy chủ');
+
+      const totalPages = Math.min(Number(firstPageData.totalPages || 1), 50);
+      const combined: OrderDetail[] = [...firstContent];
+      const seenOrderIds = new Set(firstContent.map((o) => o.orderId));
+
+      if (totalPages > 1) {
+        const remainingPageNums: number[] = [];
+        for (let p = 2; p <= totalPages; p += 1) {
+          remainingPageNums.push(p);
+        }
+        const remainingResults = await Promise.all(remainingPageNums.map((p) => fetchAdminPage(p)));
+        for (const pageData of remainingResults) {
+          for (const dto of pageData?.content || []) {
+            const mapped = mapAdminDto(dto);
+            if (!seenOrderIds.has(mapped.orderId)) {
+              seenOrderIds.add(mapped.orderId);
+              combined.push(mapped);
+            }
+          }
+        }
+      } else if (firstPageData.hasNext) {
+        let nextPage = 2;
+        let hasMore = true;
+        while (hasMore && nextPage <= 50) {
+          const nextData = await fetchAdminPage(nextPage);
+          const nextItems = (nextData?.content || []).map(mapAdminDto);
+          for (const item of nextItems) {
+            if (!seenOrderIds.has(item.orderId)) {
+              seenOrderIds.add(item.orderId);
+              combined.push(item);
+            }
+          }
+          hasMore = Boolean(nextData?.hasNext) && nextItems.length > 0;
+          nextPage += 1;
+        }
+      }
+
+      return {
+        content: combined,
+        page: 1,
+        size: combined.length,
+        totalElements: firstPageData.totalElements ?? combined.length,
+        totalPages: firstPageData.totalPages || 1,
+        hasNext: false,
+        pipelineSummary: firstPageData.pipelineSummary
+      };
     } catch (err) {
       console.error('[orderService.getAdminOrders] Failed to load orders from backend', err);
       throw err;
@@ -413,12 +524,13 @@ export const orderService = {
     assignedShipper?: string;
   }): Promise<OrderActionResult> {
     try {
+      const assignedShipper = payload?.assignedShipper?.trim();
       const res = await apiClient.post<ApiEnvelope<Record<string, unknown>>>(
         `/admin/orders/${orderId}/pack-export`,
         {
           packageWeightGrams: payload?.packageWeightGrams || 650,
           exportNote: payload?.exportNote || 'Đã dán niêm phong bảo hành và bọc bóng khí 4 lớp',
-          assignedShipper: payload?.assignedShipper || 'Tài xế GHN'
+          ...(assignedShipper ? { assignedShipper } : {}),
         }
       );
 
@@ -447,12 +559,28 @@ export const orderService = {
       if (trackRes.data?.data) {
         const d = trackRes.data.data;
         const statusMap: Record<string, OrderStatus> = {
+          ORDER_PLACED: 'WAITING_CONFIRMATION',
+          PENDING: 'PENDING',
+          PENDING_PAYMENT: 'PENDING_PAYMENT',
+          WAITING_CONFIRMATION: 'WAITING_CONFIRMATION',
+          CONFIRMED: 'CONFIRMED',
           READY_TO_PICK: 'PREPARING',
+          PREPARING: 'PREPARING',
           PICKED: 'PICKED_UP',
+          PICKED_UP: 'PICKED_UP',
           IN_TRANSIT: 'SHIPPING',
+          SHIPPING: 'SHIPPING',
           DELIVERED: 'COMPLETED',
-          FAILED_DELIVERY: 'CANCELLED',
+          FAILED_DELIVERY: 'RETURNING',
+          DELIVERY_FAILED: 'RETURNING',
+          PICKUP_FAILED: 'RETURNING',
+          RETURNING: 'RETURNING',
+          COMPLETED: 'COMPLETED',
           CANCELLED: 'CANCELLED',
+        };
+        const mapTrackStatus = (rawStatus?: string): OrderStatus => {
+          const normalized = (rawStatus || '').trim().toUpperCase();
+          return statusMap[normalized] || 'WAITING_CONFIRMATION';
         };
 
         // Nếu user đang đăng nhập, ưu tiên ghép đủ dữ liệu đơn hàng thật (giá tiền + returnStatus) từ API 8.3
@@ -470,7 +598,7 @@ export const orderService = {
           orderCode: d.orderCode || clean,
           trackingCode: d.trackingCode,
           carrier: d.carrier,
-          status: statusMap[d.status || ''] || (d.status as OrderStatus) || 'SHIPPING',
+          status: mapTrackStatus(d.status),
           recipientName: d.recipientName || 'Khách hàng',
           recipientPhone: d.recipientPhone || '',
           shippingAddress: d.shippingAddress || '',
@@ -480,7 +608,10 @@ export const orderService = {
           subtotal: 0,
           voucherDiscount: 0,
           totalAmount: 0,
-          cancelReason: d.status === 'FAILED_DELIVERY' ? 'Giao hàng thất bại' : undefined,
+          cancelReason:
+            d.status === 'FAILED_DELIVERY' || d.status === 'DELIVERY_FAILED'
+              ? 'Giao hàng thất bại'
+              : undefined,
           createdAt: d.timeline?.[0]?.time || new Date().toISOString(),
           updatedAt: new Date().toISOString(),
           items: d.items?.map((it, idx) => ({
@@ -500,7 +631,7 @@ export const orderService = {
             time: new Date(t.time || Date.now()).toLocaleString('vi-VN', {
               hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric'
             }),
-            status: statusMap[t.status || ''] || 'SHIPPING',
+            status: mapTrackStatus(t.status),
             note: t.description || t.status || '',
           })) || []
         };
@@ -529,9 +660,18 @@ export const orderService = {
     orderId: number,
     reason: string,
     bankInfo?: { bankName?: string; accountNumber?: string; accountHolder?: string },
-    items?: Array<{ variantId?: number; productName: string; sku: string; quantity: number; unitPrice: number }>
+    items?: Array<{ variantId?: number; productName: string; sku: string; quantity: number; unitPrice: number }>,
+    evidenceImages?: string[],
+    evidenceUploadIds?: string[]
   ): Promise<{ success: boolean; message: string }> {
-    return returnService.createReturnRequest({ orderId, reason, bankInfo, items });
+    return returnService.createReturnRequest({
+      orderId,
+      reason,
+      bankInfo,
+      items,
+      evidenceImages,
+      evidenceUploadIds,
+    });
   },
 
   /**

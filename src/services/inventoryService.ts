@@ -59,6 +59,7 @@ export interface StockAdjustmentCreatedData {
   availableQty: number;
   reason?: string;
   performedBy?: string;
+  performedAt?: string;
   createdAt?: string;
 }
 
@@ -281,7 +282,7 @@ export const inventoryService = {
     page?: number;
     size?: number;
     formCode?: string;
-    txnType?: 'IMPORT' | 'EXPORT' | 'ADJUSTMENT' | 'RETURN' | string;
+    txnType?: 'IMPORT' | 'EXPORT' | 'ADJUST' | 'ADJUSTMENT' | 'RETURN' | string;
     startDate?: string;
     endDate?: string;
   }): Promise<InventoryTransactionsResponse> {
@@ -312,9 +313,14 @@ export const inventoryService = {
 
     // Fallback sang sharedStore
     const all = sharedStore.getMovements();
+    const isAdjustQuery = params?.txnType === 'ADJUST' || params?.txnType === 'ADJUSTMENT';
     const filtered = all.filter((m) => {
       const matchForm = !params?.formCode || m.formCode.toLowerCase().includes(params.formCode.toLowerCase());
-      const matchType = !params?.txnType || params.txnType === 'ALL' || m.txnType === params.txnType || (params.txnType === 'ADJUSTMENT' && m.txnType === 'ADJUST');
+      const matchType =
+        !params?.txnType ||
+        params.txnType === 'ALL' ||
+        m.txnType === params.txnType ||
+        (isAdjustQuery && (m.txnType === 'ADJUST' || m.txnType === 'ADJUSTMENT'));
       return matchForm && matchType;
     });
 

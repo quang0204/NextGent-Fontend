@@ -24,30 +24,95 @@ export const apiClient = axios.create({
   timeout: 15000,
 });
 
-// Quản lý Refresh Token Queue
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (token: string) => void;
-  reject: (error: any) => void;
-}> = [];
+// Single-flight Refresh Token Promise dùng chung cho Axios interceptor & Portal SSE
+let refreshPromise: Promise<string> | null = null;
 
-const processQueue = (error: any, token: string | null = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else if (token) {
-      prom.resolve(token);
+type RetryableRequestConfig = InternalAxiosRequestConfig & {
+  _retry?: boolean;
+  _skipAuthHeader?: boolean;
+};
+
+const stripAuthorizationHeader = (headers?: RetryableRequestConfig['headers']) => {
+  if (!headers) return;
+  if (typeof (headers as any).delete === 'function') {
+    (headers as any).delete('Authorization');
+  }
+  delete (headers as any).Authorization;
+};
+
+const clearSessionAndNotify = (reason?: string) => {
+  localStorage.removeItem('access_token');
+  localStorage.removeItem('refresh_token');
+  localStorage.removeItem('nextpick_user_v2');
+  window.dispatchEvent(new CustomEvent('auth:session-expired', { detail: { reason } }));
+};
+
+export const refreshAccessToken = async (): Promise<string> => {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  const legacyRefreshToken = localStorage.getItem('refresh_token');
+  const hasSession = Boolean(
+    localStorage.getItem('access_token') ||
+      legacyRefreshToken ||
+      localStorage.getItem('nextpick_user_v2')
+  );
+
+  if (!hasSession) {
+    return Promise.reject(new Error('Không có phiên đăng nhập để gia hạn.'));
+  }
+
+  refreshPromise = (async () => {
+    try {
+      if (import.meta.env.DEV) {
+        console.log(`[API REFRESH] 🔄 Đang làm mới Access Token từ ${API_BASE_URL}/auth/refresh-token`);
+      }
+      const refreshResponse = await axios.post(
+        `${API_BASE_URL}/auth/refresh-token`,
+        legacyRefreshToken ? { refreshToken: legacyRefreshToken } : {},
+        {
+          headers: { 'Content-Type': 'application/json' },
+          withCredentials: true,
+          timeout: 15000,
+        }
+      );
+
+      const newAccessToken = refreshResponse.data?.data?.accessToken;
+      if (!newAccessToken) {
+        throw new Error('Phiên đăng nhập không thể gia hạn. Vui lòng đăng nhập lại.');
+      }
+
+      localStorage.setItem('access_token', newAccessToken);
+      localStorage.removeItem('refresh_token');
+      return newAccessToken;
+    } catch (refreshErr: any) {
+      const refreshData = refreshErr?.response?.data;
+      const lockReason =
+        refreshData?.error === 'USER_LOCKED'
+          ? (refreshData?.reason || refreshData?.message)
+          : undefined;
+      clearSessionAndNotify(lockReason);
+      throw refreshErr;
+    } finally {
+      refreshPromise = null;
     }
-  });
-  failedQueue = [];
+  })();
+
+  return refreshPromise;
 };
 
 // Request Interceptor: Tự động đính kèm accessToken và log URL gọi thực tế
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const token = localStorage.getItem('access_token');
-    if (token && config.headers) {
-      config.headers.Authorization = `Bearer ${token}`;
+    const reqConfig = config as RetryableRequestConfig;
+    if (reqConfig._skipAuthHeader) {
+      stripAuthorizationHeader(reqConfig.headers);
+    } else {
+      const token = localStorage.getItem('access_token');
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
     }
 
     // In log gọn trong DEV để tránh tràn bộ nhớ console và chậm render
@@ -63,13 +128,6 @@ apiClient.interceptors.request.use(
   }
 );
 
-const clearSessionAndNotify = (reason?: string) => {
-  localStorage.removeItem('access_token');
-  localStorage.removeItem('refresh_token');
-  localStorage.removeItem('nextpick_user_v2');
-  window.dispatchEvent(new CustomEvent('auth:session-expired', { detail: { reason } }));
-};
-
 // Response Interceptor: Xử lý 401 Silent Refresh Token & cưỡng chế đăng xuất khi bị khóa
 apiClient.interceptors.response.use(
   (response) => {
@@ -80,7 +138,7 @@ apiClient.interceptors.response.use(
     return response;
   },
   async (error: AxiosError) => {
-    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+    const originalRequest = error.config as RetryableRequestConfig | undefined;
 
     const fullUrl = originalRequest ? `${originalRequest.baseURL || ''}${originalRequest.url || ''}` : '';
     console.warn(`[API ERROR] ❌ ${error.response?.status || 'NETWORK_ERROR'} ${fullUrl}`, error.response?.data || error.message);
@@ -104,6 +162,20 @@ apiClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    // Nếu access token hết hạn khiến Spring OAuth2 Resource Server từ chối /auth/logout với 401,
+    // thử lại ĐÚNG 1 lần không đính kèm Authorization (giữ cookie HttpOnly & refreshToken nếu có) để xóa phiên sạch sẽ.
+    if (status === 401 && requestUrl.includes('/auth/logout') && !originalRequest._retry) {
+      originalRequest._retry = true;
+      originalRequest._skipAuthHeader = true;
+      originalRequest.withCredentials = true;
+      stripAuthorizationHeader(originalRequest.headers);
+      const legacyRefreshToken = localStorage.getItem('refresh_token');
+      if (!originalRequest.data && legacyRefreshToken) {
+        originalRequest.data = { refreshToken: legacyRefreshToken };
+      }
+      return apiClient(originalRequest);
+    }
+
     // Bỏ qua nếu lỗi 401 xảy ra ở chính endpoint refresh-token, logout hoặc các bước login
     const isAuthEndpoint =
       requestUrl.includes('/auth/refresh-token') ||
@@ -111,71 +183,25 @@ apiClient.interceptors.response.use(
       requestUrl.includes('/auth/logout');
 
     if (status === 401 && !originalRequest._retry && !isAuthEndpoint) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then((token) => {
-            if (originalRequest.headers) {
-              originalRequest.headers.Authorization = `Bearer ${token}`;
-            }
-            return apiClient(originalRequest);
-          })
-          .catch((err) => Promise.reject(err));
-      }
-
-      originalRequest._retry = true;
-      isRefreshing = true;
-
-      const legacyRefreshToken = localStorage.getItem('refresh_token');
       const hasSession = Boolean(
         localStorage.getItem('access_token') ||
-          legacyRefreshToken ||
+          localStorage.getItem('refresh_token') ||
           localStorage.getItem('nextpick_user_v2')
       );
 
-      if (!hasSession) {
-        isRefreshing = false;
+      if (!refreshPromise && !hasSession) {
         return Promise.reject(error);
       }
 
+      originalRequest._retry = true;
       try {
-        if (import.meta.env.DEV) {
-          console.log(`[API REFRESH] 🔄 Đang làm mới Access Token từ ${API_BASE_URL}/auth/refresh-token`);
+        const newAccessToken = await refreshAccessToken();
+        if (originalRequest.headers) {
+          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
         }
-        const refreshResponse = await axios.post(
-          `${API_BASE_URL}/auth/refresh-token`,
-          legacyRefreshToken ? { refreshToken: legacyRefreshToken } : {},
-          {
-            headers: { 'Content-Type': 'application/json' },
-            withCredentials: true,
-          }
-        );
-
-        const newAccessToken = refreshResponse.data?.data?.accessToken;
-
-        if (newAccessToken) {
-          localStorage.setItem('access_token', newAccessToken);
-          localStorage.removeItem('refresh_token');
-          if (originalRequest.headers) {
-            originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-          }
-          processQueue(null, newAccessToken);
-          return apiClient(originalRequest);
-        } else {
-          throw new Error('Phiên đăng nhập không thể gia hạn. Vui lòng đăng nhập lại.');
-        }
-      } catch (refreshErr: any) {
-        processQueue(refreshErr, null);
-        const refreshData = refreshErr?.response?.data;
-        const lockReason =
-          refreshData?.error === 'USER_LOCKED'
-            ? (refreshData?.reason || refreshData?.message)
-            : undefined;
-        clearSessionAndNotify(lockReason);
+        return apiClient(originalRequest);
+      } catch (refreshErr) {
         return Promise.reject(refreshErr);
-      } finally {
-        isRefreshing = false;
       }
     }
 

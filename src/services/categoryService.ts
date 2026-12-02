@@ -1,4 +1,5 @@
 import { apiClient } from './apiClient';
+import { VariantSchemaField } from '../types/product';
 
 export interface CategoryItem {
   categoryId: number;
@@ -9,6 +10,8 @@ export interface CategoryItem {
   description: string;
   isVisible: boolean;
   productCount: number;
+  variantSchema?: VariantSchemaField[];
+  effectiveVariantSchema?: VariantSchemaField[];
   children?: CategoryItem[];
   createdAt?: string;
   updatedAt?: string;
@@ -20,6 +23,7 @@ export interface CategoryPayload {
   slug?: string;
   description?: string;
   isVisible?: boolean;
+  variantSchema?: VariantSchemaField[];
 }
 
 export interface ApiResponse<T> {

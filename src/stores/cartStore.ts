@@ -102,6 +102,8 @@ const initialBuyNow = getInitialBuyNow();
 
 // Debounce timers per item for optimistic quantity sync
 const qtyDebounceTimers: Record<string, any> = {};
+let syncInFlightPromise: Promise<void> | null = null;
+let syncInFlightUserId: number | null = null;
 
 export const useCartStore = create<CartStore>((set, get) => ({
   items: initial.items,
@@ -158,34 +160,52 @@ export const useCartStore = create<CartStore>((set, get) => ({
   },
 
   syncOnLogin: async (userId: number) => {
-    set({ currentUserId: userId });
-    const guestItems = cartService.getLocalCartItems(null);
-
-    if (guestItems.length > 0) {
-      try {
-        const payload = guestItems.map(g => ({
-          variantId: g.variantId,
-          quantity: g.quantity
-        }));
-        const syncRes = await cartService.syncCart(payload);
-        
-        // Cảnh báo nếu có mặt hàng bị skipped do hết hàng/ngừng kinh doanh
-        if (syncRes?.skippedItems && syncRes.skippedItems.length > 0) {
-          const reasons = syncRes.skippedItems.map(s => s.reason).filter(Boolean).join(', ');
-          useToastStore.getState().showToast(
-            `Một số sản phẩm vãng lai không thể đưa vào giỏ: ${reasons}`,
-            'warning'
-          );
-        }
-
-        cartService.clearLocalCart(null);
-      } catch (err: any) {
-        console.warn('API syncCart err, falling back to local merge:', err);
-        await cartService.mergeGuestCartOnLogin(userId);
-      }
+    if (syncInFlightPromise && syncInFlightUserId === userId) {
+      return syncInFlightPromise;
     }
 
-    await get().fetchCart();
+    const run = (async () => {
+      set({ currentUserId: userId });
+      const guestItems = cartService.getLocalCartItems(null);
+
+      if (guestItems.length > 0) {
+        try {
+          const payload = guestItems.map(g => ({
+            variantId: g.variantId,
+            quantity: g.quantity
+          }));
+          const syncRes = await cartService.syncCart(payload);
+
+          // Cảnh báo nếu có mặt hàng bị skipped do hết hàng/ngừng kinh doanh
+          if (syncRes?.skippedItems && syncRes.skippedItems.length > 0) {
+            const reasons = syncRes.skippedItems.map(s => s.reason).filter(Boolean).join(', ');
+            useToastStore.getState().showToast(
+              `Một số sản phẩm vãng lai không thể đưa vào giỏ: ${reasons}`,
+              'warning'
+            );
+          }
+
+          cartService.clearLocalCart(null);
+        } catch (err: any) {
+          console.warn('API syncCart err, falling back to local merge:', err);
+          const localMerged = cartService.mergeGuestCartLocally(userId);
+          set({ items: localMerged });
+        }
+      }
+
+      await get().fetchCart();
+    })();
+
+    syncInFlightUserId = userId;
+    syncInFlightPromise = run;
+    try {
+      await run;
+    } finally {
+      if (syncInFlightPromise === run) {
+        syncInFlightPromise = null;
+        syncInFlightUserId = null;
+      }
+    }
   },
 
   addItem: async (newItem) => {

@@ -6,6 +6,7 @@ export type OrderStatus =
   | 'PREPARING'              // Đang chuẩn bị hàng
   | 'PICKED_UP'              // Đã lấy hàng (Bưu tá đã lấy hàng từ kho)
   | 'SHIPPING'               // Đang giao (Đã xuất kho)
+  | 'DELIVERED'              // Đã giao hàng (Chờ xác nhận thu tiền/hoàn tất)
   | 'RETURNING'              // Đang hoàn về (Giao thất bại)
   | 'COMPLETED'              // Hoàn tất (Doanh thu thuần)
   | 'CANCELLED';             // Đã hủy (Giải phóng kho)
@@ -104,11 +105,15 @@ export interface OrderResponse {
 }
 
 export interface OrderPipelineSummary {
+  pending?: number;
   pendingPayment: number;
   waitingConfirmation: number;
   confirmed: number;
   preparing: number;
+  pickedUp?: number;
   shipping: number;
+  delivered?: number;
+  returning?: number;
   completed: number;
   cancelled: number;
 }

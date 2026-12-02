@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { orderService } from '../services/orderService';
 import { paymentService, PaymentIntentData } from '../services/paymentService';
+import { returnService } from '../services/returnService';
 import { sharedStore, cleanLogNote } from '../services/sharedStore';
 import { productService } from '../services/productService';
 import { reviewService } from '../services/feedbackService';
@@ -9,6 +10,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import { useStorefrontRevalidate } from '../hooks/useStorefrontRevalidate';
 import { OrderDetail, OrderStatus, OrderItemSnapshot } from '../types/order';
+import { PortalReturnRequest } from '../types/portal';
 import { formatVND } from '../components/common/PriceDisplay';
 import { OrderCancelModal } from '../components/order/OrderCancelModal';
 import {
@@ -51,7 +53,7 @@ export const matchOrderWithReturn = (ord: OrderDetail, r: any): boolean => {
 };
 
 export const resolveOrderReturnState = (ord: OrderDetail, returnRequests?: any[]) => {
-  const reqs = returnRequests || sharedStore.getReturnRequests();
+  const reqs = returnRequests || [];
   const matchedReq = reqs.find((r: any) => matchOrderWithReturn(ord, r));
 
   const historyRejectNote = ord.statusHistory?.find((h: { note?: string }) => {
@@ -82,6 +84,7 @@ export const resolveOrderReturnState = (ord: OrderDetail, returnRequests?: any[]
 };
 
 export const checkIsReturnOrder = (ord: OrderDetail, returnRequests?: any[]) => {
+  if (ord.status === 'RETURNING') return true;
   if (ord.status !== 'CANCELLED' && (ord.paymentStatus === 'REFUNDED' || ord.paymentStatus === 'PARTIALLY_REFUNDED')) return true;
   const retInfo = resolveOrderReturnState(ord, returnRequests);
   if (retInfo.returnStatus) return true;
@@ -156,7 +159,7 @@ export const getItemReturnState = (
   ord: OrderDetail,
   returnRequests?: any[]
 ): ItemReturnInfo => {
-  const reqs = returnRequests || sharedStore.getReturnRequests();
+  const reqs = returnRequests || [];
   const matchedReqs = reqs.filter((r: any) => matchOrderWithReturn(ord, r));
 
   for (const r of matchedReqs) {
@@ -293,7 +296,7 @@ export const isItemReturnable = (item: OrderItemSnapshot, ord: OrderDetail, retu
   return true;
 };
 
-export const getStatusBadge = (status: OrderStatus, order?: OrderDetail) => {
+export const getStatusBadge = (status: OrderStatus, order?: OrderDetail, returnRequests?: any[]) => {
   if (order?.status === 'RETURNING' || status === 'RETURNING') {
     return {
       label: 'Đang hoàn về kho',
@@ -301,8 +304,8 @@ export const getStatusBadge = (status: OrderStatus, order?: OrderDetail) => {
       dot: 'bg-orange-500'
     };
   }
-  if (order && checkIsReturnOrder(order)) {
-    const ret = resolveOrderReturnState(order);
+  if (order && checkIsReturnOrder(order, returnRequests)) {
+    const ret = resolveOrderReturnState(order, returnRequests);
     if (ret.returnStatus === 'REJECTED') {
       return {
         label: 'Hoàn trả thất bại (Đã từ chối)',
@@ -339,6 +342,12 @@ export const getStatusBadge = (status: OrderStatus, order?: OrderDetail) => {
   }
 
   switch (status) {
+    case 'PENDING':
+      return {
+        label: 'Đang xử lý',
+        bg: 'bg-amber-50 text-amber-700 border-amber-200',
+        dot: 'bg-amber-500'
+      };
     case 'PENDING_PAYMENT':
       return {
         label: 'Chờ thanh toán',
@@ -374,6 +383,12 @@ export const getStatusBadge = (status: OrderStatus, order?: OrderDetail) => {
         label: 'Đang giao hàng',
         bg: 'bg-cyan-50 text-cyan-700 border-cyan-200',
         dot: 'bg-cyan-500'
+      };
+    case 'DELIVERED':
+      return {
+        label: 'Đã giao hàng',
+        bg: 'bg-teal-50 text-teal-700 border-teal-200',
+        dot: 'bg-teal-500'
       };
 
     case 'COMPLETED':
@@ -411,6 +426,7 @@ export const OrderTrackingPage: React.FC = () => {
   const isJustCreated = searchParams.get('created') === 'true';
 
   const [allOrders, setAllOrders] = useState<OrderDetail[]>([]);
+  const [returnRequests, setReturnRequests] = useState<PortalReturnRequest[]>([]);
   const [orderFilterTab, setOrderFilterTab] = useState<'ALL' | 'WAITING_CONFIRMATION' | 'PREPARING' | 'SHIPPING' | 'COMPLETED' | 'RETURNS' | 'CANCELLED'>('ALL');
   const [viewMode, setViewMode] = useState<'list' | 'detail'>(urlCode? 'detail': 'list');
 
@@ -420,6 +436,8 @@ export const OrderTrackingPage: React.FC = () => {
   const [visibleCount, setVisibleCount] = useState(8);
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [paymentIntent, setPaymentIntent] = useState<PaymentIntentData | null>(null);
+  const [paymentIntentError, setPaymentIntentError] = useState<string | null>(null);
+  const [isLoadingPaymentIntent, setIsLoadingPaymentIntent] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [notFound, setNotFound] = useState(false);
 
@@ -448,6 +466,8 @@ export const OrderTrackingPage: React.FC = () => {
   const [returnBankName, setReturnBankName] = useState('');
   const [returnAccountNumber, setReturnAccountNumber] = useState('');
   const [returnAccountHolder, setReturnAccountHolder] = useState('');
+  const [returnImages, setReturnImages] = useState<ReviewImageFile[]>([]);
+  const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
 
   const handleOpenReturnModal = (targetItem?: OrderItemSnapshot, targetOrder?: OrderDetail) => {
     const curOrder = targetOrder || order;
@@ -455,13 +475,10 @@ export const OrderTrackingPage: React.FC = () => {
     if (targetOrder && targetOrder !== order) {
       setOrder(targetOrder);
     }
-    const currentReqs = sharedStore.getReturnRequests();
-    const retState = resolveOrderReturnState(curOrder, currentReqs);
-    const returnedItems = retState.items || [];
 
     // Chỉ đưa vào danh sách chọn những sản phẩm chưa từng thực hiện hoàn trả (status === 'NONE')
     const availableItems = (curOrder.items || []).filter((item) => {
-      const itemRet = getItemReturnState(item, curOrder, currentReqs);
+      const itemRet = getItemReturnState(item, curOrder, returnRequests);
       return itemRet.status === 'NONE';
     });
 
@@ -486,6 +503,7 @@ export const OrderTrackingPage: React.FC = () => {
       };
     });
     setReturnItemSelections(items);
+    setReturnImages([]);
     setShowReturnModal(true);
   };
 
@@ -559,6 +577,17 @@ export const OrderTrackingPage: React.FC = () => {
     return list;
   };
 
+  const loadMyReturns = async () => {
+    const isAuthenticated = Boolean(user?.userId || localStorage.getItem('access_token'));
+    if (!isAuthenticated) {
+      setReturnRequests([]);
+      return [];
+    }
+    const list = await returnService.getMyReturns();
+    setReturnRequests(list);
+    return list;
+  };
+
   const fetchOrder = async (code: string, phone?: string) => {
     setIsLoading(true);
     setNotFound(false);
@@ -576,20 +605,21 @@ export const OrderTrackingPage: React.FC = () => {
 
   useEffect(() => {
     loadAllOrders();
+    loadMyReturns();
     loadReviewedItems();
     if (urlCode) {
       fetchOrder(urlCode);
     } else {
       setViewMode('list');
     }
-  }, [urlCode]);
+  }, [urlCode, user?.userId]);
 
   useStorefrontRevalidate({
     enabled: true,
-    paused: Boolean(showCancelModal || showReturnModal || reviewModalItem),
+    paused: Boolean(showCancelModal || showReturnModal || reviewModalItem || isSubmittingReturn),
     cooldownMs: 5000,
     onRevalidate: async () => {
-      await loadAllOrders();
+      await Promise.all([loadAllOrders(), loadMyReturns()]);
       if (order?.orderCode) {
         const fresh = await orderService.trackOrder(order.orderCode, order.recipientPhone);
         if (fresh) {
@@ -603,6 +633,7 @@ export const OrderTrackingPage: React.FC = () => {
   useEffect(() => {
     const handleOrderProgressSync = () => {
       loadAllOrders();
+      loadMyReturns();
       if (order?.orderCode) {
         orderService.trackOrder(order.orderCode, order.recipientPhone).then((res) => {
           if (res) setOrder(res);
@@ -776,19 +807,54 @@ export const OrderTrackingPage: React.FC = () => {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
+  const activeOrderIdRef = useRef<number | null>(null);
+  activeOrderIdRef.current = order?.orderId ?? null;
+
+  const loadPaymentIntent = async (targetOrder: OrderDetail) => {
+    setIsLoadingPaymentIntent(true);
+    setPaymentIntentError(null);
+    try {
+      const intent = await paymentService.createPaymentIntent({
+        orderId: targetOrder.orderId,
+        paymentMethod: 'BANK_TRANSFER',
+      });
+      if (activeOrderIdRef.current !== targetOrder.orderId) return;
+      setPaymentIntent(intent);
+    } catch (err: any) {
+      if (activeOrderIdRef.current !== targetOrder.orderId) return;
+      console.warn('[OrderTrackingPage] createPaymentIntent error', err);
+      setPaymentIntent(null);
+      setPaymentIntentError(
+        err?.message || 'Không thể tải thông tin mã QR và tài khoản chuyển khoản từ máy chủ.'
+      );
+    } finally {
+      if (activeOrderIdRef.current === targetOrder.orderId) {
+        setIsLoadingPaymentIntent(false);
+      }
+    }
+  };
+
   // API 10.1: POST /api/v1/payments/create-intent khi đơn chuyển khoản chưa thanh toán
   useEffect(() => {
-    const isTransfer = order && (order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER');
-    const isNotPaid = order && order.paymentStatus !== 'PAID' && order.paymentStatus !== 'CUSTOMER_NOTIFIED';
+    if (!order) {
+      setPaymentIntent(null);
+      setPaymentIntentError(null);
+      setIsLoadingPaymentIntent(false);
+      return;
+    }
+
+    setPaymentIntent((prev) => (prev && prev.orderId === order.orderId ? prev : null));
+
+    const isTransfer = order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER';
+    const isNotPaid =
+      order.paymentStatus !== 'PAID' &&
+      order.paymentStatus !== 'CUSTOMER_NOTIFIED' &&
+      order.paymentStatus !== 'PENDING';
     if (isTransfer && order.status === 'PENDING_PAYMENT' && isNotPaid) {
-      paymentService.createPaymentIntent({
-        orderId: order.orderId,
-        paymentMethod: 'BANK_TRANSFER',
-      }).then(intent => {
-        if (intent) setPaymentIntent(intent);
-      }).catch(err => {
-        console.warn('[OrderTrackingPage] createPaymentIntent error', err);
-      });
+      loadPaymentIntent(order);
+    } else {
+      setPaymentIntentError(null);
+      setIsLoadingPaymentIntent(false);
     }
   }, [order?.orderId, order?.status, order?.paymentStatus, order?.paymentMethod]);
 
@@ -877,6 +943,7 @@ export const OrderTrackingPage: React.FC = () => {
     setOrder(null);
     setNotFound(false);
     loadAllOrders();
+    loadMyReturns();
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -964,7 +1031,7 @@ export const OrderTrackingPage: React.FC = () => {
   };
 
   const handleConfirmReturn = async () => {
-    if (!order) return;
+    if (!order || isSubmittingReturn) return;
     const isCodOrder = (order.paymentMethod || 'COD').toUpperCase() === 'COD';
     const bankInfo = (returnBankName.trim() || returnAccountNumber.trim() || returnAccountHolder.trim())
       ? {
@@ -985,6 +1052,11 @@ export const OrderTrackingPage: React.FC = () => {
       return;
     }
 
+    if (returnImages.length === 0) {
+      showToast('Vui lòng tải lên ít nhất 1 ảnh chứng minh tình trạng sản phẩm!', 'warning');
+      return;
+    }
+
     const totalRefundEst = selectedItems.reduce((sum, it) => sum + it.unitPrice * it.returnQuantity, 0);
     const totalOrderItemsCount = (order.items || []).reduce((sum, it) => sum + (it.quantity || 1), 0);
     const totalSelectedCount = selectedItems.reduce((sum, it) => sum + it.returnQuantity, 0);
@@ -997,40 +1069,55 @@ export const OrderTrackingPage: React.FC = () => {
 
     const reasonText = `${prefix} - Lý do: ${returnReason}${returnNote ? ` (${returnNote})` : ''}`;
 
-    const res = await orderService.requestReturn(
-      order.orderId,
-      reasonText,
-      bankInfo,
-      selectedItems.map((it) => ({
-        variantId: it.variantId,
-        productName: it.productName,
-        sku: it.sku,
-        quantity: it.returnQuantity,
-        unitPrice: it.unitPrice,
-      }))
-    );
-    if (res.success) {
-      showToast(res.message, 'success');
-      setShowReturnModal(false);
-      setReturnNote('');
-      setReturnBankName('');
-      setReturnAccountNumber('');
-      setReturnAccountHolder('');
-      fetchOrder(order.orderCode);
-    } else {
-      showToast(res.message, 'warning');
+    setIsSubmittingReturn(true);
+    try {
+      const { urls, uploadIds } = await returnService.uploadReturnEvidenceImages(
+        returnImages.map((img) => img.file)
+      );
+      const res = await orderService.requestReturn(
+        order.orderId,
+        reasonText,
+        bankInfo,
+        selectedItems.map((it) => ({
+          variantId: it.variantId,
+          productName: it.productName,
+          sku: it.sku,
+          quantity: it.returnQuantity,
+          unitPrice: it.unitPrice,
+        })),
+        urls,
+        uploadIds
+      );
+      if (res.success) {
+        showToast(res.message, 'success');
+        setShowReturnModal(false);
+        setReturnImages([]);
+        setReturnNote('');
+        setReturnBankName('');
+        setReturnAccountNumber('');
+        setReturnAccountHolder('');
+        await Promise.all([fetchOrder(order.orderCode), loadMyReturns(), loadAllOrders()]);
+      } else {
+        showToast(res.message, 'warning');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Không thể tải ảnh hoặc gửi yêu cầu đổi trả lúc này. Vui lòng thử lại.', 'error');
+    } finally {
+      setIsSubmittingReturn(false);
     }
   };
 
   // Xác định bước hiện tại trong tiến trình
   const getStepIndex = (status: OrderStatus): number => {
     switch (status) {
+      case 'PENDING':
       case 'PENDING_PAYMENT':
       case 'WAITING_CONFIRMATION': return 0;
       case 'CONFIRMED': return 1;
       case 'PREPARING': return 2;
-      case 'PICKED_UP': return 2;
+      case 'PICKED_UP':
       case 'SHIPPING': return 3;
+      case 'DELIVERED':
       case 'COMPLETED': return 4;
       case 'CANCELLED': return -1;
       case 'RETURNING': return -2;
@@ -1041,21 +1128,27 @@ export const OrderTrackingPage: React.FC = () => {
   const currentStepIdx = order? getStepIndex(order.status): 0;
   const isCancellable =
     order &&
-    (order.status === 'PENDING_PAYMENT' ||
+    (order.status === 'PENDING' ||
+      order.status === 'PENDING_PAYMENT' ||
       order.status === 'WAITING_CONFIRMATION' ||
       order.status === 'CONFIRMED' ||
       order.status === 'PREPARING');
-  const currentReturnState = order ? resolveOrderReturnState(order) : undefined;
+  const currentReturnState = order ? resolveOrderReturnState(order, returnRequests) : undefined;
   const hasBlockingReturn = currentReturnState?.returnStatus && currentReturnState.returnStatus !== 'REJECTED';
   const isReturnEligible = order && order.status === 'COMPLETED' && order.paymentStatus !== 'REFUNDED' && !hasBlockingReturn;
 
-  const returnRequests = sharedStore.getReturnRequests();
   const isReturnOrder = (ord: OrderDetail) => checkIsReturnOrder(ord, returnRequests);
 
-  const waitingCount = allOrders.filter(o => (o.status === 'WAITING_CONFIRMATION' || o.status === 'PENDING_PAYMENT') &&!isReturnOrder(o)).length;
+  const waitingCount = allOrders.filter(
+    o =>
+      (o.status === 'PENDING' ||
+        o.status === 'WAITING_CONFIRMATION' ||
+        o.status === 'PENDING_PAYMENT') &&
+      !isReturnOrder(o)
+  ).length;
   const preparingCount = allOrders.filter(o => (o.status === 'CONFIRMED' || o.status === 'PREPARING') &&!isReturnOrder(o)).length;
-  const shippingCount = allOrders.filter(o => o.status === 'SHIPPING' &&!isReturnOrder(o)).length;
-  const completedCount = allOrders.filter(o => o.status === 'COMPLETED' &&!isReturnOrder(o)).length;
+  const shippingCount = allOrders.filter(o => (o.status === 'PICKED_UP' || o.status === 'SHIPPING') &&!isReturnOrder(o)).length;
+  const completedCount = allOrders.filter(o => (o.status === 'DELIVERED' || o.status === 'COMPLETED') &&!isReturnOrder(o)).length;
   const returnsCount = allOrders.filter(o => isReturnOrder(o)).length;
   const cancelledCount = allOrders.filter(o => o.status === 'CANCELLED' &&!isReturnOrder(o)).length;
   const totalCount = allOrders.length;
@@ -1084,16 +1177,21 @@ export const OrderTrackingPage: React.FC = () => {
 
     const isRet = isReturnOrder(ord);
     if (orderFilterTab === 'WAITING_CONFIRMATION') {
-      return (ord.status === 'WAITING_CONFIRMATION' || ord.status === 'PENDING_PAYMENT') &&!isRet;
+      return (
+        (ord.status === 'PENDING' ||
+          ord.status === 'WAITING_CONFIRMATION' ||
+          ord.status === 'PENDING_PAYMENT') &&
+        !isRet
+      );
     }
     if (orderFilterTab === 'PREPARING') {
       return (ord.status === 'CONFIRMED' || ord.status === 'PREPARING') &&!isRet;
     }
     if (orderFilterTab === 'SHIPPING') {
-      return ord.status === 'SHIPPING' &&!isRet;
+      return (ord.status === 'PICKED_UP' || ord.status === 'SHIPPING') &&!isRet;
     }
     if (orderFilterTab === 'COMPLETED') {
-      return ord.status === 'COMPLETED' &&!isRet;
+      return (ord.status === 'DELIVERED' || ord.status === 'COMPLETED') &&!isRet;
     }
     if (orderFilterTab === 'RETURNS') {
       return isRet;
@@ -1203,9 +1301,9 @@ export const OrderTrackingPage: React.FC = () => {
                 <span className="text-[11px] text-steel block">Mã đơn hàng:</span>
                 <div className="flex items-center gap-2 mt-0.5">
                   <span className="font-mono text-lg font-bold text-ink-deep">#{order.orderCode}</span>
-                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getStatusBadge(order.status, order).bg}`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${getStatusBadge(order.status, order).dot}`} />
-                    <span>{getStatusBadge(order.status, order).label}</span>
+                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getStatusBadge(order.status, order, returnRequests).bg}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${getStatusBadge(order.status, order, returnRequests).dot}`} />
+                    <span>{getStatusBadge(order.status, order, returnRequests).label}</span>
                   </span>
                 </div>
                 <span className="text-xs text-steel">Ngày tạo: {order.createdAt.split('T')[0]}</span>
@@ -1224,7 +1322,7 @@ export const OrderTrackingPage: React.FC = () => {
                 </button>
 
                 {/* Nút xem phiếu xuất kho nếu đã xuất kho */}
-                {(order.status === 'SHIPPING' || order.status === 'COMPLETED') && (
+                {(order.status === 'SHIPPING' || order.status === 'DELIVERED' || order.status === 'COMPLETED') && (
                   <button
                     type="button"
                     onClick={() => setViewFormModal('EXPORT')}
@@ -1277,7 +1375,7 @@ export const OrderTrackingPage: React.FC = () => {
                   </div>
                 </div>
               </div>
-            ): checkIsReturnOrder(order)? (
+            ): checkIsReturnOrder(order, returnRequests)? (
               <div className="p-4 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl text-xs text-purple-900 dark:text-purple-200 flex items-start gap-2.5">
                 <RotateCcw size={18} className="text-purple-600 dark:text-purple-400 flex-shrink-0 mt-0.5" />
                 <div>
@@ -1388,13 +1486,59 @@ export const OrderTrackingPage: React.FC = () => {
 
             {/* QR Payment Box (Chỉ hiển thị khi đơn đang Chờ thanh toán, Chưa thanh toán và là Chuyển khoản) */}
             {order.status === 'PENDING_PAYMENT' && order.paymentStatus !== 'PAID' && (order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER') && (() => {
-              const bankName = paymentIntent?.bankName || 'Vietcombank (Ngoại Thương Việt Nam)';
-              const bankAccountNo = paymentIntent?.bankAccountNumber || '0123456789';
-              const bankAccountName = paymentIntent?.bankAccountName || 'CÔNG TY NEXTGEN VIỆT NAM';
-              const amountToPay = paymentIntent?.amount || order.totalAmount;
-              const transferContent = paymentIntent?.transferContent || order.orderCode;
-              const qrCodeUrl = paymentIntent?.qrContent 
-                ? `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(paymentIntent.qrContent)}` 
+              const isAlreadyNotified = order.paymentStatus === 'PENDING' || order.paymentStatus === 'CUSTOMER_NOTIFIED';
+
+              if (!paymentIntent && isAlreadyNotified) {
+                return (
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-center font-bold text-xs flex items-center justify-center gap-2">
+                    <CheckCircle size={15} className="text-emerald-600" />
+                    <span>Quý khách đã gửi xác nhận chuyển khoản! Đang chờ nhân viên đối soát sao kê.</span>
+                  </div>
+                );
+              }
+
+              if (isLoadingPaymentIntent && !paymentIntent) {
+                return (
+                  <div className="bg-surface-soft border border-primary/25 rounded-xl p-6 text-center text-xs space-y-2">
+                    <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
+                    <p className="font-semibold text-charcoal">Đang tải thông tin mã QR và tài khoản chuyển khoản...</p>
+                  </div>
+                );
+              }
+
+              if (!paymentIntent || !paymentIntent.bankName || !paymentIntent.bankAccountNumber || !paymentIntent.bankAccountName) {
+                return (
+                  <div className="bg-rose-50 border border-rose-200 rounded-xl p-5 text-xs text-rose-800 space-y-3">
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle size={18} className="text-rose-600 flex-shrink-0 mt-0.5" />
+                      <div className="space-y-1">
+                        <h4 className="font-bold text-rose-900 text-sm">
+                          Không thể tải thông tin thanh toán chuyển khoản
+                        </h4>
+                        <p className="text-rose-700 leading-relaxed">
+                          {paymentIntentError || 'Thông tin tài khoản ngân hàng hoặc mã QR hiện chưa sẵn sàng từ máy chủ. Vui lòng thử tải lại.'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => loadPaymentIntent(order)}
+                      disabled={isLoadingPaymentIntent}
+                      className="px-4 py-2 bg-primary hover:bg-primary-deep text-white rounded-full text-xs font-bold shadow-xs transition disabled:opacity-50"
+                    >
+                      {isLoadingPaymentIntent ? 'Đang tải lại...' : 'Thử tải lại mã QR'}
+                    </button>
+                  </div>
+                );
+              }
+
+              const bankName = paymentIntent.bankName;
+              const bankAccountNo = paymentIntent.bankAccountNumber;
+              const bankAccountName = paymentIntent.bankAccountName;
+              const amountToPay = paymentIntent.amount || order.totalAmount;
+              const transferContent = paymentIntent.transferContent || order.orderCode;
+              const qrCodeUrl = paymentIntent.qrContent
+                ? `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(paymentIntent.qrContent)}`
                 : `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=BANK|${encodeURIComponent(bankName)}|${bankAccountNo}|${encodeURIComponent(transferContent)}|${amountToPay}`;
 
               return (
@@ -1523,7 +1667,7 @@ export const OrderTrackingPage: React.FC = () => {
                         </button>
                       </div>
 
-                      {(order.paymentStatus === 'PENDING' || order.paymentStatus === 'CUSTOMER_NOTIFIED') ? (
+                      {isAlreadyNotified ? (
                         <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-center font-bold text-xs flex items-center justify-center gap-2">
                           <CheckCircle size={15} className="text-emerald-600" />
                           <span>Quý khách đã gửi xác nhận chuyển khoản! Đang chờ nhân viên đối soát sao kê.</span>
@@ -1535,11 +1679,24 @@ export const OrderTrackingPage: React.FC = () => {
                           onClick={async () => {
                             setIsNotifyingPayment(true);
                             try {
-                              await orderService.customerNotifyPayment(order.orderId, 'Khách hàng xác nhận đã chuyển khoản thành công');
+                              const res = await orderService.customerNotifyPayment(
+                                order.orderId,
+                                'Khách hàng xác nhận đã chuyển khoản thành công'
+                              );
                               await fetchOrder(order.orderCode);
-                              showToast("Đã gửi thông báo xác nhận chuyển khoản! Nhân viên sẽ đối soát và kích hoạt đơn.", 'success');
+                              if (!res || res.success === false) {
+                                showToast(
+                                  res?.message || 'Không thể gửi xác nhận chuyển khoản lúc này.',
+                                  'error'
+                                );
+                                return;
+                              }
+                              showToast(
+                                'Đã gửi thông báo xác nhận chuyển khoản! Nhân viên sẽ đối soát và kích hoạt đơn.',
+                                'success'
+                              );
                             } catch (err: any) {
-                              showToast(err.message || "Lỗi khi gửi thông báo", 'error');
+                              showToast(err?.message || 'Lỗi khi gửi thông báo', 'error');
                             } finally {
                               setIsNotifyingPayment(false);
                             }
@@ -1551,8 +1708,8 @@ export const OrderTrackingPage: React.FC = () => {
                         </button>
                       )}
 
-                      {/* Nút Giả lập thanh toán Backend (chỉ hiển thị ở môi trường DEV) */}
-                      {import.meta.env.DEV && paymentIntent?.paymentId && (
+                      {/* Nút Giả lập thanh toán Backend (chỉ hiển thị ở DEV khi server/env bật demo) */}
+                      {import.meta.env.DEV && paymentIntent?.paymentId && (paymentIntent.demoEnabled === true || import.meta.env.VITE_ENABLE_PAYMENT_DEMO === 'true') && (
                         <div className="mt-2 pt-2 border-t border-slate-200/80 flex items-center gap-2">
                           <button
                             type="button"
@@ -1937,7 +2094,7 @@ export const OrderTrackingPage: React.FC = () => {
           ): (
             <div className="space-y-4">
               {displayedOrders.map((ord) => {
-                const badge = getStatusBadge(ord.status, ord);
+                const badge = getStatusBadge(ord.status, ord, returnRequests);
 
                 return (
                   <div
@@ -2352,6 +2509,17 @@ export const OrderTrackingPage: React.FC = () => {
                 />
               </div>
 
+              <div>
+                <ReviewImageUploader
+                  images={returnImages}
+                  onChange={setReturnImages}
+                  maxImages={5}
+                  maxSizeMB={5}
+                  disabled={isSubmittingReturn}
+                  label="Ảnh chứng minh tình trạng sản phẩm (bắt buộc):"
+                />
+              </div>
+
               {(order?.paymentMethod || 'COD').toUpperCase() === 'COD' && (
                 <div className="space-y-2.5 pt-2 border-t border-hairline-soft">
                   <label className="block font-semibold text-ink-deep">
@@ -2395,16 +2563,23 @@ export const OrderTrackingPage: React.FC = () => {
 
             <div className="flex gap-2.5 justify-end pt-3 border-t border-hairline-soft">
               <button
-                onClick={() => setShowReturnModal(false)}
-                className="btn-secondary px-4 py-2 text-xs font-bold rounded-full"
+                type="button"
+                disabled={isSubmittingReturn}
+                onClick={() => {
+                  setReturnImages([]);
+                  setShowReturnModal(false);
+                }}
+                className="btn-secondary px-4 py-2 text-xs font-bold rounded-full disabled:opacity-50"
               >
                 Hủy bỏ
               </button>
               <button
+                type="button"
+                disabled={isSubmittingReturn}
                 onClick={handleConfirmReturn}
-                className="btn-marketing px-5 py-2 text-xs font-bold rounded-full"
+                className="btn-marketing px-5 py-2 text-xs font-bold rounded-full disabled:opacity-50"
               >
-                Gửi yêu cầu đổi trả
+                {isSubmittingReturn ? 'Đang tải ảnh & gửi...' : 'Gửi yêu cầu đổi trả'}
               </button>
             </div>
           </div>

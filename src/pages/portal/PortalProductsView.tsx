@@ -129,6 +129,9 @@ export const PortalProductsView: React.FC = () => {
 
   // Thư viện ảnh (Product_Images)
   const [newGallery, setNewGallery] = useState<string[]>([]);
+  const [newImageMetaByUrl, setNewImageMetaByUrl] = useState<
+    Record<string, { uploadId?: string; objectKey?: string }>
+  >({});
 
   // Thông số kỹ thuật (Product_Specs)
   const [newSpecGroups, setNewSpecGroups] = useState<ProductSpecGroup[]>([]);
@@ -189,6 +192,9 @@ export const PortalProductsView: React.FC = () => {
   const [editProdBrand, setEditProdBrand] = useState('');
   const [editProdThumbnail, setEditProdThumbnail] = useState('');
   const [editProdGallery, setEditProdGallery] = useState<string[]>([]);
+  const [editImageMetaByUrl, setEditImageMetaByUrl] = useState<
+    Record<string, { imageId?: number; uploadId?: string; objectKey?: string }>
+  >({});
   const [editProdDescription, setEditProdDescription] = useState('');
   const [editProdWarrantyPolicy, setEditProdWarrantyPolicy] = useState('');
   const [editProdStatus, setEditProdStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
@@ -334,6 +340,11 @@ export const PortalProductsView: React.FC = () => {
     return () => unsubscribe();
   }, []);
 
+  const handleCloseAddModal = () => {
+    setShowAddModal(false);
+    setNewImageMetaByUrl({});
+  };
+
   const handleOpenAddModal = async () => {
     const defaultCat = categories[0];
     setNewProdName('');
@@ -343,6 +354,7 @@ export const PortalProductsView: React.FC = () => {
     setNewWarranty('');
     setNewThumbnail('');
     setNewGallery([]);
+    setNewImageMetaByUrl({});
     setNewSpecGroups([]);
     setDraftVariants([createEmptyDraftVariant()]);
     setAddFormErrors({});
@@ -505,11 +517,15 @@ export const PortalProductsView: React.FC = () => {
         description: newDescription.trim(),
         warrantyPolicy: newWarranty.trim(),
         status: 'ACTIVE',
-        images: allCleanImages.map((img, idx) => ({
-          imageUrl: img,
-          isPrimary: trimmedThumb ? img === trimmedThumb : idx === 0,
-          sortOrder: idx + 1,
-        })),
+        images: allCleanImages.map((img, idx) => {
+          const meta = newImageMetaByUrl[img];
+          return {
+            imageUrl: img,
+            isPrimary: trimmedThumb ? img === trimmedThumb : idx === 0,
+            sortOrder: idx + 1,
+            uploadId: meta?.uploadId,
+          };
+        }),
         specs: cleanSpecs,
         variants: draftVariants.map(v => ({
           sku: v.sku.trim().toUpperCase(),
@@ -550,6 +566,7 @@ export const PortalProductsView: React.FC = () => {
       setNewWarranty('');
       setNewThumbnail('');
       setNewGallery([]);
+      setNewImageMetaByUrl({});
       setNewSpecGroups([]);
       setDraftVariants([createEmptyDraftVariant()]);
       setAddFormErrors({});
@@ -673,14 +690,24 @@ export const PortalProductsView: React.FC = () => {
   };
 
   // ================= QUẢN LÝ CHỈNH SỬA SẢN PHẨM & BIẾN THỂ ĐẦY ĐỦ =================
+  const handleCloseEditModal = () => {
+    setEditingProduct(null);
+    setEditImageMetaByUrl({});
+  };
+
   const handleOpenEditProduct = async (p: Product) => {
     if (!p) return;
     setEditingProduct(p);
+    setEditImageMetaByUrl({});
     setEditProdName(p.name || '');
     setEditProdCategory(p.categoryName || '');
     setEditProdBrand(p.brandName || '');
     setEditProdThumbnail(p.thumbnail || '');
-    setEditProdGallery(Array.isArray(p.gallery) && p.gallery.length > 0 ? [...p.gallery] : [p.thumbnail || '']);
+    setEditProdGallery(
+      Array.isArray(p.gallery) && p.gallery.length > 0
+        ? [...p.gallery]
+        : (p.thumbnail ? [p.thumbnail] : [])
+    );
     setEditProdDescription(p.description || '');
     setEditProdWarrantyPolicy(p.warrantyPolicy || '');
     setEditProdStatus(p.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE');
@@ -697,7 +724,19 @@ export const PortalProductsView: React.FC = () => {
         const primaryImg = detail.images?.find(i => i.isPrimary)?.imageUrl || detail.images?.[0]?.imageUrl || p.thumbnail || '';
         setEditProdThumbnail(primaryImg);
         if (detail.images && detail.images.length > 0) {
-          setEditProdGallery(detail.images.map(img => img.imageUrl));
+          setEditProdGallery(detail.images.map(img => img.imageUrl).filter(Boolean));
+          const metaMap: Record<string, { imageId?: number; uploadId?: string; objectKey?: string }> = {};
+          detail.images.forEach(img => {
+            if (img.imageUrl) {
+              metaMap[img.imageUrl] = {
+                imageId: img.imageId,
+                objectKey: img.objectKey,
+              };
+            }
+          });
+          setEditImageMetaByUrl(prev => ({ ...metaMap, ...prev }));
+        } else if (detail.images) {
+          setEditProdGallery([]);
         }
         setEditProdDescription(detail.description ?? p.description ?? '');
         setEditProdWarrantyPolicy(detail.warrantyPolicy ?? p.warrantyPolicy ?? '');
@@ -741,14 +780,17 @@ export const PortalProductsView: React.FC = () => {
   };
 
   // Tải file ảnh trực tiếp lên MinIO thông qua Presigned URL
-  const uploadProductImageToMinio = async (file: File, prodId?: number): Promise<string> => {
+  const uploadProductImageToMinio = async (
+    file: File,
+    prodId?: number
+  ): Promise<{ imageUrl: string; uploadId: string; objectKey: string }> => {
     const ext = file.name.split('.').pop() || 'png';
     const contentType = file.type || 'image/png';
     const fileName = file.name.includes('.') ? file.name : `prod-${Date.now()}.${ext}`;
 
     const presignedRes = await productService.createPresignedUrls({
       storageType: 'PRODUCTS',
-      productId: prodId,
+      ...(prodId !== undefined ? { productId: prodId } : {}),
       files: [{ fileName, contentType, fileSize: file.size }],
     });
 
@@ -764,11 +806,15 @@ export const PortalProductsView: React.FC = () => {
       objectKey: item.objectKey,
     });
 
-    const finalUrl = confirmRes.data?.accessUrl || confirmRes.data?.imageUrl || confirmRes.data?.canonicalUrl;
+    const finalUrl = confirmRes.data?.imageUrl || confirmRes.data?.canonicalUrl || confirmRes.data?.accessUrl;
     if (!finalUrl) {
       throw new Error('Máy chủ không trả về URL ảnh sau khi xác nhận!');
     }
-    return finalUrl;
+    return {
+      imageUrl: finalUrl,
+      uploadId: confirmRes.data?.uploadId || item.uploadId,
+      objectKey: confirmRes.data?.objectKey || item.objectKey,
+    };
   };
 
   const [isUploadingThumbnail, setIsUploadingThumbnail] = useState(false);
@@ -783,11 +829,16 @@ export const PortalProductsView: React.FC = () => {
 
     setIsUploadingThumbnail(true);
     try {
-      const minioUrl = await uploadProductImageToMinio(file, editingProduct?.productId);
-      setEditProdThumbnail(minioUrl);
-      if (!editProdGallery.includes(minioUrl)) {
-        setEditProdGallery(prev => [minioUrl, ...prev]);
-      }
+      const uploaded = await uploadProductImageToMinio(file);
+      setEditImageMetaByUrl(prev => ({
+        ...prev,
+        [uploaded.imageUrl]: {
+          uploadId: uploaded.uploadId,
+          objectKey: uploaded.objectKey,
+        },
+      }));
+      setEditProdThumbnail(uploaded.imageUrl);
+      setEditProdGallery(prev => (prev.includes(uploaded.imageUrl) ? prev : [uploaded.imageUrl, ...prev]));
     } catch (err: any) {
       alert(`Lỗi tải ảnh đại diện lên MinIO: ${err.message}`);
     } finally {
@@ -1077,11 +1128,16 @@ export const PortalProductsView: React.FC = () => {
         brandId: matchedEditBrand?.brandId,
         description: editProdDescription.trim(),
         warrantyPolicy: editProdWarrantyPolicy.trim(),
-        images: finalGallery.map((img, idx) => ({
-          imageUrl: img,
-          isPrimary: trimmedThumb ? img === trimmedThumb : idx === 0,
-          sortOrder: idx + 1
-        })),
+        images: finalGallery.map((img, idx) => {
+          const meta = editImageMetaByUrl[img];
+          return {
+            imageId: meta?.imageId,
+            uploadId: meta?.uploadId,
+            imageUrl: img,
+            isPrimary: trimmedThumb ? img === trimmedThumb : idx === 0,
+            sortOrder: idx + 1
+          };
+        }),
         specs: specsPayload
       });
 
@@ -1177,7 +1233,7 @@ export const PortalProductsView: React.FC = () => {
         if (prods && prods.length > 0) setProducts(prods);
       }).catch(() => {});
       alert(`Đã cập nhật thông tin sản phẩm và thông số kỹ thuật thành công!`);
-      setEditingProduct(null);
+      handleCloseEditModal();
     } catch (err: any) {
       const msg = err.response?.data?.message || err.message || 'Lỗi khi cập nhật sản phẩm';
       alert(`LỖI LƯU SẢN PHẨM: ${msg}`);
@@ -1223,8 +1279,8 @@ export const PortalProductsView: React.FC = () => {
 
     setIsUploadingVariantImage(true);
     try {
-      const minioUrl = await uploadProductImageToMinio(file, editingVariant?.prodId);
-      setEditVariantImage(minioUrl);
+      const uploaded = await uploadProductImageToMinio(file);
+      setEditVariantImage(uploaded.imageUrl);
     } catch (err: any) {
       alert(`Lỗi tải ảnh biến thể lên MinIO: ${err.message}`);
     } finally {
@@ -1606,7 +1662,7 @@ export const PortalProductsView: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setShowAddModal(false)}
+                onClick={handleCloseAddModal}
                 className="p-1.5 text-steel hover:text-ink rounded-lg hover:bg-surface-soft"
               >
                 <X size={18} />
@@ -1720,6 +1776,15 @@ export const PortalProductsView: React.FC = () => {
                 thumbnail={newThumbnail}
                 onChangeGallery={setNewGallery}
                 onChangeThumbnail={setNewThumbnail}
+                onImageUploaded={(meta) =>
+                  setNewImageMetaByUrl(prev => ({
+                    ...prev,
+                    [meta.imageUrl]: {
+                      uploadId: meta.uploadId,
+                      objectKey: meta.objectKey,
+                    },
+                  }))
+                }
               />
 
               {/* 3. QUẢN LÝ ĐA BIẾN THỂ SKU (Bảng Product_Variants) */}
@@ -1894,7 +1959,7 @@ export const PortalProductsView: React.FC = () => {
               <div className="flex gap-2.5 justify-end pt-4 border-t border-hairline-soft">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
+                  onClick={handleCloseAddModal}
                   className="btn-ghost px-5 py-2.5 font-bold rounded-full text-xs"
                 >
                   Hủy bỏ
@@ -1942,7 +2007,7 @@ export const PortalProductsView: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setEditingProduct(null)}
+                onClick={handleCloseEditModal}
                 className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition"
               >
                 <X size={20} />
@@ -2154,6 +2219,15 @@ export const PortalProductsView: React.FC = () => {
                   thumbnail={editProdThumbnail}
                   onChangeGallery={setEditProdGallery}
                   onChangeThumbnail={setEditProdThumbnail}
+                  onImageUploaded={(meta) =>
+                    setEditImageMetaByUrl(prev => ({
+                      ...prev,
+                      [meta.imageUrl]: {
+                        uploadId: meta.uploadId,
+                        objectKey: meta.objectKey,
+                      },
+                    }))
+                  }
                 />
               </div>
 
@@ -2415,7 +2489,7 @@ export const PortalProductsView: React.FC = () => {
               <div className="flex gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setEditingProduct(null)}
+                  onClick={handleCloseEditModal}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition"
                 >
                   Đóng / Hủy
@@ -2554,8 +2628,8 @@ export const PortalProductsView: React.FC = () => {
                             }
                             setIsUploadingNewVarImg(true);
                             try {
-                              const minioUrl = await uploadProductImageToMinio(file, editingProduct?.productId);
-                              setNewVarDraftInEdit(prev => ({ ...prev, imageUrl: minioUrl }));
+                              const uploaded = await uploadProductImageToMinio(file);
+                              setNewVarDraftInEdit(prev => ({ ...prev, imageUrl: uploaded.imageUrl }));
                             } catch (err: any) {
                               alert(`Lỗi tải ảnh biến thể lên MinIO: ${err.message}`);
                             } finally {

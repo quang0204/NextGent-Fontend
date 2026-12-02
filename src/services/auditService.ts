@@ -10,6 +10,7 @@ export interface AdminAuditLogsQuery {
   entityName?: string;
   fromDate?: string;
   toDate?: string;
+  search?: string;
 }
 
 export interface AdminAuditLogsResponse {
@@ -53,7 +54,13 @@ export const auditService = {
 
         return {
           items: mappedItems,
-          pageInfo: d.pageInfo,
+          pageInfo: d.pageInfo || {
+            page: query.page || 1,
+            size: query.size || 20,
+            totalPages: 1,
+            totalElements: mappedItems.length,
+            hasNext: false,
+          },
         };
       }
     } catch (err) {
@@ -66,6 +73,16 @@ export const auditService = {
     if (query.action && query.action !== 'ALL') {
       filtered = filtered.filter(
         (l) => l.action === query.action || l.action.startsWith(query.action!)
+      );
+    }
+    if (query.search && query.search.trim()) {
+      const q = query.search.trim().toLowerCase();
+      filtered = filtered.filter(
+        (l) =>
+          (l.performedBy || '').toLowerCase().includes(q) ||
+          (l.entityName || '').toLowerCase().includes(q) ||
+          (l.entityId || '').toLowerCase().includes(q) ||
+          (l.action || '').toLowerCase().includes(q)
       );
     }
     const page = query.page || 1;

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useCompareStore } from '../stores/compareStore';
 import { productService } from '../services/productService';
-import { Product, ProductVariant } from '../types/product';
+import { Product, ProductVariant, VariantSchemaField } from '../types/product';
 import { formatVND } from '../components/common/PriceDisplay';
 import { RatingStars } from '../components/common/RatingStars';
 import { useToastStore } from '../stores/toastStore';
@@ -17,7 +17,8 @@ import {
   Layers,
   Cpu,
   Info,
-  ChevronDown
+  ChevronDown,
+  AlertCircle
 } from 'lucide-react';
 
 const ATTRIBUTE_LABELS: Record<string, string> = {
@@ -47,6 +48,8 @@ export const ComparePage: React.FC = () => {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
+  const [compareVariantSchema, setCompareVariantSchema] = useState<VariantSchemaField[]>([]);
+  const [compareError, setCompareError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Modal thêm sản phẩm cùng danh mục
@@ -72,30 +75,57 @@ export const ComparePage: React.FC = () => {
     let isMounted = true;
     const fetch = async () => {
       setIsLoading(true);
+      setCompareError(null);
       try {
-        const [compareResult, all] = await Promise.all([
+        const [compareRes, allRes] = await Promise.allSettled([
           productService.getCompareProducts(productIds),
           productService.getProducts(),
         ]);
 
         if (!isMounted) return;
 
-        setProducts(compareResult.products || []);
-        setAllProducts(all || []);
+        if (allRes.status === 'fulfilled') {
+          setAllProducts(allRes.value || []);
+        }
+
+        if (compareRes.status === 'rejected') {
+          const err: any = compareRes.reason;
+          const msg =
+            err?.response?.data?.message ||
+            err?.response?.data?.error ||
+            err?.message ||
+            'Không thể so sánh các sản phẩm đã chọn.';
+          setProducts([]);
+          setCompareVariantSchema([]);
+          setCompareError(msg);
+          return;
+        }
+
+        const compareResult = compareRes.value;
+        const resolvedProducts = compareResult.products || [];
+        setProducts(resolvedProducts);
+        setCompareVariantSchema(
+          compareResult.rootCategory?.variantSchema ||
+          resolvedProducts.find((p) => p.variantSchema && p.variantSchema.length > 0)?.variantSchema ||
+          []
+        );
 
         if (compareResult.rootCategory) {
           setRootCategoryInfo(
             compareResult.rootCategory.categoryId ?? compareResult.rootCategory.rootCategoryId ?? null,
             compareResult.rootCategory.name ?? compareResult.rootCategory.rootCategoryName ?? null
           );
-        } else if (compareResult.products.length > 0) {
-          const first = compareResult.products[0];
+        } else if (resolvedProducts.length > 0) {
+          const first = resolvedProducts[0];
           const resolvedRootId = first.rootCategoryId ?? first.parentCategoryId ?? first.categoryId ?? null;
           const resolvedRootName = first.rootCategoryName ?? first.categoryName ?? null;
           setRootCategoryInfo(resolvedRootId, resolvedRootName);
         }
       } catch (err: any) {
         console.error('Lỗi tải dữ liệu so sánh:', err);
+        if (isMounted) {
+          setCompareError(err?.message || 'Không thể tải dữ liệu so sánh.');
+        }
       } finally {
         if (isMounted) setIsLoading(false);
       }
@@ -154,9 +184,29 @@ export const ComparePage: React.FC = () => {
     return Boolean(v?.connectionType);
   }), [products, activeVariants]);
 
+  const schemaFieldMap = useMemo(() => {
+    const map = new Map<string, VariantSchemaField>();
+    for (const f of compareVariantSchema) {
+      map.set(f.key, f);
+    }
+    for (const p of products) {
+      for (const f of p.variantSchema || []) {
+        if (!map.has(f.key)) {
+          map.set(f.key, f);
+        }
+      }
+    }
+    return map;
+  }, [compareVariantSchema, products]);
+
   // Danh sách các key attributes mở rộng khác của biến thể (attributes json)
   const variantAttributeKeys = useMemo(() => {
     const keys = new Set<string>();
+    for (const f of schemaFieldMap.values()) {
+      if (f.storage === 'ATTRIBUTE') {
+        keys.add(f.key);
+      }
+    }
     for (const p of products) {
       const v = activeVariants.get(p.productId);
       if (v?.attributes && typeof v.attributes === 'object') {
@@ -164,7 +214,7 @@ export const ComparePage: React.FC = () => {
       }
     }
     return Array.from(keys);
-  }, [products, activeVariants]);
+  }, [products, activeVariants, schemaFieldMap]);
 
   // Thu thập danh sách thông số chung (cấp cha / sản phẩm) gom theo nhóm
   const dynamicSpecGroups = useMemo(() => {
@@ -282,6 +332,37 @@ export const ComparePage: React.FC = () => {
       <div className="max-w-6xl mx-auto px-4 py-20 text-center space-y-4">
         <div className="w-12 h-12 border-3 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
         <p className="text-xs text-steel font-medium">Đang tải dữ liệu so sánh...</p>
+      </div>
+    );
+  }
+
+  if (compareError && products.length === 0) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-5">
+        <div className="w-16 h-16 bg-rose-50 rounded-full flex items-center justify-center mx-auto text-rose-600 border border-rose-200">
+          <AlertCircle size={28} />
+        </div>
+        <div role="alert" className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium leading-relaxed">
+          {compareError}
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {productIds.length > 0 && (
+            <button
+              onClick={clearCompare}
+              className="inline-flex items-center gap-1.5 text-xs font-bold px-5 py-2.5 rounded-full border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 transition-colors"
+            >
+              <Trash2 size={14} />
+              <span>Xóa bảng so sánh</span>
+            </button>
+          )}
+          <Link
+            to="/"
+            className="btn-marketing inline-flex items-center gap-2 text-xs font-bold px-6 py-2.5 rounded-full"
+          >
+            <ArrowLeft size={14} />
+            <span>Khám phá sản phẩm</span>
+          </Link>
+        </div>
       </div>
     );
   }
@@ -687,7 +768,8 @@ export const ComparePage: React.FC = () => {
 
             {/* Thuộc tính riêng mở rộng từ attributes JSON */}
             {variantAttributeKeys.map((attrKey) => {
-              const label = ATTRIBUTE_LABELS[attrKey] || attrKey;
+              const schemaField = schemaFieldMap.get(attrKey);
+              const label = schemaField?.label || ATTRIBUTE_LABELS[attrKey] || attrKey;
               return (
                 <tr key={attrKey} className="border-b border-hairline-soft hover:bg-surface-soft/30 transition-colors">
                   <td className="p-4 font-bold text-steel bg-surface-soft/20">
@@ -696,9 +778,16 @@ export const ComparePage: React.FC = () => {
                   {products.map((p) => {
                     const curVar = activeVariants.get(p.productId);
                     const val = curVar?.attributes?.[attrKey];
+                    const strVal = val !== undefined && val !== null ? String(val).trim() : '';
+                    const unit = schemaField?.unit || '';
+                    const displayVal = strVal
+                      ? unit && !strVal.endsWith(unit)
+                        ? `${strVal}${unit}`
+                        : strVal
+                      : '—';
                     return (
                       <td key={p.productId} className="p-4 border-l border-hairline-soft text-charcoal font-medium">
-                        {val !== undefined && val !== null ? String(val) : '—'}
+                        {displayVal}
                       </td>
                     );
                   })}

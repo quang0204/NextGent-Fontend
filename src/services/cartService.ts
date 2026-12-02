@@ -107,6 +107,44 @@ export const cartService = {
     this.saveLocalCartItems(items, userId);
   },
 
+  // Gộp giỏ hàng vãng lai vào local cache của user mà KHÔNG xóa nextpick_cart_guest khi server sync thất bại
+  mergeGuestCartLocally(userId: number): CartItem[] {
+    const guestItems = this.getLocalCartItems(null);
+    const userItems = this.getLocalCartItems(userId);
+    if (guestItems.length === 0) {
+      return userItems;
+    }
+
+    const merged: CartItem[] = [...userItems];
+    for (const gItem of guestItems) {
+      const existingIdx = merged.findIndex(i => i.variantId === gItem.variantId);
+      if (existingIdx > -1) {
+        const cur = merged[existingIdx];
+        const stockCap =
+          typeof cur.availableQty === 'number' && cur.availableQty > 0
+            ? cur.availableQty
+            : typeof gItem.availableQty === 'number' && gItem.availableQty > 0
+              ? gItem.availableQty
+              : Math.max(cur.quantity, gItem.quantity);
+        merged[existingIdx] = {
+          ...cur,
+          quantity: Math.min(Math.max(cur.quantity, gItem.quantity), stockCap),
+        };
+      } else {
+        const stockCap =
+          typeof gItem.availableQty === 'number' && gItem.availableQty > 0
+            ? gItem.availableQty
+            : gItem.quantity;
+        merged.push({
+          ...gItem,
+          quantity: Math.min(gItem.quantity, stockCap),
+        });
+      }
+    }
+    this.saveLocalCartItems(merged, userId);
+    return merged;
+  },
+
   async mergeGuestCartOnLogin(userId: number): Promise<CartItem[]> {
     const guestItems = this.getLocalCartItems(null);
     if (guestItems.length === 0) {
@@ -125,24 +163,7 @@ export const cartService = {
       const remoteCart = await this.getCart();
       return remoteCart.items.map(mapBackendCartItemToCartItem);
     } catch {
-      // Local fallback
-      const userItems = this.getLocalCartItems(userId);
-      const merged: CartItem[] = [...userItems];
-      for (const gItem of guestItems) {
-        const existingIdx = merged.findIndex(i => i.variantId === gItem.variantId);
-        if (existingIdx > -1) {
-          const cur = merged[existingIdx];
-          merged[existingIdx] = {
-            ...cur,
-            quantity: Math.min(cur.quantity + gItem.quantity, cur.availableQty)
-          };
-        } else {
-          merged.push(gItem);
-        }
-      }
-      this.saveLocalCartItems(merged, userId);
-      this.clearLocalCart(null);
-      return merged;
+      return this.mergeGuestCartLocally(userId);
     }
   }
 };

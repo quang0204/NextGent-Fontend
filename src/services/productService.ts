@@ -4,6 +4,9 @@ import { ProductReview } from '../types/review';
 import { sharedStore } from './sharedStore';
 import { reviewService } from './feedbackService';
 import { resolveColorHex } from '../utils/colorUtils';
+import { normalizeImageMimeType } from './brandService';
+
+export { normalizeImageMimeType };
 
 interface ApiEnvelope<T> {
   success: boolean;
@@ -77,6 +80,7 @@ interface BackendProductDto {
   thumbnail?: string;
   specs?: BackendSpecGroupDto[];
   specGroups?: ProductSpecGroup[];
+  variantSchema?: VariantSchemaField[];
   variants?: BackendVariantDto[];
   availableColors?: string[];
   maxPrice?: number;
@@ -123,6 +127,12 @@ interface BackendBrandDto {
 interface ProductListDataDto {
   items?: BackendProductDto[];
   total?: number;
+  pagination?: {
+    currentPage?: number;
+    pageSize?: number;
+    totalItems?: number;
+    totalPages?: number;
+  };
 }
 
 interface CompareRootCategoryDto {
@@ -184,6 +194,8 @@ export interface CreateProductImagePayload {
   imageUrl: string;
   isPrimary: boolean;
   sortOrder: number;
+  uploadId?: string;
+  objectKey?: string;
 }
 
 export interface CreateProductSpecPayload {
@@ -234,6 +246,8 @@ export interface UpdateAdminProductPayload {
   }>;
   images?: Array<{
     imageId?: number;
+    uploadId?: string;
+    objectKey?: string;
     imageUrl: string;
     isPrimary: boolean;
     sortOrder: number;
@@ -413,6 +427,7 @@ const mapApiProductToFrontend = (it: BackendProductDto): Product => {
     isInstallment0: it.isInstallment0 ?? true,
     isFlashSale: it.isFlashSale ?? Boolean(it.promotion),
     soldCount: it.soldCount ?? 0,
+    variantSchema: Array.isArray(it.variantSchema) ? it.variantSchema : undefined,
   };
 };
 
@@ -453,6 +468,94 @@ const PRODUCTS_CACHE_TTL_MS = 15_000;
 export const invalidateProductServiceCache = () => {
   activePromosCache = null;
   allProductsCache = null;
+};
+
+const fetchProductItemsPage = async (
+  endpoint: string,
+  queryParams: ProductQueryParams
+): Promise<{ items: BackendProductDto[]; totalPages: number } | null> => {
+  const response = await apiClient.get<ApiEnvelope<ProductListDataDto | BackendProductDto[]>>(endpoint, {
+    params: queryParams,
+  });
+  const rawData = response.data?.data;
+  if (!rawData) return null;
+  const items = Array.isArray(rawData) ? rawData : rawData.items;
+  if (!Array.isArray(items)) return null;
+  const totalPages = Array.isArray(rawData)
+    ? 1
+    : Math.max(1, Number(rawData.pagination?.totalPages ?? 1) || 1);
+  return { items, totalPages };
+};
+
+const mapProductDtosToFrontend = async (
+  items: BackendProductDto[],
+  enrichDetails: boolean
+): Promise<Product[]> => {
+  if (!enrichDetails) {
+    return items.map(mapApiProductToFrontend);
+  }
+  return Promise.all(
+    items.map(async (it: BackendProductDto) => {
+      if (Array.isArray(it.variants) && it.variants.length > 0) {
+        return mapApiProductToFrontend(it);
+      }
+      try {
+        const det = await apiClient.get<ApiEnvelope<BackendProductDto>>('/products/' + it.productId);
+        if (Array.isArray(det.data?.data?.variants) && det.data.data.variants.length > 0) {
+          return mapApiProductToFrontend({
+            ...it,
+            ...det.data.data,
+            variants: det.data.data.variants,
+          });
+        }
+      } catch {
+        // ignore per-product fallback fetch errors
+      }
+      return mapApiProductToFrontend(it);
+    })
+  );
+};
+
+const fetchAllProductPages = async (
+  endpoint: string,
+  baseQueryParams: Omit<ProductQueryParams, 'page' | 'limit'>,
+  enrichDetails: boolean
+): Promise<Product[] | null> => {
+  const firstPage = await fetchProductItemsPage(endpoint, {
+    ...baseQueryParams,
+    page: 1,
+    limit: 50,
+  });
+  if (!firstPage) return null;
+
+  let allItems = [...firstPage.items];
+  if (firstPage.totalPages > 1) {
+    const restPages = await Promise.all(
+      Array.from({ length: firstPage.totalPages - 1 }, (_, idx) =>
+        fetchProductItemsPage(endpoint, {
+          ...baseQueryParams,
+          page: idx + 2,
+          limit: 50,
+        })
+      )
+    );
+    for (const pg of restPages) {
+      if (pg?.items?.length) {
+        allItems = allItems.concat(pg.items);
+      }
+    }
+  }
+
+  const seenIds = new Set<number>();
+  const uniqueItems = allItems.filter((item) => {
+    const pid = Number(item.productId);
+    if (!Number.isFinite(pid)) return true;
+    if (seenIds.has(pid)) return false;
+    seenIds.add(pid);
+    return true;
+  });
+
+  return mapProductDtosToFrontend(uniqueItems, enrichDetails);
 };
 
 export const applyActivePromotionsToProducts = async (
@@ -606,22 +709,20 @@ export const productService = {
     let fetchedProducts: Product[] | null = null;
 
     try {
-      // Backend giới hạn pageSize <= 50 mỗi trang; tải toàn bộ để lọc danh mục chính xác
-      const queryParams: ProductQueryParams = {
-        page: 1,
-        limit: 50,
-      };
-      if (params?.search) queryParams.search = params.search;
-      if (params?.brandId) queryParams.brandId = params.brandId;
-      if (params?.categoryId) queryParams.categoryId = params.categoryId;
-      if (params?.minPrice !== undefined) queryParams.minPrice = params.minPrice;
-      if (params?.maxPrice !== undefined) queryParams.maxPrice = params.maxPrice;
-      if (params?.ram) queryParams.ram = params.ram;
-      if (params?.rom) queryParams.rom = params.rom;
-      if (params?.sortBy) queryParams.sortBy = params.sortBy;
-      else if (params?.sort) queryParams.sortBy = params.sort;
+      // Backend giới hạn pageSize <= 50 mỗi trang; tải toàn bộ các trang để lọc/phân trang chính xác
+      const baseQueryParams: Omit<ProductQueryParams, 'page' | 'limit'> = {};
+      if (params?.search) baseQueryParams.search = params.search;
+      if (params?.brandId) baseQueryParams.brandId = params.brandId;
+      if (params?.categoryId) baseQueryParams.categoryId = params.categoryId;
+      if (params?.minPrice !== undefined) baseQueryParams.minPrice = params.minPrice;
+      if (params?.maxPrice !== undefined) baseQueryParams.maxPrice = params.maxPrice;
+      if (params?.ram) baseQueryParams.ram = params.ram;
+      if (params?.rom) baseQueryParams.rom = params.rom;
+      if (params?.sortBy) baseQueryParams.sortBy = params.sortBy;
+      else if (params?.sort) baseQueryParams.sortBy = params.sort;
 
       const isUnfilteredBaseQuery =
+        params?.page === undefined &&
         !params?.search &&
         !params?.categoryId &&
         !params?.brandId &&
@@ -637,30 +738,8 @@ export const productService = {
         } else {
           if (!allProductsInflight) {
             allProductsInflight = (async () => {
-              const response = await apiClient.get<ApiEnvelope<ProductListDataDto | BackendProductDto[]>>('/products', { params: queryParams });
-              const rawData = response.data?.data;
-              const items = Array.isArray(rawData) ? rawData : rawData?.items;
-              if (!Array.isArray(items)) return [];
-              const prods = await Promise.all(
-                items.map(async (it: BackendProductDto) => {
-                  if (Array.isArray(it.variants) && it.variants.length > 0) {
-                    return mapApiProductToFrontend(it);
-                  }
-                  try {
-                    const det = await apiClient.get<ApiEnvelope<BackendProductDto>>('/products/' + it.productId);
-                    if (Array.isArray(det.data?.data?.variants) && det.data.data.variants.length > 0) {
-                      return mapApiProductToFrontend({
-                        ...it,
-                        ...det.data.data,
-                        variants: det.data.data.variants,
-                      });
-                    }
-                  } catch {
-                    // ignore per-product fallback fetch errors
-                  }
-                  return mapApiProductToFrontend(it);
-                })
-              );
+              const prods = await fetchAllProductPages('/products', baseQueryParams, true);
+              if (!prods) return [];
               const withPromos = await applyActivePromotionsToProducts(prods);
               allProductsCache = { data: withPromos, ts: Date.now() };
               sharedStore.setProducts(withPromos);
@@ -671,34 +750,20 @@ export const productService = {
           }
           fetchedProducts = await allProductsInflight;
         }
+      } else if (params?.page === undefined) {
+        const prods = await fetchAllProductPages('/products', baseQueryParams, true);
+        if (prods) {
+          fetchedProducts = await applyActivePromotionsToProducts(prods);
+        }
       } else {
-        const response = await apiClient.get<ApiEnvelope<ProductListDataDto | BackendProductDto[]>>('/products', { params: queryParams });
-        if (response.data?.data) {
-          const rawData = response.data.data;
-          const items = Array.isArray(rawData) ? rawData : rawData.items;
-          if (Array.isArray(items)) {
-            const prods = await Promise.all(
-              items.map(async (it: BackendProductDto) => {
-                if (Array.isArray(it.variants) && it.variants.length > 0) {
-                  return mapApiProductToFrontend(it);
-                }
-                try {
-                  const det = await apiClient.get<ApiEnvelope<BackendProductDto>>('/products/' + it.productId);
-                  if (det.data?.data?.variants && Array.isArray(det.data.data.variants) && det.data.data.variants.length > 0) {
-                    return mapApiProductToFrontend({
-                      ...it,
-                      ...det.data.data,
-                      variants: det.data.data.variants,
-                    });
-                  }
-                } catch {
-                  // ignore per-product fallback fetch errors
-                }
-                return mapApiProductToFrontend(it);
-              })
-            );
-            fetchedProducts = await applyActivePromotionsToProducts(prods);
-          }
+        const singlePage = await fetchProductItemsPage('/products', {
+          ...baseQueryParams,
+          page: params.page,
+          limit: Math.min(50, Math.max(1, params?.limit || 50)),
+        });
+        if (singlePage) {
+          const prods = await mapProductDtosToFrontend(singlePage.items, true);
+          fetchedProducts = await applyActivePromotionsToProducts(prods);
         }
       }
     } catch (err) {
@@ -1062,6 +1127,7 @@ export const productService = {
    */
   async createAdminProduct(payload: CreateAdminProductPayload): Promise<Record<string, unknown> | null> {
     const res = await apiClient.post<ApiEnvelope<Record<string, unknown>>>('/admin/products', payload);
+    invalidateProductServiceCache();
     return res.data?.data ?? null;
   },
 
@@ -1071,7 +1137,17 @@ export const productService = {
    */
   async updateAdminProduct(id: number, payload: UpdateAdminProductPayload): Promise<Record<string, unknown> | null> {
     const res = await apiClient.put<ApiEnvelope<Record<string, unknown>>>(`/admin/products/${id}`, payload);
+    invalidateProductServiceCache();
     return res.data?.data ?? null;
+  },
+
+  /**
+   * DELETE /api/v1/products/{productId}/images/{imageId}
+   * Xóa ảnh sản phẩm & object MinIO sau khi DB commit
+   */
+  async deleteAdminProductImage(productId: number, imageId: number): Promise<void> {
+    await apiClient.delete(`/products/${productId}/images/${imageId}`);
+    invalidateProductServiceCache();
   },
 
   /**
@@ -1085,6 +1161,7 @@ export const productService = {
         ...payload,
         initialOnHandQty: payload.initialOnHandQty ?? legacyStock ?? 0,
       });
+      invalidateProductServiceCache();
       return res.data?.data ?? null;
     } catch (err: unknown) {
       console.error('[productService.addAdminVariant] Failed to add variant', err);
@@ -1099,6 +1176,7 @@ export const productService = {
   async updateAdminVariant(varId: number, payload: UpdateAdminVariantPayload): Promise<Record<string, unknown> | null> {
     try {
       const res = await apiClient.put<ApiEnvelope<Record<string, unknown>>>(`/admin/products/variants/${varId}`, payload);
+      invalidateProductServiceCache();
       return res.data?.data ?? null;
     } catch (err: unknown) {
       console.warn('[productService.updateAdminVariant] error', err);
@@ -1112,29 +1190,35 @@ export const productService = {
    */
   async getAdminProducts(params?: ProductFilterParams & { status?: string }): Promise<Product[]> {
     try {
-      const queryParams: ProductQueryParams = {
-        page: params?.page || 1,
-        limit: params?.limit || 50,
-        status: params?.status || 'ALL'
+      const baseQueryParams: Omit<ProductQueryParams, 'page' | 'limit'> = {
+        status: params?.status || 'ALL',
       };
-      if (params?.search) queryParams.search = params.search;
-      if (params?.brandId) queryParams.brandId = params.brandId;
-      if (params?.categoryId) queryParams.categoryId = params.categoryId;
-      if (params?.minPrice !== undefined) queryParams.minPrice = params.minPrice;
-      if (params?.maxPrice !== undefined) queryParams.maxPrice = params.maxPrice;
-      if (params?.ram) queryParams.ram = params.ram;
-      if (params?.rom) queryParams.rom = params.rom;
-      if (params?.sortBy) queryParams.sortBy = params.sortBy;
+      if (params?.search) baseQueryParams.search = params.search;
+      if (params?.brandId) baseQueryParams.brandId = params.brandId;
+      if (params?.categoryId) baseQueryParams.categoryId = params.categoryId;
+      if (params?.minPrice !== undefined) baseQueryParams.minPrice = params.minPrice;
+      if (params?.maxPrice !== undefined) baseQueryParams.maxPrice = params.maxPrice;
+      if (params?.ram) baseQueryParams.ram = params.ram;
+      if (params?.rom) baseQueryParams.rom = params.rom;
+      if (params?.sortBy) baseQueryParams.sortBy = params.sortBy;
 
-      const response = await apiClient.get<ApiEnvelope<ProductListDataDto | BackendProductDto[]>>('/admin/products', { params: queryParams });
-      if (response.data?.data) {
-        const rawData = response.data.data;
-        const items = Array.isArray(rawData) ? rawData : rawData.items;
-        if (Array.isArray(items)) {
-          const prods = items.map(mapApiProductToFrontend);
-          sharedStore.setProducts(prods);
-          return prods;
+      let prods: Product[] | null = null;
+      if (params?.page === undefined) {
+        prods = await fetchAllProductPages('/admin/products', baseQueryParams, false);
+      } else {
+        const singlePage = await fetchProductItemsPage('/admin/products', {
+          ...baseQueryParams,
+          page: params.page,
+          limit: Math.min(50, Math.max(1, params?.limit || 50)),
+        });
+        if (singlePage) {
+          prods = await mapProductDtosToFrontend(singlePage.items, false);
         }
+      }
+
+      if (prods) {
+        sharedStore.setProducts(prods);
+        return prods;
       }
     } catch (err) {
       console.warn('[productService.getAdminProducts] Error fetching admin products, fallback to sharedStore', err);
@@ -1158,6 +1242,7 @@ export const productService = {
       ...(reactivateAllVariants !== undefined ? { reactivateAllVariants } : {}),
     });
     sharedStore.updateProductStatus(id, status);
+    invalidateProductServiceCache();
     return res.data?.data ?? null;
   },
 
@@ -1235,7 +1320,7 @@ export const productService = {
     return sharedStore.submitReview(rest);
   },
 
-  // Lấy danh sách sản phẩm so sánh (hỗ trợ Backend API và fallback sharedStore)
+  // Lấy danh sách sản phẩm so sánh (hỗ trợ Backend API và fallback sharedStore khi offline)
   async getCompareProducts(ids: number[]): Promise<{
     rootCategory?: CompareRootCategoryDto;
     products: Product[];
@@ -1261,7 +1346,23 @@ export const productService = {
           products,
         };
       }
+      if (res.data?.success === false) {
+        throw new Error(res.data?.message || 'Không thể so sánh các sản phẩm đã chọn.');
+      }
     } catch (err: unknown) {
+      const axiosErr = err as {
+        response?: { status?: number; data?: { message?: string; error?: string } };
+        message?: string;
+      };
+      const status = axiosErr?.response?.status;
+      if (status && status >= 400 && status < 500) {
+        const msg =
+          axiosErr.response?.data?.message ||
+          axiosErr.response?.data?.error ||
+          axiosErr.message ||
+          'Không thể so sánh các sản phẩm đã chọn.';
+        throw new Error(msg);
+      }
       console.warn('Backend compare API error, falling back to local store:', err);
     }
     const prods = sharedStore.getProducts();
@@ -1275,23 +1376,50 @@ export const productService = {
   // Storage APIs cho Sản phẩm (MinIO Presigned URL)
   // =========================================================================
   async createPresignedUrls(payload: {
-    storageType: 'PRODUCTS';
+    storageType: 'PRODUCTS' | 'BRANDS' | 'REVIEWS' | 'RETURNS';
     productId?: number;
     files: Array<{ fileName: string; contentType: string; fileSize: number }>;
-  }): Promise<{ success: boolean; data: Array<{ uploadId: string; uploadUrl: string; objectKey: string; imageUrl?: string }>; message?: string }> {
+  }): Promise<{
+    success: boolean;
+    data: Array<{
+      uploadId: string;
+      uploadUrl: string;
+      objectKey: string;
+      imageUrl?: string;
+      requiredHeaders?: Record<string, string>;
+    }>;
+    message?: string;
+  }> {
     const res = await apiClient.post<{
       success: boolean;
-      data: Array<{ uploadId: string; uploadUrl: string; objectKey: string; imageUrl?: string }>;
+      data: Array<{
+        uploadId: string;
+        uploadUrl: string;
+        objectKey: string;
+        imageUrl?: string;
+        requiredHeaders?: Record<string, string>;
+      }>;
       message?: string;
     }>('/storage/presigned-urls', payload);
     return res.data;
   },
 
-  async uploadBinaryToMinio(uploadUrl: string, file: File | Blob): Promise<void> {
+  async uploadBinaryToMinio(
+    uploadUrl: string,
+    file: File | Blob,
+    requiredHeaders?: Record<string, string>
+  ): Promise<void> {
+    const fileName = file instanceof File ? file.name : undefined;
+    const contentType =
+      requiredHeaders?.['Content-Type'] ||
+      requiredHeaders?.['content-type'] ||
+      normalizeImageMimeType(file.type, fileName);
+
     const response = await fetch(uploadUrl, {
       method: 'PUT',
       headers: {
-        'Content-Type': file.type || 'application/octet-stream',
+        ...requiredHeaders,
+        'Content-Type': contentType,
       },
       body: file,
     });

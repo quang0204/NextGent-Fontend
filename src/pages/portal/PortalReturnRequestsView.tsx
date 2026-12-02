@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { sharedStore } from '../../services/sharedStore';
+import React, { useState, useEffect, useCallback } from 'react';
 import { returnService } from '../../services/returnService';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
@@ -10,22 +9,24 @@ import { PortalPagination } from '../../components/portal/PortalPagination';
 import { 
   RotateCcw, 
   Search, 
-  Filter, 
   CheckCircle, 
-  XCircle, 
   AlertTriangle, 
   FileText, 
   User, 
-  Package, 
   Clock, 
   X,
-  ShieldCheck
+  ShieldCheck,
+  Image as ImageIcon
 } from 'lucide-react';
 
 export const PortalReturnRequestsView: React.FC = () => {
-  const [returnRequests, setReturnRequests] = useState<PortalReturnRequest[]>(sharedStore.getReturnRequests());
+  const [returnRequests, setReturnRequests] = useState<PortalReturnRequest[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | ReturnRequestStatus>('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
+  const [totalItems, setTotalItems] = useState(0);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   // Modals
   const [inspectingReq, setInspectingReq] = useState<PortalReturnRequest | null>(null);
@@ -56,20 +57,29 @@ export const PortalReturnRequestsView: React.FC = () => {
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
 
-  // API 11.2: Quản lý danh sách yêu cầu đổi trả (có debounce)
+  // API 11.2: Quản lý danh sách yêu cầu đổi trả (phân trang server-side)
   const loadAdminReturns = useCallback(async () => {
     try {
+      const cleanOrderCode = debouncedSearchTerm.trim().replace(/^#/, '');
       const res = await returnService.getAdminReturns({
+        page: currentPage,
+        limit: pageSize,
         status: statusFilter !== 'ALL' ? statusFilter : undefined,
-        orderCode: debouncedSearchTerm.trim() || undefined,
+        orderCode: cleanOrderCode || undefined,
       });
       if (res?.items) {
         setReturnRequests(res.items);
+        setTotalItems(res.pagination?.totalItems ?? 0);
       }
-    } catch {
-      // fallback giữ nguyên state hiện có
+    } catch (err: any) {
+      console.warn('[PortalReturnRequestsView] loadAdminReturns error', err);
+      setErrorBanner(
+        err?.response?.data?.message ||
+          err?.message ||
+          'Không thể tải danh sách yêu cầu đổi trả từ máy chủ.'
+      );
     }
-  }, [debouncedSearchTerm, statusFilter]);
+  }, [currentPage, pageSize, debouncedSearchTerm, statusFilter]);
 
   useEffect(() => {
     loadAdminReturns();
@@ -78,7 +88,7 @@ export const PortalReturnRequestsView: React.FC = () => {
   usePortalAutoRefresh({
     domains: ['RETURNS', 'ORDERS'],
     onRefresh: loadAdminReturns,
-    paused: Boolean(inspectingReq || approvingReq || rejectingReq || isSubmitting),
+    paused: Boolean(inspectingReq || approvingReq || rejectingReq || previewImageUrl || isSubmitting),
   });
 
   const showNotification = (msg: string) => {
@@ -87,32 +97,44 @@ export const PortalReturnRequestsView: React.FC = () => {
   };
 
   const handleStartInspect = (req: PortalReturnRequest) => {
+    setModalError(null);
     setInspectingReq(req);
     setInspectionResult(req.inspectionResult || 'Kỹ thuật viên đã kiểm tra ngoại quan và chức năng phần cứng...');
   };
 
   const handleConfirmInspect = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inspectingReq || !inspectionResult.trim()) return;
+    if (!inspectingReq || !inspectionResult.trim() || isSubmitting) return;
 
     const note = inspectionResult.trim();
+    setIsSubmitting(true);
+    setModalError(null);
     setErrorBanner(null);
-    const res = await returnService.inspectReturn(inspectingReq.returnId, {
-      status: 'INSPECTING',
-      inspectionResult: note,
-    });
-    const inspectedBy = res?.data?.inspectedBy || 'Nhân viên kỹ thuật';
-    const inspectedAt = res?.data?.inspectedAt || new Date().toISOString();
+    try {
+      const res = await returnService.inspectReturn(inspectingReq.returnId, {
+        status: 'INSPECTING',
+        inspectionResult: note,
+      });
+      const inspectedBy = res?.data?.inspectedBy || 'Nhân viên kỹ thuật';
+      const inspectedAt = res?.data?.inspectedAt || new Date().toISOString();
 
-    setReturnRequests(prev =>
-      prev.map(r =>
-        r.returnId === inspectingReq.returnId
-          ? { ...r, status: 'INSPECTING', inspectionResult: note, inspectedBy, inspectedAt }
-          : r
-      )
-    );
-    showNotification(`Đã cập nhật biên bản thẩm định cho phiếu RMA-${inspectingReq.returnId}!`);
-    setInspectingReq(null);
+      setReturnRequests(prev =>
+        prev.map(r =>
+          r.returnId === inspectingReq.returnId
+            ? { ...r, status: 'INSPECTING', inspectionResult: note, inspectedBy, inspectedAt }
+            : r
+        )
+      );
+      showNotification(`Đã cập nhật biên bản thẩm định cho phiếu RMA-${inspectingReq.returnId}!`);
+      setInspectingReq(null);
+      loadAdminReturns();
+    } catch (err: any) {
+      const msg = err?.message || 'Không thể lưu kết quả giám định cho phiếu đổi trả này.';
+      setModalError(msg);
+      setErrorBanner(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleStartApprove = async (req: PortalReturnRequest) => {
@@ -263,30 +285,6 @@ export const PortalReturnRequestsView: React.FC = () => {
     }
   };
 
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
-
-  const filtered = useMemo(() => {
-    return returnRequests.filter((r) => {
-      const matchSearch = 
-        (r.orderCode || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (r.requestedBy || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (r.phone || '').includes(searchTerm);
-      if (!matchSearch) return false;
-      if (statusFilter === 'ALL') return true;
-      return r.status === statusFilter;
-    });
-  }, [returnRequests, searchTerm, statusFilter]);
-
-  const paginatedReturns = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, currentPage, pageSize]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, statusFilter]);
-
   const getStatusBadge = (status: ReturnRequestStatus) => {
     switch (status) {
       case 'PENDING':
@@ -342,9 +340,12 @@ export const PortalReturnRequestsView: React.FC = () => {
         <div className="relative max-w-md w-full">
           <input
             type="text"
-            placeholder="Tìm theo mã đơn (#DH...), tên khách, số điện thoại..."
+            placeholder="Tìm theo mã đơn (#DH...)..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setCurrentPage(1);
+            }}
             className="w-full h-10 pl-10 pr-4 bg-canvas border border-hairline-soft rounded-full text-xs text-ink placeholder:text-steel focus:border-2 focus:border-fb-blue focus:outline-none"
           />
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-steel" />
@@ -354,7 +355,10 @@ export const PortalReturnRequestsView: React.FC = () => {
           {(['ALL', 'PENDING', 'INSPECTING', 'APPROVED', 'REJECTED'] as const).map((st) => (
             <button
               key={st}
-              onClick={() => setStatusFilter(st)}
+              onClick={() => {
+                setStatusFilter(st);
+                setCurrentPage(1);
+              }}
               className={`px-3 py-1.5 rounded-full font-bold whitespace-nowrap transition ${
                 statusFilter === st? 'bg-ink-deep text-canvas': 'bg-canvas border border-hairline-soft text-charcoal hover:bg-surface-soft'
               }`}
@@ -371,12 +375,12 @@ export const PortalReturnRequestsView: React.FC = () => {
 
       {/* Return Requests List */}
       <div className="space-y-4">
-        {filtered.length === 0? (
+        {returnRequests.length === 0? (
           <div className="p-12 text-center text-xs text-steel bg-canvas border border-hairline-soft rounded-2xl">
             Không có yêu cầu đổi trả nào phù hợp điều kiện lọc.
           </div>
         ): (
-          paginatedReturns.map((req) => (
+          returnRequests.map((req) => (
             <div
               key={req.returnId}
               className="bg-canvas border border-hairline-soft rounded-2xl p-5 shadow-sticky space-y-4 text-xs"
@@ -425,6 +429,42 @@ export const PortalReturnRequestsView: React.FC = () => {
                       <span>{req.bankInfo.bankName} - <span className="font-mono font-semibold">{req.bankInfo.accountNumber}</span> ({req.bankInfo.accountHolder})</span>
                     </div>
                   )}
+
+                  {/* Evidence Images */}
+                  <div className="pt-2 border-t border-hairline-soft/60 space-y-1.5">
+                    <div className="text-[11px] font-bold text-charcoal flex items-center gap-1.5">
+                      <ImageIcon size={13} className="text-primary" />
+                      <span>Hình ảnh chứng minh tình trạng ({req.evidenceImages?.length || 0}):</span>
+                    </div>
+                    {req.evidenceImages && req.evidenceImages.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {req.evidenceImages.map((imgUrl, idx) => (
+                          <button
+                            key={`${req.returnId}-ev-${idx}`}
+                            type="button"
+                            onClick={() => setPreviewImageUrl(imgUrl)}
+                            className="w-16 h-16 rounded-lg overflow-hidden border border-hairline-soft bg-canvas hover:border-primary transition shadow-2xs cursor-zoom-in group"
+                            title="Bấm để phóng to ảnh chứng minh"
+                          >
+                            <img
+                              src={imgUrl}
+                              alt={`Ảnh chứng minh ${idx + 1} - RMA-#${req.returnId}`}
+                              loading="lazy"
+                              decoding="async"
+                              onError={(e) => {
+                                const target = e.currentTarget as HTMLImageElement;
+                                target.onerror = null;
+                                target.src = '/logo.png';
+                              }}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] italic text-steel/80">Không có ảnh chứng minh đính kèm.</span>
+                    )}
+                  </div>
 
                   {/* Items */}
                   <div className="pt-2 border-t border-hairline-soft/60 space-y-1">
@@ -514,14 +554,17 @@ export const PortalReturnRequestsView: React.FC = () => {
         )}
 
         {/* Phân trang danh sách yêu cầu đổi trả */}
-        {filtered.length > 0 && (
+        {totalItems > 0 && (
           <div className="bg-canvas border border-hairline-soft rounded-2xl overflow-hidden shadow-sticky">
             <PortalPagination
               currentPage={currentPage}
-              totalItems={filtered.length}
+              totalItems={totalItems}
               pageSize={pageSize}
               onPageChange={setCurrentPage}
-              onPageSizeChange={setPageSize}
+              onPageSizeChange={(newSize) => {
+                setPageSize(newSize);
+                setCurrentPage(1);
+              }}
               pageSizeOptions={[5, 10, 20]}
             />
           </div>
@@ -539,6 +582,13 @@ export const PortalReturnRequestsView: React.FC = () => {
               </button>
             </div>
 
+            {modalError && (
+              <div className="p-2.5 bg-critical/10 border border-critical/30 text-critical rounded-lg text-[11px] flex items-center gap-2">
+                <AlertTriangle size={14} className="flex-shrink-0" />
+                <span>{modalError}</span>
+              </div>
+            )}
+
             <div>
               <label className="block text-steel font-medium mb-1">Kết quả giám định ngoại quan & tem seal:</label>
               <textarea
@@ -554,8 +604,8 @@ export const PortalReturnRequestsView: React.FC = () => {
               <button type="button" onClick={() => setInspectingReq(null)} className="btn-ghost px-4 py-2 text-xs font-bold">
                 Hủy
               </button>
-              <button type="submit" className="btn-marketing px-5 py-2 text-xs font-bold rounded-full">
-                Lưu kết quả giám định
+              <button type="submit" disabled={isSubmitting} className="btn-marketing px-5 py-2 text-xs font-bold rounded-full disabled:opacity-50">
+                {isSubmitting ? 'Đang lưu...' : 'Lưu kết quả giám định'}
               </button>
             </div>
           </form>
@@ -701,11 +751,48 @@ export const PortalReturnRequestsView: React.FC = () => {
               <button type="button" onClick={() => setRejectingReq(null)} className="btn-ghost px-4 py-2 text-xs font-bold">
                 Đóng
               </button>
-              <button type="submit" className="btn-danger px-5 py-2 text-xs font-bold rounded-full bg-critical text-on-primary">
-                Bác bỏ yêu cầu
+              <button type="submit" disabled={isSubmitting} className="btn-danger px-5 py-2 text-xs font-bold rounded-full bg-critical text-on-primary disabled:opacity-50">
+                {isSubmitting ? 'Đang xử lý...' : 'Bác bỏ yêu cầu'}
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Modal 4: Preview Evidence Image */}
+      {previewImageUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-ink-deep/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewImageUrl(null)}
+        >
+          <div
+            className="relative max-w-3xl w-full bg-canvas border border-hairline-soft rounded-2xl p-3 shadow-2xl space-y-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-1 pb-2 border-b border-hairline-soft">
+              <span className="text-xs font-bold text-ink-deep">Ảnh chứng minh tình trạng sản phẩm</span>
+              <button
+                type="button"
+                onClick={() => setPreviewImageUrl(null)}
+                className="p-1 text-steel hover:text-ink rounded-lg"
+                title="Đóng"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="flex items-center justify-center bg-surface-soft rounded-xl overflow-hidden max-h-[75vh]">
+              <img
+                src={previewImageUrl}
+                alt="Ảnh chứng minh phóng to"
+                onError={(e) => {
+                  const target = e.currentTarget as HTMLImageElement;
+                  target.onerror = null;
+                  target.src = '/logo.png';
+                }}
+                className="max-h-[75vh] w-auto object-contain"
+              />
+            </div>
+          </div>
         </div>
       )}
 

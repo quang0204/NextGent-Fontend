@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Image, Trash2, ArrowUp, ArrowDown, Star, Loader2, AlertCircle, UploadCloud } from 'lucide-react';
-import { productService } from '../../services/productService';
+import { productService, normalizeImageMimeType } from '../../services/productService';
 
 interface ProductImagesManagerProps {
   gallery: string[];
@@ -8,6 +8,7 @@ interface ProductImagesManagerProps {
   onChangeGallery: (updatedGallery: string[]) => void;
   onChangeThumbnail: (primaryUrl: string) => void;
   productId?: number;
+  onImageUploaded?: (meta: { imageUrl: string; uploadId: string; objectKey: string }) => void;
 }
 
 export const ProductImagesManager: React.FC<ProductImagesManagerProps> = ({
@@ -15,20 +16,22 @@ export const ProductImagesManager: React.FC<ProductImagesManagerProps> = ({
   thumbnail,
   onChangeGallery,
   onChangeThumbnail,
-  productId,
+  onImageUploaded,
 }) => {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // Upload file trực tiếp lên MinIO thông qua Presigned URL
-  const uploadToMinio = async (file: File | Blob, rawFileName: string): Promise<string> => {
+  // Upload file trực tiếp lên MinIO thông qua Presigned URL (chưa gắn productId để tránh mutate DB trước khi bấm Lưu)
+  const uploadToMinio = async (
+    file: File | Blob,
+    rawFileName: string
+  ): Promise<{ imageUrl: string; uploadId: string; objectKey: string }> => {
     const ext = rawFileName.split('.').pop() || 'png';
-    const contentType = file.type || 'image/png';
+    const contentType = normalizeImageMimeType(file.type, rawFileName);
     const fileName = rawFileName.includes('.') ? rawFileName : `image-${Date.now()}.${ext}`;
 
     const presignedRes = await productService.createPresignedUrls({
       storageType: 'PRODUCTS',
-      productId: productId,
       files: [{
         fileName,
         contentType,
@@ -42,27 +45,39 @@ export const ProductImagesManager: React.FC<ProductImagesManagerProps> = ({
     }
 
     // Tải binary trực tiếp lên MinIO
-    await productService.uploadBinaryToMinio(item.uploadUrl, file);
+    const putHeaders =
+      item.requiredHeaders?.['Content-Type'] || item.requiredHeaders?.['content-type']
+        ? item.requiredHeaders
+        : { ...item.requiredHeaders, 'Content-Type': contentType };
+    await productService.uploadBinaryToMinio(item.uploadUrl, file, putHeaders);
 
-    // Xác nhận hoàn tất upload & kiểm tra magic bytes
+    // Xác nhận hoàn tất upload & kiểm tra magic bytes (giữ session COMPLETED trong Redis cho đến khi Lưu)
     const confirmRes = await productService.confirmUpload({
       uploadId: item.uploadId,
       objectKey: item.objectKey,
       isPrimary: gallery.length === 0,
     });
 
-    const finalUrl = confirmRes.data?.accessUrl || confirmRes.data?.imageUrl || confirmRes.data?.canonicalUrl;
+    const finalUrl = confirmRes.data?.imageUrl || confirmRes.data?.canonicalUrl || confirmRes.data?.accessUrl;
     if (!finalUrl) {
       throw new Error('Máy chủ không trả về đường dẫn ảnh sau khi xác nhận!');
     }
-    return finalUrl;
+    return {
+      imageUrl: finalUrl,
+      uploadId: confirmRes.data?.uploadId || item.uploadId,
+      objectKey: confirmRes.data?.objectKey || item.objectKey,
+    };
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
+    const isValidImage = file.type
+      ? file.type.trim().toLowerCase().startsWith('image/')
+      : /\.(png|jpe?g|webp|gif|svg)$/i.test(file.name);
+
+    if (!isValidImage) {
       alert('Vui lòng chọn file hình ảnh hợp lệ (PNG, JPG, WEBP, JPEG, SVG)!');
       return;
     }
@@ -75,11 +90,12 @@ export const ProductImagesManager: React.FC<ProductImagesManagerProps> = ({
     setIsUploading(true);
     setUploadError(null);
     try {
-      const minioUrl = await uploadToMinio(file, file.name);
-      const updated = [...gallery, minioUrl];
+      const uploaded = await uploadToMinio(file, file.name);
+      onImageUploaded?.(uploaded);
+      const updated = [...gallery, uploaded.imageUrl];
       onChangeGallery(updated);
       if (!thumbnail) {
-        onChangeThumbnail(minioUrl);
+        onChangeThumbnail(uploaded.imageUrl);
       }
     } catch (err: any) {
       const msg = err.response?.data?.message || err.message || 'Tải ảnh lên MinIO thất bại!';

@@ -69,6 +69,7 @@ interface AuthStore {
 const STORAGE_USER_KEY = 'nextpick_user_v2';
 const STORAGE_ACCESS_TOKEN_KEY = 'access_token';
 const STORAGE_REFRESH_TOKEN_KEY = 'refresh_token';
+let logoutPromise: Promise<void> | null = null;
 
 const getStoredUser = (): UserProfile | null => {
   try {
@@ -303,21 +304,28 @@ export const useAuthStore = create<AuthStore>((set, get) => {
       }
     },
 
-    // API 11: Đăng xuất
+    // API 11: Đăng xuất (single-flight để tránh gọi trùng hoặc xóa phiên lặp)
     logout: async () => {
-      try {
-        await authService.logout();
-      } catch (e) {
-        console.warn('Logout API error:', e);
-      } finally {
-        localStorage.removeItem(STORAGE_USER_KEY);
-        localStorage.removeItem(STORAGE_ACCESS_TOKEN_KEY);
-        localStorage.removeItem(STORAGE_REFRESH_TOKEN_KEY);
-        set({ user: null, token: null, refreshToken: null, isAuthenticated: false });
-        useCartStore.getState().switchUser(null);
-        useWishlistStore.getState().switchUser(null);
-        useNotificationStore.getState().clearOnLogout();
+      if (logoutPromise) {
+        return logoutPromise;
       }
+      logoutPromise = (async () => {
+        try {
+          await authService.logout();
+        } catch (e) {
+          console.warn('Logout API error:', e);
+        } finally {
+          localStorage.removeItem(STORAGE_USER_KEY);
+          localStorage.removeItem(STORAGE_ACCESS_TOKEN_KEY);
+          localStorage.removeItem(STORAGE_REFRESH_TOKEN_KEY);
+          set({ user: null, token: null, refreshToken: null, isAuthenticated: false });
+          useCartStore.getState().switchUser(null);
+          useWishlistStore.getState().switchUser(null);
+          useNotificationStore.getState().clearOnLogout();
+          logoutPromise = null;
+        }
+      })();
+      return logoutPromise;
     },
 
     // API 12: GET /api/v1/auth/me (Lấy profile + địa chỉ mặc định)

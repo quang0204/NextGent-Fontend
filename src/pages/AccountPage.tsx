@@ -7,7 +7,7 @@ import { PasswordInput } from '../components/common/PasswordInput';
 import { sharedStore } from '../services/sharedStore';
 import { userService } from '../services/userService';
 import { UserAddress, parseAddressComponents, formatFullAddress } from '../types/user';
-import { isValidVietnamesePhone, isValidEmail } from '../utils/validators';
+import { isValidEmail } from '../utils/validators';
 import { 
   User, 
   MapPin, 
@@ -33,6 +33,7 @@ import { SupportHistoryView } from '../components/account/SupportHistoryView';
 
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z0-9]).{8,}$/;
 const PASSWORD_POLICY_MSG = 'Mật khẩu mới phải có tối thiểu 8 ký tự, bao gồm chữ hoa, chữ thường, số và ký tự đặc biệt.';
+const PROFILE_PHONE_REGEX = /^(0|\+84)[0-9]{9}$/;
 
 export const AccountPage: React.FC = () => {
   const { 
@@ -116,11 +117,9 @@ export const AccountPage: React.FC = () => {
   // Profile OTP Verification Modal state
   const [showProfileOtpModal, setShowProfileOtpModal] = useState(false);
   const [profileOtp, setProfileOtp] = useState('');
-  const [generatedProfileOtp, setGeneratedProfileOtp] = useState('');
   const [profileOtpCountdown, setProfileOtpCountdown] = useState(0);
   const [profileOtpError, setProfileOtpError] = useState('');
   const [otpTargetMasked, setOtpTargetMasked] = useState('');
-  const [otpChannel, setOtpChannel] = useState<'PHONE' | 'EMAIL'>('PHONE');
   const [pendingProfileData, setPendingProfileData] = useState<{ fullName: string; email: string; phone: string } | null>(null);
   const [isVerifyingProfileOtp, setIsVerifyingProfileOtp] = useState(false);
   const [otpSessionToken, setOtpSessionToken] = useState('');
@@ -221,8 +220,8 @@ export const AccountPage: React.FC = () => {
       return;
     }
 
-    if (!isValidVietnamesePhone(cleanPhone)) {
-      setProfileError('Số điện thoại không đúng định dạng di động Việt Nam (10 chữ số, VD: 0987654321).');
+    if (!PROFILE_PHONE_REGEX.test(cleanPhone)) {
+      setProfileError('Số điện thoại không đúng định dạng Việt Nam (VD: 0987654321 hoặc +84987654321).');
       return;
     }
 
@@ -239,7 +238,6 @@ export const AccountPage: React.FC = () => {
 
     const targetEmail = cleanEmail || user.email;
     const maskedEmail = targetEmail.replace(/(.{2})(.*)(?=@)/, (_gp, a, b) => a + '*'.repeat(Math.max(1, b.length)));
-    const mockCode = Math.floor(100000 + Math.random() * 900000).toString();
 
     setIsSubmittingProfile(true);
     try {
@@ -251,7 +249,6 @@ export const AccountPage: React.FC = () => {
 
       if (res.data) {
         setOtpSessionToken(res.data.otpSessionToken);
-        setOtpChannel('EMAIL');
         setOtpTargetMasked(res.data.targetEmailMasked || maskedEmail);
         setPendingProfileData({ fullName: trimmedFullName, email: cleanEmail, phone: cleanPhone });
         setProfileOtp('');
@@ -260,24 +257,18 @@ export const AccountPage: React.FC = () => {
         setProfileOtpCountdown(res.data.resendCooldownSeconds || 60);
         setShowProfileOtpModal(true);
         showToast(res.message || `Mã xác thực OTP đã được gửi đến email ${res.data.targetEmailMasked || maskedEmail}`, 'info');
+      } else {
+        const msg = res.message || 'Không thể khởi tạo yêu cầu cập nhật thông tin cá nhân.';
+        setProfileError(msg);
+        showToast(msg, 'error');
       }
     } catch (err: any) {
-      if (err.statusCode === 400 || err.statusCode === 409) {
-        setProfileError(err.message || 'Thông tin không hợp lệ hoặc đã được sử dụng bởi tài khoản khác.');
-        return;
-      }
-      // Demo fallback nếu offline
-      setOtpSessionToken('mock_session_' + Date.now());
-      setGeneratedProfileOtp(mockCode);
-      setOtpChannel('EMAIL');
-      setOtpTargetMasked(maskedEmail);
-      setPendingProfileData({ fullName: trimmedFullName, email: cleanEmail, phone: cleanPhone });
-      setProfileOtp('');
-      setProfileOtpError('');
-      setProfileOtpStatus('idle');
-      setProfileOtpCountdown(60);
-      setShowProfileOtpModal(true);
-      showToast(`Mã xác thực OTP đã gửi về hòm thư Email ${maskedEmail}: ${mockCode}`, 'info');
+      const errorMessage =
+        err?.message ||
+        err?.response?.data?.message ||
+        'Không thể gửi yêu cầu cập nhật thông tin cá nhân. Vui lòng thử lại.';
+      setProfileError(errorMessage);
+      showToast(errorMessage, 'error');
     } finally {
       setIsSubmittingProfile(false);
     }
@@ -289,29 +280,28 @@ export const AccountPage: React.FC = () => {
     setProfileOtpError('');
     setProfileOtpStatus('idle');
 
-    if (otpSessionToken && !otpSessionToken.startsWith('mock_session_')) {
-      try {
-        const res = await userService.resendUpdateProfileOtp(otpSessionToken);
-        if (res.data) {
-          setOtpSessionToken(res.data.otpSessionToken);
-          setProfileOtpCountdown(res.data.resendCooldownSeconds || 60);
-          setProfileOtp('');
-          showToast(res.message || 'Mã xác thực OTP mới đã được gửi lại vào email của bạn!', 'info');
-          return;
-        }
-      } catch (err: any) {
-        if (err.statusCode === 429) {
-          setProfileOtpError(err.message || 'Vui lòng chờ hết thời gian đếm ngược trước khi gửi lại mã.');
-          return;
-        }
-      }
+    if (!otpSessionToken) {
+      setProfileOtpError('Phiên xác thực OTP không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.');
+      return;
     }
 
-    const newCode = Math.floor(100000 + Math.random() * 900000).toString();
-    setGeneratedProfileOtp(newCode);
-    setProfileOtpCountdown(60);
-    setProfileOtp('');
-    showToast(`Mã xác thực OTP mới đã được gửi lại vào Email ${otpTargetMasked}: ${newCode}`, 'info');
+    try {
+      const res = await userService.resendUpdateProfileOtp(otpSessionToken);
+      if (res.data) {
+        setOtpSessionToken(res.data.otpSessionToken);
+        setProfileOtpCountdown(res.data.resendCooldownSeconds || 60);
+        setProfileOtp('');
+        showToast(res.message || 'Mã xác thực OTP mới đã được gửi lại vào email của bạn!', 'info');
+        return;
+      }
+      setProfileOtpError(res.message || 'Không thể gửi lại mã OTP lúc này.');
+    } catch (err: any) {
+      setProfileOtpError(
+        err?.message ||
+          err?.response?.data?.message ||
+          'Chưa hết thời gian chờ hoặc không thể gửi lại mã OTP.'
+      );
+    }
   };
 
   // Luồng Bước 2: API 2.2 POST /api/v1/users/profile/update-confirm
@@ -327,6 +317,13 @@ export const AccountPage: React.FC = () => {
       return;
     }
 
+    if (!otpSessionToken) {
+      setProfileOtpError('Phiên xác thực OTP không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.');
+      setProfileOtpStatus('error');
+      setProfileOtpShake((c) => c + 1);
+      return;
+    }
+
     const prefersReducedMotion =
       typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const okBeatMs = prefersReducedMotion ? 320 : 1050;
@@ -334,60 +331,38 @@ export const AccountPage: React.FC = () => {
     setIsVerifyingProfileOtp(true);
     setProfileOtpStatus('busy');
 
-    if (otpSessionToken && !otpSessionToken.startsWith('mock_session_')) {
-      try {
-        const res = await userService.confirmUpdateProfile({
-          otpSessionToken,
-          otpCode: code,
-        });
+    try {
+      const res = await userService.confirmUpdateProfile({
+        otpSessionToken,
+        otpCode: code,
+      });
 
-        if (res.data) {
-          updateProfile(res.data.fullName, res.data.email, res.data.phone);
-          setIsVerifyingProfileOtp(false);
-          setProfileOtpStatus('success');
-          profileOtpTimerRef.current = window.setTimeout(() => {
-            profileOtpTimerRef.current = null;
-            setProfileOtpStatus('idle');
-            setShowProfileOtpModal(false);
-            setProfileSaved(true);
-            showToast(res.message || 'Xác thực OTP thành công. Thông tin cá nhân đã được cập nhật!', 'success');
-            setTimeout(() => setProfileSaved(false), 3000);
-          }, okBeatMs);
-          return;
-        }
-      } catch (err: any) {
+      if (res.data) {
+        updateProfile(res.data.fullName, res.data.email, res.data.phone);
         setIsVerifyingProfileOtp(false);
-        setProfileOtpStatus('error');
-        setProfileOtpShake((c) => c + 1);
-        setProfileOtpError(err.message || 'Mã xác thực OTP không chính xác hoặc đã hết hạn.');
+        setProfileOtpStatus('success');
+        profileOtpTimerRef.current = window.setTimeout(() => {
+          profileOtpTimerRef.current = null;
+          setProfileOtpStatus('idle');
+          setShowProfileOtpModal(false);
+          setProfileSaved(true);
+          showToast(res.message || 'Xác thực OTP thành công. Thông tin cá nhân đã được cập nhật!', 'success');
+          setTimeout(() => setProfileSaved(false), 3000);
+        }, okBeatMs);
         return;
       }
-    }
 
-    // Demo fallback
-    if (code !== generatedProfileOtp && code !== '123456') {
       setIsVerifyingProfileOtp(false);
       setProfileOtpStatus('error');
       setProfileOtpShake((c) => c + 1);
-      setProfileOtpError('Mã xác thực OTP không chính xác hoặc đã hết hạn.');
-      return;
-    }
-
-    if (pendingProfileData) {
-      updateProfile(pendingProfileData.fullName, pendingProfileData.email, pendingProfileData.phone);
+      setProfileOtpError(res.message || 'Không thể xác thực mã OTP. Vui lòng thử lại.');
+    } catch (err: any) {
       setIsVerifyingProfileOtp(false);
-      setProfileOtpStatus('success');
-      profileOtpTimerRef.current = window.setTimeout(() => {
-        profileOtpTimerRef.current = null;
-        setProfileOtpStatus('idle');
-        setShowProfileOtpModal(false);
-        setProfileSaved(true);
-        showToast('Xác thực OTP thành công! Đã cập nhật thông tin cá nhân.', 'success');
-        setTimeout(() => setProfileSaved(false), 3000);
-      }, okBeatMs);
-    } else {
-      setIsVerifyingProfileOtp(false);
-      setProfileOtpStatus('idle');
+      setProfileOtpStatus('error');
+      setProfileOtpShake((c) => c + 1);
+      setProfileOtpError(
+        err?.message || err?.response?.data?.message || 'Mã xác thực OTP không chính xác hoặc đã hết hạn.'
+      );
     }
   };
 
@@ -757,9 +732,11 @@ export const AccountPage: React.FC = () => {
 
                 <button
                   type="submit"
-                  className="btn-marketing py-2.5 px-6 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-90 active:scale-98 transition-all"
+                  disabled={isSubmittingProfile}
+                  className="btn-marketing py-2.5 px-6 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-90 active:scale-98 transition-all inline-flex items-center gap-2 disabled:opacity-60"
                 >
-                  Lưu thay đổi
+                  {isSubmittingProfile && <Loader2 size={14} className="animate-spin" />}
+                  <span>{isSubmittingProfile ? 'Đang xử lý...' : 'Lưu thay đổi'}</span>
                 </button>
               </form>
             </div>
