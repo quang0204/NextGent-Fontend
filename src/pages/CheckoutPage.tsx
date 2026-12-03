@@ -18,6 +18,7 @@ import {
   resolveCheckoutItems,
 } from '../utils/orderFormatters';
 import { resolveVoucherStatus } from '../utils/voucherHelpers';
+import { SlideToPayButton } from '../components/ui/slide-to-pay-button';
 import { 
   ShieldCheck, 
   MapPin, 
@@ -100,6 +101,7 @@ export const CheckoutPage: React.FC = () => {
   const [voucherCode, setVoucherCode] = useState(searchParams.get('voucher') || '');
   const [voucherDiscount, setVoucherDiscount] = useState(0);
   const [appliedVoucher, setAppliedVoucher] = useState('');
+  const checkoutFormRef = useRef<HTMLFormElement | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCartHydrated, setIsCartHydrated] = useState(isBuyNow);
   const urlVoucherAppliedRef = useRef(false);
@@ -594,7 +596,7 @@ export const CheckoutPage: React.FC = () => {
         <span className="text-ink font-semibold">Thanh toán & Đặt hàng</span>
       </nav>
 
-      <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <form ref={checkoutFormRef} onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
         {/* Left Column: Delivery & Payment Details (7 cols) */}
         <div className="lg:col-span-7 space-y-6">
@@ -1108,21 +1110,17 @@ export const CheckoutPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Submit Button: Cobalt CTA */}
-            <button
-              type="submit"
+            {/* Submit Button: Slide to Pay Spring Slider */}
+            <SlideToPayButton
+              label="Trượt để xác nhận đặt hàng"
+              submittingLabel="Đang tạo đơn..."
+              doneLabel="Đã xác nhận"
               disabled={isSubmitting}
-              className="btn-buy w-full py-4 rounded-full font-bold text-xs tracking-wider uppercase shadow-sticky transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {isSubmitting? (
-                <span>Đang xử lý tạo đơn & giữ chỗ kho...</span>
-              ): (
-                <>
-                  <CheckCircle size={16} />
-                  <span>Xác nhận Đặt hàng ngay</span>
-                </>
-              )}
-            </button>
+              isSubmitting={isSubmitting}
+              onConfirm={() => {
+                checkoutFormRef.current?.requestSubmit();
+              }}
+            />
 
            
           </div>

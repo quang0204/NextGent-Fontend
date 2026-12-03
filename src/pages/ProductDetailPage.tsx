@@ -11,6 +11,7 @@ import { OrderItemSnapshot } from '../types/order';
 import { PriceDisplay, formatVND } from '../components/common/PriceDisplay';
 import { FlashSaleCountdown } from '../components/common/FlashSaleCountdown';
 import { RatingStars } from '../components/common/RatingStars';
+import { RatingDistributionCard } from '../components/ui/rating-distribution-card';
 import { VariantSelector } from '../components/product/VariantSelector';
 import { ProductSpecsTable } from '../components/product/ProductSpecsTable';
 import { ProductCard } from '../components/product/ProductCard';
@@ -807,43 +808,17 @@ export const ProductDetailPage: React.FC = () => {
 
         {/* Rating Overview Summary Box */}
         {currentReviewCount > 0 ? (
-          <div className="flex flex-col sm:flex-row items-center gap-6 p-5 bg-surface-soft/60 border border-hairline-soft rounded-2xl">
-            <div className="flex flex-col items-center justify-center sm:border-r sm:border-hairline-soft sm:pr-8 text-center min-w-[150px]">
-              <span className="text-4xl font-extrabold text-ink-deep dark:text-amber-300 tracking-tight leading-none">
-                {currentAverageRating.toFixed(1)}
-              </span>
-              <div className="mt-2.5">
-                <RatingStars rating={currentAverageRating} reviewCount={currentReviewCount} hideCount size={16} />
-              </div>
-              <span className="text-xs text-steel mt-2 font-medium">
-                {currentReviewCount} lượt đánh giá thực tế
-              </span>
-            </div>
-
-            {/* Star Distribution Bars */}
-            <div className="flex-1 w-full space-y-1.5 text-xs">
-              {[5, 4, 3, 2, 1].map((star) => {
-                const count = reviews.filter((r) => Math.round(Number(r.rating) || 0) === star).length;
-                const percent = currentReviewCount > 0 ? Math.round((count / currentReviewCount) * 100) : 0;
-                return (
-                  <div key={star} className="flex items-center gap-2.5">
-                    <span className="w-12 text-steel font-medium text-right flex items-center justify-end gap-1">
-                      {star} <Star size={11} className="fill-amber-400 text-amber-400" />
-                    </span>
-                    <div className="flex-1 h-2 bg-hairline-soft/80 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-amber-400 rounded-full transition-all duration-300"
-                        style={{ width: `${percent}%` }}
-                      />
-                    </div>
-                    <span className="w-12 text-[11px] text-steel font-mono text-left">
-                      {count} ({percent}%)
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <RatingDistributionCard
+            averageRating={currentAverageRating}
+            totalReviews={currentReviewCount}
+            distribution={[
+              reviews.filter((r) => Math.round(Number(r.rating) || 0) === 5).length,
+              reviews.filter((r) => Math.round(Number(r.rating) || 0) === 4).length,
+              reviews.filter((r) => Math.round(Number(r.rating) || 0) === 3).length,
+              reviews.filter((r) => Math.round(Number(r.rating) || 0) === 2).length,
+              reviews.filter((r) => Math.round(Number(r.rating) || 0) === 1).length,
+            ]}
+          />
         ) : (
           <div className="p-6 text-center bg-surface-soft/40 border border-hairline-soft/60 rounded-2xl flex flex-col items-center justify-center">
             <RatingStars rating={0} reviewCount={0} size={18} />

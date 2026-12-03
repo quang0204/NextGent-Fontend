@@ -8,6 +8,15 @@
         "value": "inter",
         "createdAt": "2026-12-03T04:52:50.729Z",
         "reason": "User-provided DoodleCrewFooter component snippet uses Inter in its fallback font stack"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "src/components/ui/slide-to-pay-button.tsx"
+        ],
+        "createdAt": "2026-12-03T05:58:08.840Z",
+        "reason": "User-provided Slide-to-Pay component uses animated shimmer gradient-text to indicate swipe direction"
       }
     ]
   }
