@@ -1964,23 +1964,51 @@ export const OrderTrackingPage: React.FC = () => {
               <div className="divide-y divide-hairline-soft">
                 {order.items.map((item) => {
                   const itemRet = getItemReturnState(item, order, returnRequests);
+                  const productHref = item.productId
+                    ? `/product/${item.productId}${item.variantId ? `?variantId=${item.variantId}` : ''}`
+                    : null;
 
                   return (
                     <div key={item.orderItemId} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                       <div className="flex items-center gap-3">
-                        <img
-                          src={item.imageUrl || '/logo.png'}
-                          alt={item.productNameSnapshot}
-                          onError={(e) => {
-                            const target = e.currentTarget as HTMLImageElement;
-                            target.onerror = null;
-                            target.src = '/logo.png';
-                          }}
-                          className="w-12 h-12 object-contain bg-surface-soft rounded-lg border border-hairline-soft p-1 shrink-0"
-                        />
+                        {productHref ? (
+                          <Link to={productHref} title="Xem chi tiết sản phẩm" className="shrink-0 group">
+                            <img
+                              src={item.imageUrl || '/logo.png'}
+                              alt={item.productNameSnapshot}
+                              onError={(e) => {
+                                const target = e.currentTarget as HTMLImageElement;
+                                target.onerror = null;
+                                target.src = '/logo.png';
+                              }}
+                              className="w-12 h-12 object-contain bg-surface-soft rounded-lg border border-hairline-soft group-hover:border-primary/50 transition p-1"
+                            />
+                          </Link>
+                        ) : (
+                          <img
+                            src={item.imageUrl || '/logo.png'}
+                            alt={item.productNameSnapshot}
+                            onError={(e) => {
+                              const target = e.currentTarget as HTMLImageElement;
+                              target.onerror = null;
+                              target.src = '/logo.png';
+                            }}
+                            className="w-12 h-12 object-contain bg-surface-soft rounded-lg border border-hairline-soft p-1 shrink-0"
+                          />
+                        )}
                         <div>
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h5 className="font-bold text-ink-deep">{item.productNameSnapshot}</h5>
+                            {productHref ? (
+                              <Link
+                                to={productHref}
+                                title="Xem lại sản phẩm / Mua lại"
+                                className="font-bold text-ink-deep hover:text-primary hover:underline transition-colors"
+                              >
+                                {item.productNameSnapshot}
+                              </Link>
+                            ) : (
+                              <h5 className="font-bold text-ink-deep">{item.productNameSnapshot}</h5>
+                            )}
                             
                             {/* 1. Báo Hoàn trả thành công */}
                             {itemRet.status === 'APPROVED' && (
@@ -2247,21 +2275,51 @@ export const OrderTrackingPage: React.FC = () => {
 
                     {/* Items Mini List */}
                     <div className="space-y-2.5">
-                      {ord.items.map((it) => (
+                      {ord.items.map((it) => {
+                        const productHref = it.productId
+                          ? `/product/${it.productId}${it.variantId ? `?variantId=${it.variantId}` : ''}`
+                          : null;
+
+                        return (
                         <div key={it.orderItemId} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs bg-surface-soft/40 p-2.5 rounded-xl border border-hairline-soft/50">
                           <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <img
-                              src={it.imageUrl || '/logo.png'}
-                              alt={it.productNameSnapshot}
-                              onError={(e) => {
-                                const target = e.currentTarget as HTMLImageElement;
-                                target.onerror = null;
-                                target.src = '/logo.png';
-                              }}
-                              className="w-12 h-12 object-contain rounded-lg bg-surface-soft p-1 border border-hairline-soft flex-shrink-0"
-                            />
+                            {productHref ? (
+                              <Link to={productHref} title="Xem chi tiết sản phẩm" className="shrink-0 group">
+                                <img
+                                  src={it.imageUrl || '/logo.png'}
+                                  alt={it.productNameSnapshot}
+                                  onError={(e) => {
+                                    const target = e.currentTarget as HTMLImageElement;
+                                    target.onerror = null;
+                                    target.src = '/logo.png';
+                                  }}
+                                  className="w-12 h-12 object-contain rounded-lg bg-surface-soft p-1 border border-hairline-soft group-hover:border-primary/50 transition"
+                                />
+                              </Link>
+                            ) : (
+                              <img
+                                src={it.imageUrl || '/logo.png'}
+                                alt={it.productNameSnapshot}
+                                onError={(e) => {
+                                  const target = e.currentTarget as HTMLImageElement;
+                                  target.onerror = null;
+                                  target.src = '/logo.png';
+                                }}
+                                className="w-12 h-12 object-contain rounded-lg bg-surface-soft p-1 border border-hairline-soft flex-shrink-0"
+                              />
+                            )}
                             <div className="flex-1 min-w-0">
-                              <strong className="text-ink-deep block text-xs font-bold line-clamp-1">{it.productNameSnapshot}</strong>
+                              {productHref ? (
+                                <Link
+                                  to={productHref}
+                                  title="Xem lại sản phẩm / Mua lại"
+                                  className="text-ink-deep hover:text-primary hover:underline block text-xs font-bold line-clamp-1 transition-colors"
+                                >
+                                  {it.productNameSnapshot}
+                                </Link>
+                              ) : (
+                                <strong className="text-ink-deep block text-xs font-bold line-clamp-1">{it.productNameSnapshot}</strong>
+                              )}
                               <div className="text-[11px] text-steel">
                                 Màu: <span>{it.colorSnapshot}</span>{it.romSnapshot ? <> • Dung lượng: <span>{it.romSnapshot}</span></> : null} • SL: <strong>x{it.quantity}</strong>
                               </div>
@@ -2332,7 +2390,8 @@ export const OrderTrackingPage: React.FC = () => {
                             );
                           })()}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
 
                     {/* Kết quả Đổi trả trên thẻ đơn hàng */}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { productService } from '../services/productService';
 import { promotionService, getCountdownParts } from '../services/promotionService';
 import { orderService } from '../services/orderService';
@@ -41,6 +41,7 @@ import {
 
 export const ProductDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
   const [product, setProduct] = useState<Product | null>(null);
@@ -103,23 +104,31 @@ export const ProductDetailPage: React.FC = () => {
 
       if (data) {
         setProduct(data);
-        // Ưu tiên chọn biến thể còn hàng đầu tiên để người dùng có thể mua hàng ngay
-        const initialVariant = data.variants.find(v => {
-          const isInactive = v.isActive === false || (v as any).status === 'INACTIVE' || (v as any).status === 'DISCONTINUED';
-          const onHand = v.onHandQty !== undefined ? v.onHandQty : (v.availableQty ?? 0);
-          const reserved = v.reservedQty ?? 0;
-          return !isInactive && Math.max(0, onHand - reserved) > 0;
-        }) || data.variants[0];
+        const requestedVariantId = Number(searchParams.get('variantId') || 0);
+        const requestedVariant =
+          requestedVariantId > 0
+            ? data.variants.find((v) => Number(v.variantId) === requestedVariantId)
+            : undefined;
+        // Ưu tiên biến thể được chỉ định từ đơn hàng/URL; nếu không có thì chọn biến thể còn hàng đầu tiên
+        const initialVariant =
+          requestedVariant ||
+          data.variants.find((v) => {
+            const isInactive = v.isActive === false || (v as any).status === 'INACTIVE' || (v as any).status === 'DISCONTINUED';
+            const onHand = v.onHandQty !== undefined ? v.onHandQty : (v.availableQty ?? 0);
+            const reserved = v.reservedQty ?? 0;
+            return !isInactive && Math.max(0, onHand - reserved) > 0;
+          }) ||
+          data.variants[0];
 
         setSelectedVariant(initialVariant);
-        setActiveImage(data.thumbnail || initialVariant?.imageUrl);
+        setActiveImage(initialVariant?.imageUrl || data.thumbnail);
         setRelatedProducts(related);
       }
       setReviews(revs.filter(r => r.status !== 'HIDDEN'));
       setIsLoading(false);
     };
     fetchDetail();
-  }, [id]);
+  }, [id, searchParams]);
 
   // Tự đồng bộ lại giá/tồn kho/đánh giá khi khách quay lại tab sản phẩm (tạm hoãn nếu đang viết đánh giá)
   useStorefrontRevalidate({

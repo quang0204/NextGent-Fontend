@@ -6,13 +6,14 @@ import { useToastStore } from '../stores/toastStore';
 import { confirmAction } from '../stores/confirmStore';
 import { useStorefrontRevalidate } from '../hooks/useStorefrontRevalidate';
 import { formatVND } from '../components/common/PriceDisplay';
+import { VoucherCard } from '../components/common/VoucherCard';
 import { getEffectiveCartStock, isCartItemOutOfStock, isCartItemPurchasable } from '../types/cart';
 import { promotionService } from '../services/promotionService';
 import {
   calcCheckoutSubtotal,
-  calcVoucherPercentageDiscount,
   resolveCheckoutItems,
 } from '../utils/orderFormatters';
+import { resolveVoucherStatus } from '../utils/voucherHelpers';
 import { 
   Trash2, 
   Plus, 
@@ -71,11 +72,12 @@ export const CartPage: React.FC = () => {
   const [vouchers, setVouchers] = useState<Array<{
     voucherId: number;
     code: string;
+    voucherName?: string | null;
     discountType: 'PERCENT' | 'FIXED';
     discountValue: number;
     maxDiscount?: number;
     minOrderValue: number;
-    usageLimit: number;
+    usageLimit: number | null;
     usedCount: number;
     startAt: string;
     expiredAt: string;
@@ -97,14 +99,15 @@ export const CartPage: React.FC = () => {
         .map(v => ({
           voucherId: v.voucherId,
           code: v.code,
+          voucherName: v.voucherName ?? null,
           discountType: ((v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE') ? 'PERCENT' : 'FIXED') as 'PERCENT' | 'FIXED',
           discountValue: v.discountValue,
           maxDiscount: v.maxDiscount || undefined,
           minOrderValue: v.minOrderValue,
-          usageLimit: v.usageLimit,
+          usageLimit: v.usageLimit != null ? Number(v.usageLimit) : null,
           usedCount: v.usedCount,
           startAt: v.startAt || '',
-          expiredAt: v.expiredAt,
+          expiredAt: v.expiredAt || '',
           isActive: true,
         }));
       setVouchers(validList);
@@ -654,73 +657,32 @@ export const CartPage: React.FC = () => {
           </form>
 
           {/* Quick Voucher Selection List */}
-          <div className="space-y-1.5 pt-1">
+          <div className="space-y-2 pt-1">
             <span className="text-[11px] font-semibold text-steel block">
               Mã giảm giá gợi ý có sẵn:
             </span>
-            <div className="space-y-2 max-h-36 overflow-y-auto pr-1.5">
-              {vouchers.filter(v => {
-                if (!v.isActive) return false;
-                const nowMs = Date.now();
-                const startMs = v.startAt ? new Date(v.startAt).getTime() : NaN;
-                const endMs = v.expiredAt ? new Date(v.expiredAt).getTime() : NaN;
-                if (Number.isFinite(startMs) && nowMs < startMs) return false;
-                if (Number.isFinite(endMs) && nowMs >= endMs) return false;
-                return true;
-              }).map(v => {
-                const isSelected = appliedVoucher === v.code;
-                const isEligible = subtotal >= v.minOrderValue;
-                const isPercentVoucher = v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE';
-                const estimatedDiscount = isPercentVoucher
-                  ? Math.round(calcVoucherPercentageDiscount(subtotal, v.discountValue, v.maxDiscount))
-                  : v.discountValue;
-
-                return (
-                  <button
+            <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1.5">
+              {vouchers
+                .filter((v) => resolveVoucherStatus(v) === 'ACTIVE')
+                .map((v) => (
+                  <VoucherCard
                     key={v.voucherId}
-                    type="button"
-                    title={
-                      isEligible && estimatedDiscount > 0
-                        ? `Ước tính giảm ${formatVND(estimatedDiscount)}`
-                        : undefined
-                    }
-                    onClick={() => {
-                      if (isSelected) {
-                        setVoucherDiscount(0);
-                        setAppliedVoucher('');
-                        setVoucherCode('');
-                      } else {
-                        applyVoucherByCode(v.code);
-                      }
+                    voucher={v}
+                    variant="selectable"
+                    orderSubtotal={subtotal}
+                    isSelected={appliedVoucher === v.code}
+                    onSelect={(vc) => applyVoucherByCode(vc.code)}
+                    onDeselect={() => {
+                      setVoucherDiscount(0);
+                      setAppliedVoucher('');
+                      setVoucherCode('');
                     }}
-                    className={`w-full text-left p-2.5 rounded-xl border text-xs transition-all flex items-center justify-between ${
-                      isSelected 
-                        ? 'border-ink-deep bg-surface-soft text-ink-deep font-bold'
-                        : isEligible
-                        ? 'border-hairline-soft bg-canvas hover:border-charcoal text-ink'
-                        : 'border-hairline-soft bg-surface-soft opacity-50 cursor-not-allowed text-steel'
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1 pr-2">
-                      <div className="font-mono font-bold text-xs text-ink-deep break-all">{v.code}</div>
-                      <div className="text-[11px] text-steel">
-                        Giảm {(v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE') ? `${v.discountValue}%` : formatVND(v.discountValue)} cho đơn từ {formatVND(v.minOrderValue)}
-                        {(v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE') && v.maxDiscount ? ` (tối đa ${formatVND(v.maxDiscount)})` : ''}
-                      </div>
-                      {(v.startAt || v.expiredAt) && (
-                        <div className="text-[10px] text-steel/80 font-mono mt-0.5">
-                          HSD: {v.startAt ? new Date(v.startAt).toLocaleDateString('vi-VN') : 'Nay'} - {v.expiredAt ? new Date(v.expiredAt).toLocaleDateString('vi-VN') : 'KGH'}
-                        </div>
-                      )}
-                    </div>
-                    {isSelected ? (
-                      <span className="text-[11px] font-bold text-success bg-surface-soft px-2 py-0.5 rounded-full border border-success/30">Đã chọn</span>
-                    ) : (
-                      <span className="text-[11px] font-bold text-primary">Chọn</span>
-                    )}
-                  </button>
-                );
-              })}
+                    onCopyCode={(copiedCode) =>
+                      showToast(`Đã sao chép mã ${copiedCode}`, 'success', 2000)
+                    }
+                    notchBgClass="bg-canvas"
+                  />
+                ))}
             </div>
           </div>
 

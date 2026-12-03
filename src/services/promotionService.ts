@@ -65,15 +65,16 @@ export interface CreatePromotionPayload {
 export interface ValidVoucherItem {
   voucherId: number;
   code: string;
+  voucherName?: string | null;
   discountType: 'FIXED' | 'PERCENT' | 'FIXED_AMOUNT' | 'PERCENTAGE' | string;
   discountValue: number;
   maxDiscount: number | null;
   minOrderValue: number;
-  usageLimit: number;
+  usageLimit: number | null;
   usedCount: number;
-  remainingCount: number;
-  startAt?: string;
-  expiredAt: string;
+  remainingCount: number | null;
+  startAt?: string | null;
+  expiredAt: string | null;
 }
 
 export interface ApplyVoucherResponse {
@@ -89,14 +90,15 @@ export interface ApplyVoucherResponse {
 export interface AdminVoucherItem {
   voucherId: number;
   code: string;
+  voucherName?: string | null;
   discountType: 'FIXED' | 'PERCENT' | 'FIXED_AMOUNT' | 'PERCENTAGE' | string;
   discountValue: number;
   maxDiscount?: number | null;
-  minOrderValue: number;
-  usageLimit: number;
+  minOrderValue: number | null;
+  usageLimit: number | null;
   usedCount: number;
-  startAt?: string;
-  expiredAt: string;
+  startAt?: string | null;
+  expiredAt: string | null;
   isActive: boolean;
 }
 
@@ -111,6 +113,7 @@ export interface AdminVouchersPageResponse {
 
 export interface CreateVoucherPayload {
   code: string;
+  voucherName?: string;
   discountType: 'FIXED' | 'PERCENT' | string;
   discountValue: number;
   maxDiscount?: number | null;
@@ -519,12 +522,13 @@ export const promotionService = {
         const mapped: PortalVoucher[] = res.data.data.content.map((v) => ({
           voucherId: v.voucherId,
           code: v.code,
+          voucherName: v.voucherName ?? null,
           discountType: v.discountType === 'PERCENT' || v.discountType === 'PERCENTAGE' ? 'PERCENT' : 'FIXED',
-          discountValue: Number(v.discountValue || 0),
-          maxDiscount: v.maxDiscount ? Number(v.maxDiscount) : undefined,
-          minOrderValue: Number(v.minOrderValue || 0),
-          usageLimit: Number(v.usageLimit || 1),
-          usedCount: Number(v.usedCount || 0),
+          discountValue: Number(v.discountValue ?? 0),
+          maxDiscount: v.maxDiscount != null ? Number(v.maxDiscount) : undefined,
+          minOrderValue: Number(v.minOrderValue ?? 0),
+          usageLimit: v.usageLimit != null ? Number(v.usageLimit) : null,
+          usedCount: Number(v.usedCount ?? 0),
           startAt: v.startAt || '',
           expiredAt: v.expiredAt || '',
           isActive: Boolean(v.isActive),
@@ -590,12 +594,13 @@ export const promotionService = {
         const newV: PortalVoucher = {
           voucherId: d.voucherId || Date.now(),
           code: d.code || payload.code.trim().toUpperCase(),
+          voucherName: d.voucherName ?? payload.voucherName ?? null,
           discountType: normalizedType,
           discountValue: Number(payload.discountValue),
           maxDiscount: normalizedType === 'PERCENT' && payload.maxDiscount ? Number(payload.maxDiscount) : undefined,
-          minOrderValue: Number(payload.minOrderValue),
-          usageLimit: Number(payload.usageLimit),
-          usedCount: d.usedCount || 0,
+          minOrderValue: Number(payload.minOrderValue ?? 0),
+          usageLimit: payload.usageLimit != null ? Number(payload.usageLimit) : null,
+          usedCount: Number(d.usedCount ?? 0),
           startAt: d.startAt || payload.startAt || new Date().toISOString(),
           expiredAt: d.expiredAt || payload.expiredAt,
           isActive: payload.isActive ?? true,
@@ -686,14 +691,14 @@ export const isVoucherValidNow = (
   if (Number.isFinite(startMs) && nowMs < startMs) return false;
 
   const endMs = parseVoucherTimeMs(v.expiredAt, true);
-  if (Number.isFinite(endMs) && nowMs > endMs) return false;
+  if (Number.isFinite(endMs) && nowMs >= endMs) return false;
 
   if (typeof v.remainingCount === 'number' && Number.isFinite(v.remainingCount) && v.remainingCount <= 0) {
     return false;
   }
   if (
     typeof v.usageLimit === 'number' &&
-    v.usageLimit > 0 &&
+    v.usageLimit >= 0 &&
     typeof v.usedCount === 'number' &&
     v.usedCount >= v.usageLimit
   ) {
