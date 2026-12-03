@@ -371,17 +371,23 @@ export const useAuthStore = create<AuthStore>((set, get) => {
           if (remoteUser.defaultAddress) {
             const comp = parseAddressComponents(
               remoteUser.defaultAddress.addressLine,
-              remoteUser.defaultAddress.province,
+              remoteUser.defaultAddress.provinceName || remoteUser.defaultAddress.province,
               remoteUser.defaultAddress.district,
-              remoteUser.defaultAddress.ward
+              remoteUser.defaultAddress.wardName || remoteUser.defaultAddress.ward,
+              remoteUser.defaultAddress.streetDetail
             );
             defaultAddr = {
               addressId: remoteUser.defaultAddress.addressId,
               recipientName: remoteUser.defaultAddress.recipientName,
               phone: remoteUser.defaultAddress.phone,
-              province: comp.province,
+              provinceCode: remoteUser.defaultAddress.provinceCode || '',
+              provinceName: remoteUser.defaultAddress.provinceName || comp.province,
+              wardCode: remoteUser.defaultAddress.wardCode || '',
+              wardName: remoteUser.defaultAddress.wardName || comp.ward,
+              streetDetail: remoteUser.defaultAddress.streetDetail || comp.detail,
+              province: remoteUser.defaultAddress.provinceName || comp.province,
               district: comp.district,
-              ward: comp.ward,
+              ward: remoteUser.defaultAddress.wardName || comp.ward,
               addressLine: comp.detail,
               isDefault: true,
             };
@@ -455,14 +461,25 @@ export const useAuthStore = create<AuthStore>((set, get) => {
           const u = get().user;
           if (u) {
             const parsedAddresses: UserAddress[] = res.data.map((a: any) => {
-              const comp = parseAddressComponents(a.addressLine, a.province, a.district, a.ward);
+              const comp = parseAddressComponents(
+                a.addressLine,
+                a.provinceName || a.province,
+                a.district,
+                a.wardName || a.ward,
+                a.streetDetail
+              );
               return {
                 addressId: a.addressId,
                 recipientName: a.recipientName,
                 phone: a.phone,
-                province: comp.province,
+                provinceCode: a.provinceCode || '',
+                provinceName: a.provinceName || comp.province,
+                wardCode: a.wardCode || '',
+                wardName: a.wardName || comp.ward,
+                streetDetail: a.streetDetail || comp.detail,
+                province: a.provinceName || comp.province,
                 district: comp.district,
-                ward: comp.ward,
+                ward: a.wardName || comp.ward,
                 addressLine: comp.detail,
                 isDefault: !!a.isDefault,
               };

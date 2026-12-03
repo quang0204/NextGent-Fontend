@@ -1,10 +1,11 @@
 import React, { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { StorefrontLayout } from './components/layout/StorefrontLayout';
 import { useAuthStore } from './stores/authStore';
 import { useCartStore } from './stores/cartStore';
 import { useToastStore } from './stores/toastStore';
 import { HomePage } from './pages/HomePage';
+import { WelcomePage } from './pages/WelcomePage';
 import { ToastContainer } from './components/common/ToastContainer';
 import { ConfirmDialogHost } from './components/common/ConfirmDialogHost';
 
@@ -19,6 +20,7 @@ const WishlistPage = lazy(() => import('./pages/WishlistPage').then((m) => ({ de
 const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })));
 const AccountPage = lazy(() => import('./pages/AccountPage').then((m) => ({ default: m.AccountPage })));
 const FaqSupportPage = lazy(() => import('./pages/FaqSupportPage').then((m) => ({ default: m.FaqSupportPage })));
+const PolicyPage = lazy(() => import('./pages/PolicyPage').then((m) => ({ default: m.PolicyPage })));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 const AdminPortalPage = lazy(() => import('./pages/AdminPortalPage').then((m) => ({ default: m.AdminPortalPage })));
@@ -111,6 +113,17 @@ const AuthSessionMonitor: React.FC = () => {
   return null;
 };
 
+const HomeEntryGate: React.FC = () => {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const hasWelcomed =
+    typeof window !== 'undefined' && sessionStorage.getItem('nextgen_welcomed') === '1';
+
+  if (!isAuthenticated && !hasWelcomed) {
+    return <Navigate to="/welcome" replace />;
+  }
+  return <HomePage />;
+};
+
 export const App: React.FC = () => {
   const fetchMe = useAuthStore((state) => state.fetchMe);
   const fetchCart = useCartStore((state) => state.fetchCart);
@@ -127,9 +140,12 @@ export const App: React.FC = () => {
       <ConfirmDialogHost />
       <AppErrorBoundary>
         <Routes>
+        {/* Dedicated Welcome Screen (Isolated from Header/Footer) */}
+        <Route path="/welcome" element={<WelcomePage />} />
+
         {/* Storefront Layout with Persistent Header, Navigation & Footer */}
         <Route element={<StorefrontLayout />}>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<HomeEntryGate />} />
           <Route path="/products" element={<ProductListPage />} />
           <Route path="/product/:id" element={<ProductDetailPage />} />
           <Route path="/cart" element={<CartPage />} />
@@ -143,6 +159,11 @@ export const App: React.FC = () => {
           <Route path="/support-history" element={<AccountPage />} />
           <Route path="/faq" element={<FaqSupportPage />} />
           <Route path="/contact" element={<FaqSupportPage />} />
+          <Route path="/chinh-sach-bao-hanh" element={<PolicyPage slug="warranty" />} />
+          <Route path="/chinh-sach-doi-tra" element={<PolicyPage slug="return" />} />
+          <Route path="/chinh-sach-giao-nhan" element={<PolicyPage slug="shipping" />} />
+          <Route path="/chinh-sach-bao-mat" element={<PolicyPage slug="privacy" />} />
+          <Route path="/dieu-khoan" element={<PolicyPage slug="terms" />} />
           <Route path="/notifications" element={<NotificationsPage />} />
 
           {/* 404 Route */}

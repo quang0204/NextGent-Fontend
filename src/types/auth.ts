@@ -159,6 +159,11 @@ export interface GetMeData {
     addressId: number;
     recipientName: string;
     phone: string;
+    provinceCode?: string;
+    provinceName?: string;
+    wardCode?: string;
+    wardName?: string;
+    streetDetail?: string;
     addressLine: string;
     province?: string;
     district?: string;

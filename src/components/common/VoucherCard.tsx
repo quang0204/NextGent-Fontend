@@ -265,7 +265,6 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
     const hasSubtotal = typeof orderSubtotal === 'number' && Number.isFinite(orderSubtotal);
     const isEligibleByOrder = !hasSubtotal || orderSubtotal >= minOrder;
     const isSelectable = statusMeta.isUsable && (isEligibleByOrder || isSelected);
-    const missingAmount = hasSubtotal ? Math.max(0, minOrder - orderSubtotal) : 0;
 
     return (
       <div
@@ -276,7 +275,7 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
         onClick={() => {
           if (isSelected) {
             onDeselect?.(voucher);
-          } else if (statusMeta.isUsable) {
+          } else if (isSelectable) {
             onSelect?.(voucher);
           }
         }}
@@ -285,7 +284,7 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
             e.preventDefault();
             if (isSelected) {
               onDeselect?.(voucher);
-            } else if (statusMeta.isUsable) {
+            } else if (isSelectable) {
               onSelect?.(voucher);
             }
           }
@@ -293,14 +292,14 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
         className={`group relative rounded-xl border transition-all overflow-hidden flex items-stretch text-left select-none ${
           isSelected
             ? 'border-primary bg-primary/[0.04] ring-1 ring-primary/30 shadow-xs cursor-pointer'
-            : statusMeta.isUsable && isEligibleByOrder
+            : isSelectable
               ? 'border-hairline-soft bg-canvas hover:border-primary/60 hover:shadow-xs cursor-pointer'
-              : 'border-hairline-soft bg-surface-soft/70 opacity-65 cursor-not-allowed'
+              : 'border-hairline-soft bg-surface-soft/75 opacity-55 grayscale-[30%] cursor-not-allowed'
         } ${className}`}
       >
-        {/* Left Ticket Stub with Scalloped Edge & NextGen Logo */}
+        {/* Left Ticket Stub with Scalloped Edge & NextGen Logo (Compact) */}
         <div
-          className={`w-24 sm:w-28 shrink-0 pl-3 pr-2 py-2.5 flex flex-col items-center justify-center text-center relative border-r border-dashed border-white/35 ${
+          className={`w-[68px] sm:w-[74px] shrink-0 pl-2.5 pr-1.5 py-2 flex flex-col items-center justify-center text-center relative border-r border-dashed border-white/35 ${
             isSelected ? 'bg-primary-deep text-on-primary' : styles.stubBg
           }`}
         >
@@ -309,48 +308,37 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
           {/* Top & bottom coupon notches */}
           <span
             aria-hidden="true"
-            className={`absolute -top-2 -right-2 w-4 h-4 rounded-full border border-hairline-soft ${notchBgClass}`}
+            className={`absolute -top-1.5 -right-1.5 w-3 h-3 rounded-full border border-hairline-soft ${notchBgClass}`}
           />
           <span
             aria-hidden="true"
-            className={`absolute -bottom-2 -right-2 w-4 h-4 rounded-full border border-hairline-soft ${notchBgClass}`}
+            className={`absolute -bottom-1.5 -right-1.5 w-3 h-3 rounded-full border border-hairline-soft ${notchBgClass}`}
           />
 
-          <div className="w-7 h-7 rounded-lg bg-white/95 p-1 shadow-xs flex items-center justify-center mb-1">
+          <div className="w-5 h-5 rounded-md bg-white/95 p-0.5 shadow-xs flex items-center justify-center mb-1">
             <img src="/logo.png" alt="NextGen" className="w-full h-full object-contain" />
           </div>
-          <span className="text-sm sm:text-base font-extrabold tracking-tight leading-none tabular-nums">
+          <span className="text-xs sm:text-[13px] font-extrabold tracking-tight leading-none tabular-nums">
             {compactStub}
           </span>
-          <span className="text-[9px] font-bold uppercase tracking-wider mt-1 opacity-90">
+          <span className="text-[8px] font-bold uppercase tracking-wider mt-0.5 opacity-90">
             {isPercent ? 'Giảm %' : 'Giảm tiền'}
           </span>
         </div>
 
         {/* Right Details */}
-        <div className="flex-1 min-w-0 p-2.5 sm:p-3 flex flex-col justify-between gap-1">
-          <div className="flex items-start justify-between gap-2 min-w-0">
+        <div className="flex-1 min-w-0 p-2 sm:p-2.5 flex flex-col justify-between gap-1">
+          <div className="flex items-start justify-between gap-1.5 min-w-0">
             <div className="min-w-0 flex-1">
-              {voucherTitle && (
-                <div className="text-[11px] font-semibold text-charcoal truncate" title={voucherTitle}>
+              {voucherTitle ? (
+                <div className="text-xs font-semibold text-ink-deep line-clamp-1 leading-snug" title={voucherTitle}>
                   {voucherTitle}
                 </div>
-              )}
-              <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                <span className="font-mono font-bold text-xs text-ink-deep bg-surface-soft px-1.5 py-0.5 rounded border border-hairline-soft">
+              ) : (
+                <span className="font-mono font-bold text-xs text-ink-deep">
                   {voucher.code}
                 </span>
-                {canCopy && (
-                  <button
-                    type="button"
-                    onClick={handleCopy}
-                    title="Sao chép mã"
-                    className="p-1 rounded text-steel hover:text-primary hover:bg-surface-soft transition"
-                  >
-                    {copied ? <Check size={12} className="text-success" /> : <Copy size={12} />}
-                  </button>
-                )}
-              </div>
+              )}
             </div>
 
             {isSelected ? (
@@ -363,13 +351,29 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
                 {statusMeta.label}
               </span>
             ) : isEligibleByOrder ? (
-              <span className="shrink-0 text-[11px] font-bold text-primary bg-primary/10 px-2.5 py-0.5 rounded-full group-hover:bg-primary group-hover:text-on-primary transition-colors">
+              <span className="shrink-0 text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full group-hover:bg-primary group-hover:text-on-primary transition-colors">
                 Áp dụng
               </span>
             ) : (
               <span className="shrink-0 text-[10px] font-semibold text-steel bg-surface-soft px-2 py-0.5 rounded-full border border-hairline-soft">
                 Chưa đủ ĐK
               </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="font-mono font-bold text-[11px] text-ink-deep bg-surface-soft px-1.5 py-0.5 rounded border border-hairline-soft">
+              {voucher.code}
+            </span>
+            {canCopy && isSelectable && (
+              <button
+                type="button"
+                onClick={handleCopy}
+                title="Sao chép mã"
+                className="p-0.5 rounded text-steel hover:text-primary hover:bg-surface-soft transition"
+              >
+                {copied ? <Check size={11} className="text-success" /> : <Copy size={11} />}
+              </button>
             )}
           </div>
 
@@ -381,14 +385,8 @@ export const VoucherCard: React.FC<VoucherCardProps> = ({
             <span className="text-steel"> • Đơn từ {formatVND(minOrder)}</span>
           </div>
 
-          {!isEligibleByOrder && statusMeta.isUsable && missingAmount > 0 && (
-            <div className="text-[10px] font-medium text-attention">
-              Mua thêm {formatVND(missingAmount)} để áp dụng mã này
-            </div>
-          )}
-
           {/* HSD */}
-          <div className="flex items-center justify-end gap-2 text-[10px] text-steel pt-0.5">
+          <div className="flex items-center justify-end gap-2 text-[10px] text-steel">
             <span className="font-mono shrink-0">
               HSD: {formatVoucherShortDate(voucher.expiredAt)}
             </span>
