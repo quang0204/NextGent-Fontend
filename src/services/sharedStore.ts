@@ -1325,7 +1325,7 @@ export const sharedStore = {
     if (payload.voucherCode) {
       const cleanCode = payload.voucherCode.trim().toUpperCase();
       const v = vouchers.find(vc => vc.code === cleanCode);
-      if (v && v.isActive && v.usedCount < v.usageLimit) {
+      if (v && v.isActive && (v.usageLimit == null || v.usedCount < v.usageLimit)) {
         const nowMs = Date.now();
         const startMs = v.startAt ? new Date(v.startAt).getTime() : NaN;
         const endMs = v.expiredAt ? new Date(v.expiredAt).getTime() : NaN;

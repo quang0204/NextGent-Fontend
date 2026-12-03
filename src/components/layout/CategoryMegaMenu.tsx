@@ -15,6 +15,8 @@ import { productService } from '../../services/productService';
 import { categoryService, CategoryItem } from '../../services/categoryService';
 import { promotionService, ActivePromotion, ValidVoucherItem, selectTopBestVouchers } from '../../services/promotionService';
 import { formatVND } from '../common/PriceDisplay';
+import { VoucherCard } from '../common/VoucherCard';
+import { useToastStore } from '../../stores/toastStore';
 import { Product, Brand } from '../../types/product';
 import { resolveBrandLogo } from '../../utils/brandUtils';
 import {
@@ -184,13 +186,6 @@ export const CategoryMegaMenu: React.FC = () => {
     const legacyKey = resolveLegacyCategoryKey(activeRootCat);
     return (legacyKey && PRICE_RANGES_BY_LEGACY_KEY[legacyKey]) || DEFAULT_PRICE_RANGES;
   }, [activeRootCat]);
-
-  const formatVoucherDiscount = (vc: ValidVoucherItem): string => {
-    if (vc.discountType === 'PERCENT' || vc.discountType === 'PERCENTAGE') {
-      return `Giảm ${vc.discountValue}%`;
-    }
-    return `Giảm ${formatVND(vc.discountValue)}`;
-  };
 
   const topVouchers = useMemo(() => selectTopBestVouchers(validVouchers, 5), [validVouchers, isOpen]);
 
@@ -484,23 +479,16 @@ export const CategoryMegaMenu: React.FC = () => {
                     <div className="space-y-2">
                       {topVouchers.length > 0 ? (
                         topVouchers.map((vc) => (
-                          <div
+                          <VoucherCard
                             key={vc.voucherId}
-                            className="p-2.5 rounded-xl border border-dashed border-primary/40 bg-surface-soft/60 flex items-center justify-between gap-2 overflow-hidden min-w-0"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <span
-                                title={vc.code}
-                                className="inline-block max-w-full break-all font-mono font-bold text-primary text-xs bg-canvas px-2 py-0.5 rounded border border-primary/20"
-                              >
-                                {vc.code}
-                              </span>
-                              <div className="text-[10px] text-steel mt-1">
-                                Đơn từ {formatVND(vc.minOrderValue || 0)}
-                              </div>
-                            </div>
-                            <span className="font-bold text-ink-deep text-xs shrink-0">{formatVoucherDiscount(vc)}</span>
-                          </div>
+                            voucher={vc}
+                            variant="mini"
+                            onCopyCode={(copiedCode) =>
+                              useToastStore
+                                .getState()
+                                .showToast(`Đã sao chép mã ${copiedCode}`, 'success', 2000)
+                            }
+                          />
                         ))
                       ) : (
                         <div className="p-3 rounded-xl bg-surface-soft text-steel text-center text-[11px]">

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { promotionService } from '../../services/promotionService';
 import { PortalVoucher, PortalPromotion } from '../../types/portal';
 import { formatVND } from '../../components/common/PriceDisplay';
+import { VoucherCard } from '../../components/common/VoucherCard';
 import { PromotionCampaignModal } from '../../components/portal/PromotionCampaignModal';
 import { PortalPagination } from '../../components/portal/PortalPagination';
 import { useToastStore } from '../../stores/toastStore';
@@ -56,6 +57,8 @@ export const PortalPromotionsView: React.FC = () => {
 
   // Form add voucher
   const [code, setCode] = useState('');
+  const [voucherName, setVoucherName] = useState('');
+  const [togglingVoucherId, setTogglingVoucherId] = useState<number | null>(null);
   const MAX_VOUCHER_CODE_LENGTH = 15;
   const [discountType, setDiscountType] = useState<'FIXED' | 'PERCENT'>('FIXED');
   const [discountValue, setDiscountValue] = useState<number>(100000);
@@ -134,15 +137,16 @@ export const PortalPromotionsView: React.FC = () => {
       setVouchers(content.map(v => ({
         voucherId: v.voucherId,
         code: v.code,
+        voucherName: v.voucherName ?? null,
         discountType: (v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE') ? 'PERCENT' : 'FIXED',
-        discountValue: v.discountValue,
-        maxDiscount: v.maxDiscount || undefined,
-        minOrderValue: v.minOrderValue,
-        usageLimit: v.usageLimit,
-        usedCount: v.usedCount,
+        discountValue: Number(v.discountValue ?? 0),
+        maxDiscount: v.maxDiscount != null ? Number(v.maxDiscount) : undefined,
+        minOrderValue: Number(v.minOrderValue ?? 0),
+        usageLimit: v.usageLimit != null ? Number(v.usageLimit) : null,
+        usedCount: Number(v.usedCount ?? 0),
         startAt: v.startAt || '',
-        expiredAt: v.expiredAt,
-        isActive: v.isActive,
+        expiredAt: v.expiredAt || '',
+        isActive: Boolean(v.isActive),
       })));
       setVoucherTotalItems(res?.totalElements ?? content.length);
     } catch (err) {
@@ -202,6 +206,7 @@ export const PortalPromotionsView: React.FC = () => {
     }
     const res = await promotionService.createVoucher({
       code: cleanCode,
+      voucherName: voucherName.trim() || undefined,
       discountType,
       discountValue,
       maxDiscount: discountType === 'PERCENT' && maxDiscount > 0 ? maxDiscount : null,
@@ -218,6 +223,7 @@ export const PortalPromotionsView: React.FC = () => {
     }
 
     setCode('');
+    setVoucherName('');
     setVoucherError(null);
     setShowAddVoucherModal(false);
     if (voucherPage !== 1) {
@@ -230,12 +236,17 @@ export const PortalPromotionsView: React.FC = () => {
 
   // API 6.9: PATCH /api/v1/admin/vouchers/{id}/toggle
   const handleToggleVoucher = async (id: number) => {
-    const res = await promotionService.toggleVoucherStatus(id);
-    if (!res.success) {
-      useToastStore.getState().showToast(res.message || 'Không thể thay đổi trạng thái Voucher.', 'error');
-      return;
+    setTogglingVoucherId(id);
+    try {
+      const res = await promotionService.toggleVoucherStatus(id);
+      if (!res.success) {
+        useToastStore.getState().showToast(res.message || 'Không thể thay đổi trạng thái Voucher.', 'error');
+        return;
+      }
+      loadVouchers();
+    } finally {
+      setTogglingVoucherId(null);
     }
-    loadVouchers();
   };
 
   // API 6.4: PUT /api/v1/admin/promotions/{id}/status
@@ -525,91 +536,28 @@ export const PortalPromotionsView: React.FC = () => {
         </div>
 
         {/* Voucher Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3.5">
           {vouchers.length === 0 ? (
-            <div className="col-span-full p-8 text-center text-slate-400 bg-surface-soft/40 rounded-xl border border-hairline-soft">
+            <div className="col-span-full p-8 text-center text-steel bg-surface-soft/40 rounded-xl border border-hairline-soft">
               Chưa có mã giảm giá nào.
             </div>
           ) : (
-            vouchers.map(v => {
-              const isPercent = v.discountType === 'PERCENT' || (v.discountType as any) === 'PERCENTAGE';
-              const isExpired = isTimePassed(v.expiredAt);
-              const isEffectiveActive = v.isActive && !isExpired;
-              const statusLabel = isExpired
-                ? 'HẾT THỜI GIAN'
-                : v.isActive
-                  ? 'ĐANG KÍCH HOẠT'
-                  : 'TẠM TẮT';
-              const statusBadgeClass = isExpired
-                ? 'bg-critical/10 text-critical border border-critical/30 cursor-not-allowed'
-                : v.isActive
-                  ? 'bg-success/10 text-success border border-success/30 hover:bg-critical/10 hover:text-critical'
-                  : 'bg-surface-soft text-steel border border-hairline-soft hover:bg-success/10 hover:text-success';
-              return (
-                <div 
-                  key={v.voucherId} 
-                  className={`p-4 rounded-xl border relative transition-all overflow-hidden min-w-0 ${
-                    isEffectiveActive? 'border-hairline-soft bg-canvas hover:shadow-sm': 'border-hairline-soft bg-surface-soft opacity-60'
-                  }`}
-                >
-                  <div className="flex items-start justify-between mb-2 gap-2 min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
-                      <span
-                        title={v.code}
-                        className="font-mono text-sm font-bold text-ink-deep bg-surface-soft px-2.5 py-0.5 rounded-lg border border-hairline-soft max-w-full break-all"
-                      >
-                        {v.code}
-                      </span>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
-                        isPercent
-                          ? 'bg-primary/10 text-primary border-primary/30'
-                          : 'bg-attention/10 text-attention border-attention/30'
-                      }`}>
-                        {isPercent ? 'Giảm %' : 'Giảm tiền'}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={isExpired}
-                      onClick={() => !isExpired && handleToggleVoucher(v.voucherId)}
-                      title={isExpired ? 'Voucher đã hết thời gian sử dụng' : (v.isActive ? 'Tạm tắt voucher' : 'Kích hoạt voucher')}
-                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full transition shrink-0 ${statusBadgeClass}`}
-                    >
-                      {statusLabel}
-                    </button>
-                  </div>
-
-                  <div className="space-y-1 text-xs">
-                    <div className="font-bold text-charcoal">
-                      Mức giảm:{' '}
-                      <span className="text-ink-deep font-bold">
-                        {isPercent ? `${v.discountValue}%` : formatVND(v.discountValue)}
-                      </span>
-                      {isPercent && v.maxDiscount ? (
-                        <span className="text-[11px] font-normal text-steel"> (Tối đa {formatVND(v.maxDiscount)})</span>
-                      ) : null}
-                    </div>
-                    <div className="text-steel text-[11px]">
-                      Đơn tối thiểu: <strong>{formatVND(v.minOrderValue)}</strong>
-                    </div>
-                    <div className="text-steel text-[11px]">
-                      Lượt dùng: <strong className="text-charcoal">{v.usedCount}</strong> / {v.usageLimit} lượt
-                    </div>
-                    <div className="text-steel text-[10px] font-mono pt-1.5 border-t border-hairline-soft/60 space-y-0.5">
-                      <div className="flex items-center gap-1">
-                        <Calendar size={11} className="text-primary shrink-0" />
-                        <span>Bắt đầu: <strong className="text-charcoal">{formatDateTimeDisplay(v.startAt)}</strong></span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Clock size={11} className="text-attention shrink-0" />
-                        <span>Kết thúc: <strong className="text-charcoal">{formatDateTimeDisplay(v.expiredAt)}</strong></span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
+            vouchers.map((v) => (
+              <VoucherCard
+                key={v.voucherId}
+                voucher={v}
+                variant="portal"
+                nowMs={nowMs}
+                onToggleActive={handleToggleVoucher}
+                isToggling={togglingVoucherId === v.voucherId}
+                onCopyCode={(copiedCode) =>
+                  useToastStore
+                    .getState()
+                    .showToast(`Đã sao chép mã ${copiedCode}`, 'success', 2000)
+                }
+                notchBgClass="bg-canvas"
+              />
+            ))
           )}
         </div>
 
@@ -674,17 +622,30 @@ export const PortalPromotionsView: React.FC = () => {
             )}
 
             <form onSubmit={handleAddVoucher} className="space-y-3.5">
-              <div>
-                <label className="block font-bold text-charcoal mb-1">Mã Voucher (Code): <span className="text-critical">*</span></label>
-                <input
-                  type="text"
-                  required
-                  maxLength={MAX_VOUCHER_CODE_LENGTH}
-                  placeholder="Ví dụ: SALE100, VIP10, TET2026..."
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.slice(0, MAX_VOUCHER_CODE_LENGTH))}
-                  className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-ink font-mono font-bold uppercase focus:border-2 focus:border-fb-blue focus:outline-none"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-charcoal mb-1">Mã Voucher (Code): <span className="text-critical">*</span></label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={MAX_VOUCHER_CODE_LENGTH}
+                    placeholder="Ví dụ: SALE100, VIP10..."
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.slice(0, MAX_VOUCHER_CODE_LENGTH))}
+                    className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-ink font-mono font-bold uppercase focus:border-2 focus:border-fb-blue focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-charcoal mb-1">Tên Voucher:</label>
+                  <input
+                    type="text"
+                    maxLength={255}
+                    placeholder="Ví dụ: Ưu đãi khách hàng mới..."
+                    value={voucherName}
+                    onChange={(e) => setVoucherName(e.target.value)}
+                    className="w-full h-10 bg-canvas border border-hairline rounded-lg px-3 text-ink focus:border-2 focus:border-fb-blue focus:outline-none"
+                  />
+                </div>
               </div>
 
               {/* Chọn loại giảm giá: FIXED (Amount) hoặc PERCENT (%) */}

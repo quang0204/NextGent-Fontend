@@ -46,11 +46,12 @@ export interface StockMovementRecord {
 export interface PortalVoucher {
   voucherId: number;
   code: string;
+  voucherName?: string | null;
   discountType: 'FIXED' | 'PERCENT';
   discountValue: number;
-  maxDiscount?: number;
+  maxDiscount?: number | null;
   minOrderValue: number;
-  usageLimit: number;
+  usageLimit: number | null;
   usedCount: number;
   startAt: string;
   expiredAt: string;
