@@ -115,7 +115,7 @@ export const FaqSupportPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       
       {/* Header */}
       <div className="text-center space-y-2">
@@ -129,10 +129,10 @@ export const FaqSupportPage: React.FC = () => {
       </div>
 
       {/* Grid: FAQ Accordion Left & Ticket Form Right */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
-        {/* Accordion FAQ (7 cols) */}
-        <div className="md:col-span-7 space-y-3.5">
+        {/* Accordion FAQ (8 cols) */}
+        <div className="lg:col-span-8 space-y-3.5">
           <h3 className="font-bold text-xs text-ink-deep uppercase tracking-wider pb-3 border-b border-hairline-soft">
             Các câu hỏi thường gặp nhất
           </h3>
@@ -203,8 +203,8 @@ export const FaqSupportPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Support Ticket Form (5 cols) */}
-        <div className="md:col-span-5 bg-canvas border border-hairline-soft rounded-xxl p-6 sm:p-8 shadow-sticky space-y-5">
+        {/* Support Ticket Form (4 cols) */}
+        <div className="lg:col-span-4 bg-canvas border border-hairline-soft rounded-xxl p-6 sm:p-7 shadow-sticky space-y-5 lg:sticky lg:top-24">
           <h3 className="font-bold text-xs text-ink-deep uppercase tracking-wider pb-3 border-b border-hairline-soft flex items-center gap-2">
             <Send size={15} className="text-primary" />
             <span>Gửi yêu cầu hỗ trợ</span>
