@@ -1,213 +1,135 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { 
-  Phone, 
-  Mail, 
-  MapPin, 
-  ShieldCheck, 
-  CreditCard, 
-  RotateCcw, 
-  Truck, 
-  Headphones,
-  GraduationCap,
-  Award,
-  CheckCircle2,
-  ChevronRight,
-  QrCode,
-  Wallet
-} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import DoodleCrewFooter, {
+  CrewMember,
+  FooterAction,
+  FooterColumn,
+  FooterLink,
+} from '../ui/doodle-crew-footer';
+import { useThemeStore } from '../../stores/themeStore';
+
+// 7 chữ cái của "NEXTGEN" (index 0..6)
+const NEXTGEN_CREW: CrewMember[] = [
+  { kind: 'yeti', letter: 0, seat: 'front', offset: -0.3, name: 'Bruno', says: 'Săn flash sale chưa bạn ơi?' },
+  { kind: 'bird', letter: 1, seat: 'top', offset: 0.02, name: 'Pip', says: 'Giao hỏa tốc 2H nội thành!' },
+  { kind: 'mushroom', letter: 2, seat: 'front', offset: 0.1, scale: 0.95, name: 'Morel', says: 'Đổi trả 1-1 trong 7 ngày nhé.' },
+  { kind: 'kid', letter: 3, seat: 'top', offset: -0.04, name: 'Juno', says: 'Hàng chính hãng 100% tại NextGen!' },
+  { kind: 'ghost', letter: 5, seat: 'behind', offset: 0, name: 'Boo', says: 'Ú òa! Có voucher giảm giá kìa.' },
+  { kind: 'cat', letter: 6, seat: 'front', offset: 0.38, flip: true, name: 'Patch', says: 'Meow~ Thêm vào giỏ ngay đi!' },
+];
 
 export const Footer: React.FC = () => {
+  const navigate = useNavigate();
+  const theme = useThemeStore((s) => s.theme);
+
+  const spaLink = (label: string, to: string): FooterLink => ({
+    label,
+    href: to,
+    onClick: (e) => {
+      e.preventDefault();
+      navigate(to);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+  });
+
+  const columns: FooterColumn[] = [
+    {
+      title: 'Khám phá',
+      links: [
+        spaLink('Tất cả sản phẩm', '/products'),
+        spaLink('So sánh cấu hình', '/compare'),
+        spaLink('Danh sách yêu thích', '/wishlist'),
+        spaLink('Giỏ hàng của tôi', '/cart'),
+      ],
+    },
+    {
+      title: 'Chính sách',
+      links: [
+        spaLink('Bảo hành chính hãng', '/faq'),
+        spaLink('Đổi trả 1-1 trong 7 ngày', '/orders'),
+        spaLink('Giao nhận & COD / QR', '/faq'),
+        spaLink('Tra cứu đơn & vận đơn', '/orders'),
+      ],
+    },
+    {
+      title: 'Hỗ trợ',
+      links: [
+        spaLink('Câu hỏi thường gặp', '/faq'),
+        { label: 'Tổng đài: 1800 6018', href: 'tel:18006018' },
+        { label: 'Email: hou.edu.vn', href: 'mailto:hou.edu.vn' },
+        { label: 'Kho Hà Nội & TP.HCM' },
+      ],
+    },
+    {
+      title: 'Khóa luận CNTT',
+      links: [
+        { label: 'ĐH Mở Hà Nội (HOU)' },
+        { label: 'Khoa CNTT • 2022–2026' },
+        { label: 'Mã: KLVLVHHK1262704' },
+        { label: 'Hội đồng chấm 2026' },
+      ],
+    },
+  ];
+
+  const actions: FooterAction[] = [
+    {
+      label: 'Tra cứu đơn hàng',
+      icon: 'plane',
+      variant: 'outline',
+      onClick: () => {
+        navigate('/orders');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+    },
+    {
+      label: 'Khám phá sản phẩm',
+      icon: 'bolt',
+      variant: 'solid',
+      onClick: () => {
+        navigate('/products');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+    },
+  ];
+
+  const legal: FooterLink[] = [
+    spaLink('Bảo mật', '/faq'),
+    spaLink('Điều khoản', '/faq'),
+    spaLink('Hỗ trợ CSKH', '/faq'),
+  ];
+
+  const socials: FooterLink[] = [
+    { label: '1800 6018', href: 'tel:18006018' },
+    { label: 'Giao nhanh 2H' },
+    { label: 'Viettel Post' },
+    { label: 'GHTK' },
+  ];
+
   return (
-    <footer className="bg-canvas border-t border-hairline-soft mt-16 text-sm text-steel">
-      
-      {/* Main Footer Links (DESIGN-meta footer-region) */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-4 gap-8 lg:gap-10">
-        
-        {/* Col 1: Thương hiệu & Thông tin liên hệ */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-3">
-            <img 
-              src="/logo.png" 
-              alt="NextGen"
-              loading="lazy"
-              decoding="async"
-              className="w-10 h-10 rounded-lg object-contain border border-hairline-soft" 
-            />
-            <div className="flex flex-col">
-              <span className="text-lg font-bold text-ink-deep tracking-tight leading-none">
-                Next<span className="text-primary">Gen</span>
-              </span>
-              <span className="text-[11px] text-steel font-medium mt-0.5">
-                Hệ thống bán lẻ công nghệ
-              </span>
-            </div>
-          </div>
-          <p className="text-xs text-charcoal leading-relaxed">
-            Hệ thống bán lẻ thiết bị di động chuẩn hóa thương mại điện tử, tối ưu hóa quy trình giữ chỗ kho khả dụng và kiểm soát vận hành thời gian thực.
-          </p>
-          <div className="text-xs space-y-2.5 pt-1">
-            <div className="flex items-start gap-2.5 text-charcoal">
-              <MapPin size={15} className="text-primary flex-shrink-0 mt-0.5" />
-              <span>Kho trung tâm: Hà Nội & TP. Hồ Chí Minh</span>
-            </div>
-            <a 
-              href="tel:18006018" 
-              className="flex items-center gap-2.5 text-charcoal hover:text-primary font-medium transition-colors"
-            >
-              <Phone size={15} className="text-success flex-shrink-0" />
-              <span>Tổng đài CSKH: <strong className="text-ink-deep">1800 6018</strong> (Miễn phí)</span>
-            </a>
-            <a 
-              href="mailto:hou.edu.vn" 
-              className="flex items-center gap-2.5 text-charcoal hover:text-primary transition-colors"
-            >
-              <Mail size={15} className="text-primary flex-shrink-0" />
-              <span>hou.edu.vn</span>
-            </a>
-          </div>
-        </div>
-
-        {/* Col 2: Chính sách & Dịch vụ */}
-        <div>
-          <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-4 flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-            Chính sách & Dịch vụ
-          </h4>
-          <ul className="space-y-2.5 text-xs text-charcoal">
-            <li>
-              <Link to="/faq" className="hover:text-primary hover:translate-x-1 transition-all inline-flex items-center gap-1.5 group">
-                <ChevronRight size={12} className="text-hairline group-hover:text-primary transition-colors" />
-                <span>Chính sách bảo hành thiết bị chính hãng</span>
-              </Link>
-            </li>
-            <li>
-              <Link to="/orders" className="hover:text-primary hover:translate-x-1 transition-all inline-flex items-center gap-1.5 group">
-                <ChevronRight size={12} className="text-hairline group-hover:text-primary transition-colors" />
-                <span>Quy trình đổi trả 1-1 trong 7 ngày</span>
-              </Link>
-            </li>
-            <li>
-              <Link to="/faq" className="hover:text-primary transition-colors inline-flex items-center gap-1.5 group">
-                <ChevronRight size={12} className="text-hairline group-hover:text-primary transition-colors" />
-                <span>Chính sách giao nhận & thanh toán khi nhận hàng</span>
-              </Link>
-            </li>
-            <li>
-              <Link to="/orders" className="hover:text-primary transition-colors inline-flex items-center gap-1.5 group">
-                <ChevronRight size={12} className="text-hairline group-hover:text-primary transition-colors" />
-                <span>Đơn hàng của tôi & Tra cứu vận đơn</span>
-              </Link>
-            </li>
-            <li>
-              <Link to="/faq" className="hover:text-primary transition-colors inline-flex items-center gap-1.5 group">
-                <ChevronRight size={12} className="text-primary font-bold transition-colors" />
-                <span className="font-semibold text-ink-deep">Câu hỏi thường gặp & Chăm sóc khách hàng</span>
-              </Link>
-            </li>
-          </ul>
-        </div>
-
-        {/* Col 3: Thanh toán & Vận chuyển */}
-        <div className="space-y-5">
-          <div>
-            <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-3 flex items-center gap-2">
-              <CreditCard size={14} className="text-primary" />
-              Phương thức thanh toán
-            </h4>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <span className="px-2.5 py-1.5 bg-surface-soft/80 border border-hairline-soft rounded-lg font-medium text-ink flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                Tiền mặt khi nhận
-              </span>
-              <span className="px-2.5 py-1.5 bg-surface-soft/80 border border-hairline-soft rounded-lg font-medium text-ink flex items-center gap-1.5">
-                <QrCode size={12} className="text-primary" />
-                Chuyển khoản QR
-              </span>
-            </div>
-          </div>
-
-          <div>
-            <h4 className="text-xs font-bold text-ink-deep uppercase tracking-wider mb-2.5 flex items-center gap-2">
-              <Truck size={14} className="text-primary" />
-              Đơn vị vận chuyển liên kết
-            </h4>
-            <p className="text-xs text-charcoal leading-relaxed mb-2">
-              Hợp tác đối tác giao vận hàng đầu: Hỏa tốc 2H nội thành, Viettel Post, Giao Hàng Tiết Kiệm (GHTK) phủ sóng 63 tỉnh thành.
-            </p>
-            <div className="flex items-center gap-2 text-[10px] text-steel font-bold flex-wrap">
-              <span className="bg-surface-soft px-2 py-0.5 rounded border border-hairline-soft">Giao nhanh 2H</span>
-              <span className="bg-surface-soft px-2 py-0.5 rounded border border-hairline-soft">Viettel Post</span>
-              <span className="bg-surface-soft px-2 py-0.5 rounded border border-hairline-soft">GHTK Toàn quốc</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Col 4: Thông tin Khóa luận Tốt nghiệp CNTT */}
-        <div className="rounded-xl border border-hairline-soft bg-surface-soft p-5">
-          {/* Academic Header Badge */}
-          <div className="flex items-center gap-2.5 mb-3">
-            <div className="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center">
-              <GraduationCap size={18} />
-            </div>
-            <div>
-              <span className="text-[11px] font-semibold text-primary block leading-none">
-                Khóa luận Tốt nghiệp
-              </span>
-              <h4 className="font-semibold text-ink-deep text-xs mt-1">
-                Cử nhân Công nghệ Thông tin
-              </h4>
-            </div>
-          </div>
-
-          {/* University & Faculty */}
-          <div className="space-y-0.5 mb-3 pb-3 border-b border-hairline-soft text-xs">
-            <div className="font-semibold text-ink-deep">
-              Trường Đại học Mở Hà Nội
-            </div>
-            <div className="text-steel text-[11px]">
-              Khoa Công nghệ Thông tin
-            </div>
-          </div>
-
-          {/* Thesis Code Chip */}
-          <div className="bg-canvas border border-hairline-soft rounded-lg p-2.5 mb-3">
-            <div className="text-[10px] text-steel font-medium mb-1 flex items-center justify-between">
-              <span>Mã đề tài nghiên cứu:</span>
-              <CheckCircle2 size={12} className="text-success" />
-            </div>
-            <div className="font-mono font-bold text-ink-deep text-xs tracking-wider select-all bg-surface-soft px-2 py-1 rounded border border-hairline-soft inline-block w-full text-center">
-              KLVLVHHK1262704
-            </div>
-          </div>
-
-          {/* Academic Footer Tag */}
-          <div className="mt-3 pt-2.5 border-t border-hairline-soft flex items-center justify-between text-[11px] text-steel">
-            <span>Niên khóa: <strong>2022 - 2026</strong></span>
-            <span className="text-primary font-semibold">Hội đồng chấm 2026</span>
-          </div>
-        </div>
-
-      </div>
-
-      {/* Bản quyền & Trạng thái hệ thống */}
-      <div className="bg-surface-soft/50 py-4 px-4 sm:px-6 border-t border-hairline-soft">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-steel">
-          <div>
-            © 2026 NextGen. Nền tảng bán lẻ thiết bị di động chính hãng.
-          </div>
-          <div className="flex items-center gap-4 text-[11px] flex-wrap justify-center">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span>Hệ thống trực tuyến 24/7</span>
-            </span>
-            <span className="text-hairline">|</span>
-            <span>Kết nối mã hóa an toàn</span>
-            <span className="text-hairline">|</span>
-            <span className="font-mono font-semibold text-ink-deep">Phiên bản 2.0</span>
-          </div>
-        </div>
-      </div>
-    </footer>
+    <div className="w-full mt-16 border-t border-hairline-soft">
+      <DoodleCrewFooter
+        wordmark="NEXTGEN"
+        brand="NextGen"
+        blurb="Hệ thống bán lẻ thiết bị di động chính hãng — giữ chỗ kho thời gian thực, thanh toán COD & QR, giao nhanh 2H toàn quốc."
+        tagline="Công nghệ chính hãng, trải nghiệm mua sắm mượt mà cho thế hệ mới."
+        columns={columns}
+        actions={actions}
+        copyright="© 2026 NextGen. Nền tảng bán lẻ thiết bị di động chính hãng."
+        legal={legal}
+        socials={socials}
+        backToTop
+        backToTopLabel="Lên đầu trang"
+        crew={NEXTGEN_CREW}
+        doodles={['bolt', 'star', 'sparkle', 'flame', 'heart', 'plane', 'star', 'bolt']}
+        doodleCount={12}
+        preset={theme === 'dark' ? 'night' : 'paper'}
+        palette={
+          theme === 'dark'
+            ? { background: '#0e1116', ink: '#f4f1ea', accent: '#3b82f6' }
+            : { background: '#ffffff', ink: '#0f172a', accent: '#2563eb' }
+        }
+        height="720px"
+      />
+    </div>
   );
 };

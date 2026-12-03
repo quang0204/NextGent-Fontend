@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "inter",
+        "createdAt": "2026-12-03T04:52:50.729Z",
+        "reason": "User-provided DoodleCrewFooter component snippet uses Inter in its fallback font stack"
+      }
+    ]
+  }
+}
