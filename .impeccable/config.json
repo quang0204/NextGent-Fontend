@@ -17,6 +17,11 @@
         ],
         "createdAt": "2026-12-03T05:58:08.840Z",
         "reason": "User-provided Slide-to-Pay component uses animated shimmer gradient-text to indicate swipe direction"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-03T08:42:15.252Z"
       }
     ]
   }
