@@ -20,6 +20,7 @@ import {
   getOrderReturnTimeEligibility
 } from '../utils/orderFormatters';
 import { ReviewImageUploader, ReviewImageFile } from '../components/common/ReviewImageUploader';
+import { AnimatedStarPicker } from '../components/ui/animated-star-picker';
 import { 
   Search, 
   Package, 
@@ -2943,33 +2944,12 @@ export const OrderTrackingPage: React.FC = () => {
             )}
 
             {/* Star Selector */}
-            <div className="space-y-1.5">
-              <label className="font-bold text-charcoal block">Mức độ hài lòng của bạn:</label>
-              <div className="flex items-center gap-1.5">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <button
-                    key={star}
-                    type="button"
-                    aria-label={`Đánh giá ${star} sao`}
-                    aria-pressed={star <= reviewRating}
-                    onClick={() => setReviewRating(star)}
-                    className="p-1 transition-transform hover:scale-110 cursor-pointer"
-                  >
-                    <Star
-                      size={24}
-                      className={star <= reviewRating ? 'fill-attention text-attention' : 'text-hairline'}
-                    />
-                  </button>
-                ))}
-                <span className="ml-2 font-bold text-ink-deep text-xs">
-                  {reviewRating === 5 && 'Tuyệt vời (5 sao)'}
-                  {reviewRating === 4 && 'Rất tốt (4 sao)'}
-                  {reviewRating === 3 && 'Bình thường (3 sao)'}
-                  {reviewRating === 2 && 'Chưa hài lòng (2 sao)'}
-                  {reviewRating === 1 && 'Kém (1 sao)'}
-                </span>
-              </div>
-            </div>
+            <AnimatedStarPicker
+              label="Mức độ hài lòng của bạn:"
+              value={reviewRating}
+              onChange={setReviewRating}
+              size="md"
+            />
 
             {/* Comment */}
             <div className="space-y-1.5">

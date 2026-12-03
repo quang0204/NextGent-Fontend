@@ -12,6 +12,7 @@ import { PriceDisplay, formatVND } from '../components/common/PriceDisplay';
 import { FlashSaleCountdown } from '../components/common/FlashSaleCountdown';
 import { RatingStars } from '../components/common/RatingStars';
 import { RatingDistributionCard } from '../components/ui/rating-distribution-card';
+import { AnimatedStarPicker } from '../components/ui/animated-star-picker';
 import { flyToCart } from '../utils/flyToCart';
 import { VariantSelector } from '../components/product/VariantSelector';
 import { ProductSpecsTable } from '../components/product/ProductSpecsTable';
@@ -68,6 +69,8 @@ export const ProductDetailPage: React.FC = () => {
   const [ratingScore, setRatingScore] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [selectedReviewStar, setSelectedReviewStar] = useState<number | null>(null);
+  const [helpfulReviewIds, setHelpfulReviewIds] = useState<Record<number, boolean>>({});
 
   const [flashSaleEndAt, setFlashSaleEndAt] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -814,6 +817,8 @@ export const ProductDetailPage: React.FC = () => {
           <RatingDistributionCard
             averageRating={currentAverageRating}
             totalReviews={currentReviewCount}
+            selectedStar={selectedReviewStar}
+            onSelectStar={setSelectedReviewStar}
             distribution={[
               reviews.filter((r) => Math.round(Number(r.rating) || 0) === 5).length,
               reviews.filter((r) => Math.round(Number(r.rating) || 0) === 4).length,
@@ -837,27 +842,12 @@ export const ProductDetailPage: React.FC = () => {
             <h4 className="font-bold text-ink-deep text-sm">Đánh giá sản phẩm {product.name}</h4>
             
             {/* Star selector */}
-            <div className="flex items-center gap-2.5">
-              <span className="font-semibold text-charcoal">Chọn số sao:</span>
-              <div className="flex gap-1" role="group" aria-label="Chọn số sao đánh giá">
-                {[1, 2, 3, 4, 5].map((s) => (
-                  <button
-                    type="button"
-                    key={s}
-                    onClick={() => setRatingScore(s)}
-                    aria-label={`Đánh giá ${s} sao`}
-                    aria-pressed={s === ratingScore}
-                    className="p-1 hover:scale-110 transition-transform"
-                  >
-                    <Star
-                      size={18}
-                      className={s <= ratingScore? 'fill-warning text-warning': 'text-hairline'}
-                    />
-                  </button>
-                ))}
-              </div>
-              <span className="text-charcoal font-bold">({ratingScore} sao)</span>
-            </div>
+            <AnimatedStarPicker
+              label="Chọn số sao:"
+              value={ratingScore}
+              onChange={setRatingScore}
+              size="sm"
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -923,79 +913,142 @@ export const ProductDetailPage: React.FC = () => {
           </form>
         )}
 
+        {/* Filter status bar for reviews */}
+        {currentReviewCount > 0 && (
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-ink-deep">
+              {selectedReviewStar
+                ? `Đánh giá ${selectedReviewStar} sao (${reviews.filter((r) => Math.round(Number(r.rating) || 0) === selectedReviewStar).length})`
+                : `Tất cả đánh giá (${reviews.length})`}
+            </span>
+            {selectedReviewStar !== null && (
+              <button
+                type="button"
+                onClick={() => setSelectedReviewStar(null)}
+                className="text-[11px] font-bold text-primary hover:underline"
+              >
+                Xem tất cả sao
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Reviews List */}
-        <div className="divide-y divide-hairline-soft">
-          {reviews.map((rev) => (
-            <div key={rev.reviewId} className="py-4 space-y-2 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-surface-soft font-bold text-ink flex items-center justify-center border border-hairline-soft">
-                    {rev.userName.charAt(0)}
-                  </div>
-                  <div>
-                    <strong className="text-ink-deep block font-bold">{rev.userName}</strong>
-                    <div className="flex items-center gap-2 text-[10px] text-steel">
-                      <span>{rev.userPhoneMasked}</span>
-                      <span>•</span>
-                      <span>{rev.createdAt.split('T')[0]}</span>
+        <div className="space-y-3" aria-live="polite">
+          {(() => {
+            const visibleReviews = selectedReviewStar
+              ? reviews.filter((r) => Math.round(Number(r.rating) || 0) === selectedReviewStar)
+              : reviews;
+            if (selectedReviewStar && visibleReviews.length === 0) {
+              return (
+                <div className="py-8 text-center text-xs text-steel bg-surface-soft/50 rounded-2xl border border-hairline-soft">
+                  Chưa có đánh giá {selectedReviewStar} sao nào cho sản phẩm này.
+                </div>
+              );
+            }
+            return visibleReviews.map((rev, idx) => {
+              const isHelpful = Boolean(helpfulReviewIds[rev.reviewId]);
+              return (
+                <article
+                  key={`${selectedReviewStar ?? 'all'}-${rev.reviewId}`}
+                  style={{ animationDelay: `${Math.min(idx, 8) * 60}ms` }}
+                  className="ng-rv261-card p-4 rounded-2xl bg-surface-soft/50 border border-hairline-soft space-y-2.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-full bg-canvas font-bold text-ink flex items-center justify-center border border-hairline-soft">
+                        {rev.userName.charAt(0)}
+                      </div>
+                      <div>
+                        <strong className="text-ink-deep block font-bold">{rev.userName}</strong>
+                        <div className="flex items-center gap-2 text-[10px] text-steel">
+                          <span>{rev.userPhoneMasked}</span>
+                          <span>•</span>
+                          <span>{rev.createdAt.split('T')[0]}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {rev.isBuyerVerified && (
+                        <span className="text-[10px] font-bold text-success bg-canvas px-2.5 py-1 rounded-full border border-success/30 flex items-center gap-1">
+                          <UserCheck size={12} />
+                          <span>Đã mua hàng</span>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        aria-pressed={isHelpful}
+                        onClick={() =>
+                          setHelpfulReviewIds((prev) => ({
+                            ...prev,
+                            [rev.reviewId]: !prev[rev.reviewId],
+                          }))
+                        }
+                        className="ng-rv261-hp"
+                      >
+                        <svg viewBox="0 0 10 10" aria-hidden="true">
+                          <path
+                            d="M1.5 4.5h1.6v4H1.5zM3.1 8.5h3.8l1.5-3.4-.4-.8H5.6l.4-2.2-.6-.6L3.1 4.5"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.1"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span>Hữu ích{isHelpful ? ' (1)' : ''}</span>
+                      </button>
                     </div>
                   </div>
-                </div>
 
-                {rev.isBuyerVerified && (
-                  <span className="text-[10px] font-bold text-success bg-surface-soft px-3 py-1 rounded-full border border-success/30 flex items-center gap-1.5">
-                    <UserCheck size={12} />
-                    <span>Đã mua hàng tại NextGen Smart Tech</span>
-                  </span>
-                )}
-              </div>
-
-              {/* Star rating */}
-              <div className="flex items-center text-warning">
-                {[1, 2, 3, 4, 5].map((s) => (
-                  <Star
-                    key={s}
-                    size={13}
-                    className={s <= rev.rating? 'fill-warning text-warning': 'text-hairline'}
-                  />
-                ))}
-              </div>
-
-              <p className="text-charcoal leading-relaxed">{rev.comment}</p>
-
-              {/* Real attached images */}
-              {rev.images && rev.images.length > 0 && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {rev.images.map((img, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => window.open(img, '_blank', 'noopener,noreferrer')}
-                      aria-label={`Xem ảnh đánh giá thực tế ${i + 1} kích thước lớn`}
-                      title="Nhấn để xem ảnh gốc kích thước lớn"
-                      className="rounded-xl overflow-hidden border border-hairline-soft shadow-xs cursor-pointer hover:opacity-90 transition hover:scale-105"
-                    >
-                      <img
-                        src={img}
-                        alt={`Ảnh đánh giá thực tế ${i + 1}`}
-                        className="w-16 h-16 sm:w-20 sm:h-20 object-cover block"
+                  {/* Star rating */}
+                  <div className="flex items-center text-warning">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star
+                        key={s}
+                        size={13}
+                        className={s <= rev.rating ? 'fill-warning text-warning' : 'text-hairline'}
                       />
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* Store reply */}
-              {rev.storeReply && (
-                <div className="ml-4 p-3.5 bg-surface-soft border-l-2 border-primary rounded-r-lg text-[11px] text-charcoal space-y-1">
-                  <div className="font-bold text-ink-deep flex items-center gap-1">
-                    <span>Phản hồi từ Quản trị viên NextGen Smart Tech:</span>
+                    ))}
                   </div>
-                  <p>{rev.storeReply}</p>
-                </div>
-              )}
-            </div>
-          ))}
+
+                  <p className="text-charcoal leading-relaxed">{rev.comment}</p>
+
+                  {/* Real attached images */}
+                  {rev.images && rev.images.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {rev.images.map((img, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => window.open(img, '_blank', 'noopener,noreferrer')}
+                          aria-label={`Xem ảnh đánh giá thực tế ${i + 1} kích thước lớn`}
+                          title="Nhấn để xem ảnh gốc kích thước lớn"
+                          className="rounded-xl overflow-hidden border border-hairline-soft shadow-xs cursor-pointer hover:opacity-90 transition hover:scale-105"
+                        >
+                          <img
+                            src={img}
+                            alt={`Ảnh đánh giá thực tế ${i + 1}`}
+                            className="w-16 h-16 sm:w-20 sm:h-20 object-cover block"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Store reply */}
+                  {rev.storeReply && (
+                    <div className="ml-4 p-3.5 bg-canvas border-l-2 border-primary rounded-r-lg text-[11px] text-charcoal space-y-1">
+                      <div className="font-bold text-ink-deep flex items-center gap-1">
+                        <span>Phản hồi từ Quản trị viên NextGen Smart Tech:</span>
+                      </div>
+                      <p>{rev.storeReply}</p>
+                    </div>
+                  )}
+                </article>
+              );
+            });
+          })()}
         </div>
       </section>
 

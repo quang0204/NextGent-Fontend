@@ -5,6 +5,9 @@ export interface RatingDistributionCardProps {
   totalReviews: number;
   /** Counts ordered from 5 stars down to 1 star: [c5, c4, c3, c2, c1] */
   distribution: [number, number, number, number, number];
+  /** Currently selected star filter (1..5) or null for all */
+  selectedStar?: number | null;
+  onSelectStar?: (star: number | null) => void;
   className?: string;
 }
 
@@ -51,6 +54,8 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> = ({
   averageRating,
   totalReviews,
   distribution,
+  selectedStar = null,
+  onSelectStar,
   className = '',
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -152,7 +157,7 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> = ({
         </div>
 
         <ul
-          className={`ng-r446-ls ${hoveredIdx !== null ? 'is-hov' : ''}`}
+          className={`ng-r446-ls ${hoveredIdx !== null || selectedStar !== null ? 'is-hov' : ''}`}
           aria-label="Phân bổ đánh giá theo số sao"
           onPointerLeave={() => setHoveredIdx(null)}
         >
@@ -160,16 +165,30 @@ export const RatingDistributionCard: React.FC<RatingDistributionCardProps> = ({
             const star = 5 - k;
             const percent = safeTotal > 0 ? Math.round((count / safeTotal) * 100) : 0;
             const ratio = count > 0 ? count / maxCount : 0;
-            const isOn = hoveredIdx === k;
+            const isSelected = selectedStar === star;
+            const isOn = hoveredIdx !== null ? hoveredIdx === k : isSelected;
+            const handleSelect = () => {
+              if (!onSelectStar) return;
+              onSelectStar(isSelected ? null : star);
+            };
             return (
               <li
                 key={star}
+                role={onSelectStar ? 'button' : undefined}
                 tabIndex={0}
-                aria-label={`${star} sao: ${count} đánh giá, ${percent}%`}
+                aria-pressed={onSelectStar ? isSelected : undefined}
+                aria-label={`${star} sao: ${count} đánh giá, ${percent}%${onSelectStar ? (isSelected ? ' (đang lọc, nhấn để bỏ lọc)' : ' (nhấn để lọc)') : ''}`}
                 className={`ng-r446-row text-charcoal focus-visible:ring-2 focus-visible:ring-primary ${isOn ? 'is-on bg-canvas/80' : ''}`}
                 onPointerEnter={() => setHoveredIdx(k)}
                 onFocus={() => setHoveredIdx(k)}
                 onBlur={() => setHoveredIdx(null)}
+                onClick={handleSelect}
+                onKeyDown={(e) => {
+                  if (onSelectStar && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    handleSelect();
+                  }
+                }}
               >
                 <span aria-hidden="true">
                   {star}

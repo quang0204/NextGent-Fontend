@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { sharedStore } from '../services/sharedStore';
 import { faqService, ticketService } from '../services/feedbackService';
@@ -26,6 +26,7 @@ export const FaqSupportPage: React.FC = () => {
   const { isAuthenticated, user } = useAuthStore();
   const [faqs, setFaqs] = useState<PortalFaqItem[]>(sharedStore.getFaqs().filter(f => f.isVisible));
   const [openIndex, setOpenIndex] = useState<number | null>(0);
+  const faqBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     faqService.getFaqs().then(groups => {
@@ -136,30 +137,58 @@ export const FaqSupportPage: React.FC = () => {
             Các câu hỏi thường gặp nhất
           </h3>
 
-          <div className="space-y-3">
+          <ul className="ng-f424-ls">
             {faqs.map((faq, idx) => {
               const isOpen = openIndex === idx;
+              const qId = `faq-q-${idx}`;
+              const aId = `faq-a-${idx}`;
               return (
-                <div key={idx} className="bg-canvas border border-hairline-soft rounded-xl overflow-hidden shadow-none transition-all">
+                <li key={idx} className={`ng-f424-it ${isOpen ? 'is-open' : ''}`}>
                   <button
+                    ref={(el) => {
+                      faqBtnRefs.current[idx] = el;
+                    }}
+                    id={qId}
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={aId}
                     onClick={() => setOpenIndex(isOpen ? null : idx)}
-                    className="w-full text-left p-4 flex items-center justify-between gap-3 text-xs font-bold text-ink-deep hover:text-primary transition-colors"
+                    onKeyDown={(e) => {
+                      const n = faqs.length;
+                      if (n === 0) return;
+                      const to =
+                        e.key === 'ArrowDown'
+                          ? idx + 1
+                          : e.key === 'ArrowUp'
+                          ? idx - 1
+                          : e.key === 'Home'
+                          ? 0
+                          : e.key === 'End'
+                          ? n - 1
+                          : null;
+                      if (to === null) return;
+                      e.preventDefault();
+                      faqBtnRefs.current[(to + n) % n]?.focus();
+                    }}
+                    className="ng-f424-q text-[13px] font-bold text-ink-deep focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2"
                   >
-                    <span>{faq.question}</span>
-                    {isOpen ? <ChevronUp size={16} className="text-primary flex-shrink-0" /> : <ChevronDown size={16} className="text-steel flex-shrink-0" />}
+                    <span className="flex-1 leading-snug">{faq.question}</span>
+                    <i className="ng-f424-pm" aria-hidden="true" />
                   </button>
-                  {isOpen && (
-                    <div className="px-4 pb-4 text-xs text-charcoal leading-relaxed border-t border-hairline-soft pt-3 bg-surface-soft/40">
-                      <span className="inline-block text-[10px] font-bold text-primary bg-surface-soft px-2.5 py-0.5 rounded-full border border-primary/20 mb-1.5">
-                        Chủ đề: {formatFaqTopic(faq.topic)}
-                      </span>
-                      <p>{faq.answer}</p>
+                  <div id={aId} role="region" aria-labelledby={qId} className="ng-f424-a">
+                    <div>
+                      <div className="ng-f424-body text-xs text-charcoal leading-relaxed space-y-2">
+                        <span className="inline-block text-[10px] font-bold text-primary bg-surface-soft px-2.5 py-0.5 rounded-full border border-primary/20">
+                          Chủ đề: {formatFaqTopic(faq.topic)}
+                        </span>
+                        <p>{faq.answer}</p>
+                      </div>
                     </div>
-                  )}
-                </div>
+                  </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
 
           <div className="p-5 bg-surface-soft border border-hairline-soft rounded-xl text-xs space-y-2 text-charcoal">
             <h4 className="font-bold text-ink-deep">Cần hỗ trợ trực tiếp từ tổng đài?</h4>
