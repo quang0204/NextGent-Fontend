@@ -27,11 +27,26 @@ export interface ShipmentMutationResponse {
   data?: unknown;
 }
 
-const mapShipmentStatus = (rawStatus?: string): ShipmentStatus => {
-  if (rawStatus === 'READY_TO_PICK') return 'PREPARING';
-  if (rawStatus === 'PICKED') return 'PICKED_UP';
-  if (rawStatus === 'FAILED_DELIVERY') return 'DELIVERY_FAILED';
-  return rawStatus as ShipmentStatus;
+export const BE_TO_FE_SHIPMENT_STATUS: Record<string, ShipmentStatus> = {
+  READY_TO_PICK: 'PREPARING',
+  PICKED: 'PICKED_UP',
+  FAILED_DELIVERY: 'DELIVERY_FAILED',
+};
+
+export const FE_TO_BE_SHIPMENT_STATUS: Record<string, string> = {
+  PREPARING: 'READY_TO_PICK',
+  PICKED_UP: 'PICKED',
+  DELIVERY_FAILED: 'FAILED_DELIVERY',
+};
+
+export const mapShipmentStatus = (rawStatus?: string): ShipmentStatus => {
+  if (!rawStatus) return 'PREPARING';
+  return BE_TO_FE_SHIPMENT_STATUS[rawStatus] ?? (rawStatus as ShipmentStatus);
+};
+
+export const toBackendShipmentStatus = (feStatus?: string): string => {
+  if (!feStatus || feStatus === 'ALL') return 'ALL';
+  return FE_TO_BE_SHIPMENT_STATUS[feStatus] ?? feStatus;
 };
 
 export const mapAdminShipmentDto = (b: any): PortalShipment => ({
@@ -70,7 +85,7 @@ export const shipmentService = {
   }): Promise<AdminShipmentsPageResponse> {
     const page = params?.page ?? 1;
     const size = params?.size ?? 100;
-    const status = params?.status ?? 'ALL';
+    const status = toBackendShipmentStatus(params?.status);
 
     const res = await apiClient.get<{ success: boolean; data: any }>('/admin/shipments', {
       params: {

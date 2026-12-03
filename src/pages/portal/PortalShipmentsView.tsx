@@ -29,6 +29,7 @@ import {
 
 export const PortalShipmentsView: React.FC = () => {
   const [shipments, setShipments] = useState<PortalShipment[]>([]);
+  const [carrierOptions, setCarrierOptions] = useState<string[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearch = useDebounce(searchTerm, 300);
   const [statusFilter, setStatusFilter] = useState<'ALL' | ShipmentStatus>('ALL');
@@ -61,6 +62,10 @@ export const PortalShipmentsView: React.FC = () => {
       });
       setShipments(res.content);
       setTotalElements(res.totalElements);
+      const fetchedCarriers = res.content.map(s => s.carrier).filter(Boolean);
+      if (fetchedCarriers.length > 0) {
+        setCarrierOptions(prev => Array.from(new Set([...prev, ...fetchedCarriers])));
+      }
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'Không thể tải danh sách vận đơn từ máy chủ';
       setLoadError(msg);
@@ -261,7 +266,14 @@ export const PortalShipmentsView: React.FC = () => {
     }
   };
 
-  const carriers = Array.from(new Set(shipments.map(s => s.carrier).filter(Boolean)));
+  const carriers = useMemo(() => {
+    const merged = new Set(carrierOptions);
+    shipments.forEach(s => {
+      if (s.carrier) merged.add(s.carrier);
+    });
+    if (carrierFilter !== 'ALL') merged.add(carrierFilter);
+    return Array.from(merged);
+  }, [carrierOptions, shipments, carrierFilter]);
 
   // Thống kê nhanh KPI vận đơn (Tiến trình: Đang chuẩn bị hàng -> Đã lấy hàng -> Đang giao hàng -> Giao thành công / Giao thất bại)
   const totalCount = totalElements || shipments.length;

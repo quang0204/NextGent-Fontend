@@ -1,5 +1,4 @@
 import { apiClient, getStoredUser } from './apiClient';
-import { sharedStore } from './sharedStore';
 import { storageService } from './storageService';
 import { ProductReview } from '../types/review';
 import { PortalSupportTicket, PortalFaqItem } from '../types/portal';
@@ -170,24 +169,18 @@ export const reviewService = {
         };
       }
     } catch (err) {
-      console.warn('[reviewService.getProductReviews] Fallback to sharedStore', err);
+      console.warn('[reviewService.getProductReviews] Failed to load product reviews', err);
     }
 
-    // Fallback sang sharedStore
-    const localReviews = sharedStore.getReviews(prodId);
-    const avg = localReviews.length > 0
-      ? Number((localReviews.reduce((sum, r) => sum + r.rating, 0) / localReviews.length).toFixed(1))
-      : 5;
-
     return {
-      items: localReviews,
-      totalReviews: localReviews.length,
-      averageRating: avg,
+      items: [],
+      totalReviews: 0,
+      averageRating: 0,
       pageInfo: {
-        page: 1,
-        size: localReviews.length,
+        page,
+        size,
         totalPages: 1,
-        totalElements: localReviews.length,
+        totalElements: 0,
         hasNext: false,
       },
     };
@@ -240,35 +233,20 @@ export const reviewService = {
           review: mapApiReview(res.data.data),
         };
       }
+      return {
+        success: false,
+        message: res.data?.message || 'Không nhận được dữ liệu đánh giá từ máy chủ.',
+      };
     } catch (err: any) {
-      console.warn('[reviewService.createReview] Fallback to sharedStore', err);
-      if (err.response?.data?.message) {
-        return {
-          success: false,
-          message: err.response.data.message,
-        };
-      }
-      // Đã tải ảnh lên MinIO mà không gọi được máy chủ: không lưu "giả" vào dữ liệu mẫu trên máy
-      // (sẽ báo thành công nhưng mất ảnh và không có trong hệ thống thật).
-      if (payload.uploadIds && payload.uploadIds.length > 0) {
-        return {
-          success: false,
-          message: 'Không kết nối được máy chủ để gửi đánh giá. Vui lòng thử lại.',
-        };
-      }
+      console.warn('[reviewService.createReview] Failed to submit review', err);
+      return {
+        success: false,
+        message:
+          err?.response?.data?.message ||
+          err?.message ||
+          'Không kết nối được máy chủ để gửi đánh giá. Vui lòng thử lại.',
+      };
     }
-
-    // Fallback sang sharedStore
-    const user = getStoredUser();
-    const localResult = sharedStore.submitReview({
-      orderItemId: payload.orderItemId,
-      productId: 0,
-      userName: user.fullName || 'Khách hàng',
-      phone: user.phone || '0987654321',
-      rating: payload.rating,
-      comment: payload.comment,
-    });
-    return localResult;
   },
 
   /**
@@ -489,14 +467,11 @@ export const ticketService = {
         return { success: true, tickets: userTickets };
       }
     } catch (err) {
-      console.warn('[ticketService.getUserTickets] API /support-tickets error, falling back to local store', err);
+      console.warn('[ticketService.getUserTickets] API /support-tickets error', err);
+      return { success: false, tickets: [] };
     }
 
-    // 2. Fallback nếu API lỗi hoặc offline
-    const all = sharedStore.getTickets();
-    const userTickets = all.filter(t => Number(t.userId) === Number(customerId));
-
-    return { success: true, tickets: userTickets };
+    return { success: true, tickets: [] };
   },
 
   /**
@@ -666,28 +641,10 @@ export const faqService = {
         }));
       }
     } catch (err) {
-      console.warn('[faqService.getFaqs] Fallback to sharedStore', err);
+      console.warn('[faqService.getFaqs] Failed to load FAQs', err);
     }
 
-    // Fallback: nhóm từ sharedStore
-    const localFaqs = sharedStore.getFaqs();
-    const groupMap: Record<string, PortalFaqItem[]> = {};
-
-    localFaqs.forEach((f) => {
-      const cat = f.category || f.topic || 'Chung';
-      if (!groupMap[cat]) groupMap[cat] = [];
-      groupMap[cat].push({
-        ...f,
-        category: cat,
-        isActive: f.isVisible,
-        displayOrder: f.sortOrder,
-      });
-    });
-
-    return Object.keys(groupMap).map((cat) => ({
-      category: cat,
-      items: groupMap[cat],
-    }));
+    return [];
   },
 
   /**

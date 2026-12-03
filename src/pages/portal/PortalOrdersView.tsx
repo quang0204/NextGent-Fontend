@@ -303,7 +303,7 @@ export const PortalOrdersView: React.FC = () => {
         search: trimmedSearch || undefined,
         fromDate: dateFrom || undefined,
         toDate: dateTo || undefined,
-      } as any),
+      }),
       returnService.getAdminReturns({ page: 1, limit: 100 }),
       shipmentService.getAdminShipments({ page: 1, size: 100, status: 'ALL' }),
     ]);

@@ -4,8 +4,9 @@ import { formatVND } from '../common/PriceDisplay';
 import { AccessibleModal } from '../common/AccessibleModal';
 import {
   paymentService,
-  AdminPaymentItem,
   AdminPaymentsResponse,
+  PaymentSummaryResponse,
+  getLedgerStatusBadge,
 } from '../../services/paymentService';
 
 const PAYMENT_LEDGER_STATUS_OPTIONS = [
@@ -15,6 +16,7 @@ const PAYMENT_LEDGER_STATUS_OPTIONS = [
   { value: 'UNPAID', label: 'Chờ thu COD' },
   { value: 'CUSTOMER_NOTIFIED', label: 'Khách báo đã CK' },
   { value: 'REFUND_PENDING', label: 'Chờ hoàn tiền' },
+  { value: 'PARTIALLY_REFUNDED', label: 'Hoàn tiền một phần' },
   { value: 'EXPIRED', label: 'Hết hạn' },
   { value: 'FAILED', label: 'Thất bại' },
   { value: 'REFUNDED', label: 'Đã hoàn tiền' },
@@ -27,30 +29,6 @@ const PAYMENT_LEDGER_METHOD_OPTIONS = [
   { value: 'COD', label: 'COD (Thu hộ)' },
 ] as const;
 
-const getLedgerStatusBadge = (status: AdminPaymentItem['status'] | string) => {
-  switch (status) {
-    case 'SUCCESS':
-      return { label: 'Thành công', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
-    case 'PENDING':
-      return { label: 'Chờ duyệt', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
-    case 'UNPAID':
-      return { label: 'Chờ thu COD', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
-    case 'CUSTOMER_NOTIFIED':
-      return { label: 'Khách báo đã CK', cls: 'bg-blue-50 text-blue-700 border-blue-200' };
-    case 'REFUND_PENDING':
-      return { label: 'Chờ hoàn tiền', cls: 'bg-orange-50 text-orange-700 border-orange-200' };
-    case 'EXPIRED':
-      return { label: 'Hết hạn', cls: 'bg-slate-100 text-slate-600 border-slate-300' };
-    case 'FAILED':
-      return { label: 'Thất bại', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
-    case 'REFUNDED':
-      return { label: 'Đã hoàn tiền', cls: 'bg-purple-50 text-purple-700 border-purple-200' };
-    case 'CANCELLED':
-    default:
-      return { label: 'Đã hủy', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
-  }
-};
-
 export interface PaymentLedgerModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -61,6 +39,7 @@ export const PaymentLedgerModal: React.FC<PaymentLedgerModalProps> = ({ isOpen, 
   const [status, setStatus] = useState<string>('ALL');
   const [method, setMethod] = useState<string>('ALL');
   const [payments, setPayments] = useState<AdminPaymentsResponse | null>(null);
+  const [summary, setSummary] = useState<PaymentSummaryResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshCount, setRefreshCount] = useState(0);
@@ -70,15 +49,20 @@ export const PaymentLedgerModal: React.FC<PaymentLedgerModalProps> = ({ isOpen, 
     let active = true;
     setIsLoading(true);
     setError(null);
-    paymentService
-      .getAdminPayments({
+    Promise.all([
+      paymentService.getAdminPayments({
         page,
         size: 10,
         status,
         method,
-      })
-      .then((res) => {
-        if (active) setPayments(res);
+      }),
+      paymentService.getPaymentSummary().catch(() => null),
+    ])
+      .then(([paymentsRes, summaryRes]) => {
+        if (active) {
+          setPayments(paymentsRes);
+          setSummary(summaryRes);
+        }
       })
       .catch((err: unknown) => {
         if (active) {
@@ -268,14 +252,11 @@ export const PaymentLedgerModal: React.FC<PaymentLedgerModalProps> = ({ isOpen, 
               <strong className="text-slate-900">{payments?.pageInfo?.totalElements ?? 0}</strong>{' '}
               giao dịch
             </span>
-            {typeof (payments as (AdminPaymentsResponse & { totalRefundPending?: number }) | null)?.totalRefundPending === 'number' && (
+            {typeof summary?.totalRefundPending === 'number' && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-orange-700 font-semibold">
                 Chờ hoàn tiền:{' '}
                 <strong className="font-mono">
-                  {formatVND(
-                    (payments as (AdminPaymentsResponse & { totalRefundPending?: number }) | null)
-                      ?.totalRefundPending ?? 0
-                  )}
+                  {formatVND(summary.totalRefundPending)}
                 </strong>
               </span>
             )}

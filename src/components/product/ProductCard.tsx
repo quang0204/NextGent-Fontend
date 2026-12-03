@@ -189,7 +189,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, co
               ))
             ) : (
               <span className="text-[10px] font-semibold text-steel/80 bg-surface-soft/60 px-2 py-0.5 rounded-full border border-hairline-soft/40 truncate">
-                {product.categoryName} chính hãng
+                {product.categoryName?.trim()
+                  ? `${product.categoryName.trim()} chính hãng`
+                  : 'Sản phẩm chính hãng'}
               </span>
             )}
           </div>
@@ -266,20 +268,24 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, co
           )}
 
           {/* Rating & Sold count */}
-          <div
-            className={`flex items-center justify-between text-[11px] border-t border-hairline-soft/60 ${
-              compact ? 'mt-1 pt-1 min-h-[20px]' : 'mt-2 pt-1.5 min-h-[24px]'
-            }`}
-          >
-            <RatingStars
-              rating={product.rating}
-              reviewCount={product.reviewCount}
-              hideCount={compact}
-              compact={compact}
-              size={compact ? 10 : 11}
-            />
-            <span className="text-steel font-mono text-[10px]">Đã bán {product.soldCount ?? 0}</span>
-          </div>
+          {((product.reviewCount ?? 0) > 0 || (product.rating ?? 0) > 0 || typeof product.soldCount === 'number') && (
+            <div
+              className={`flex items-center justify-between text-[11px] border-t border-hairline-soft/60 ${
+                compact ? 'mt-1 pt-1 min-h-[20px]' : 'mt-2 pt-1.5 min-h-[24px]'
+              }`}
+            >
+              <RatingStars
+                rating={product.rating}
+                reviewCount={product.reviewCount}
+                hideCount={compact}
+                compact={compact}
+                size={compact ? 10 : 11}
+              />
+              {typeof product.soldCount === 'number' && (
+                <span className="text-steel font-mono text-[10px]">Đã bán {product.soldCount}</span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

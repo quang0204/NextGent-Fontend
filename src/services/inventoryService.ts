@@ -1,6 +1,5 @@
 import { apiClient } from './apiClient';
 import { PortalInventoryItem, StockAdjustmentRecord, StockMovementRecord } from '../types/portal';
-import { sharedStore } from './sharedStore';
 
 export interface InventorySummary {
   totalOnHand: number;
@@ -132,21 +131,10 @@ export const inventoryService = {
       }>('/admin/inventories/adjustments', payload);
 
       if (res.data?.data) {
-        const d = res.data.data;
-        const targetSku = d.sku || payload.sku || '';
-
-        // Ghi nhận trực tiếp vào sharedStore
-        sharedStore.createStockAdjustment(
-          targetSku,
-          d.qtyActual,
-          payload.reason,
-          d.performedBy || 'Nguyễn Thanh Hùng (Thủ kho)'
-        );
-
         return {
           success: true,
           message: res.data.message || 'Lập phiếu kiểm kê MB05 và cân đối tồn kho thành công!',
-          data: d,
+          data: res.data.data,
         };
       }
     } catch (error: any) {

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { brandService, BrandItem, BrandPayload, normalizeImageMimeType } from '../../services/brandService';
 import { categoryService, CategoryItem } from '../../services/categoryService';
-import { sharedStore } from '../../services/sharedStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useToastStore } from '../../stores/toastStore';
 import { confirmAction } from '../../stores/confirmStore';
@@ -19,7 +18,8 @@ import {
   Loader2,
   ExternalLink,
   UploadCloud,
-  ImageIcon
+  ImageIcon,
+  RefreshCw
 } from 'lucide-react';
 
 // Chuyển đổi tên sang slug
@@ -67,6 +67,7 @@ export const PortalBrandsView: React.FC = () => {
   const [brands, setBrands] = useState<BrandItem[]>([]);
   const [categories, setCategories] = useState<BrandCategoryOption[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
 
   // Modal State
@@ -94,42 +95,17 @@ export const PortalBrandsView: React.FC = () => {
             ? res.data
             : (Array.isArray(res?.data?.data) ? res.data.data : null));
       if (rawData) {
-        const flatted = flattenBrandCategories(rawData);
-        setCategories(flatted);
-        sharedStore.setCategories(
-          flatted.map((c, idx) => ({
-            categoryId: c.categoryId,
-            parentId: c.parentId,
-            name: c.name,
-            description: '',
-            isVisible: c.isVisible,
-            sortOrder: idx + 1,
-            productCount: 0,
-          }))
-        );
-        return;
+        setCategories(flattenBrandCategories(rawData));
       }
     } catch (err) {
-      console.warn('API getCategories error in PortalBrandsView, falling back to sharedStore', err);
-    }
-
-    const localCats = sharedStore.getCategories();
-    if (localCats.length > 0) {
-      setCategories(
-        localCats.map(c => ({
-          categoryId: c.categoryId,
-          parentId: c.parentId ?? null,
-          name: c.name,
-          isVisible: c.isVisible !== false,
-          depth: c.parentId ? 1 : 0,
-        }))
-      );
+      console.warn('[PortalBrandsView] loadCategories error', err);
     }
   }, []);
 
   // Tải danh sách thương hiệu (API 3.6: GET /api/v1/brands?includeHidden=true)
   const loadBrands = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const res: any = await brandService.getBrands(true);
       const rawData = Array.isArray(res)
@@ -137,30 +113,14 @@ export const PortalBrandsView: React.FC = () => {
         : (Array.isArray(res?.data)
             ? res.data
             : (Array.isArray(res?.data?.data) ? res.data.data : null));
-      if (rawData) {
-        setBrands(rawData);
-        sharedStore.syncExternalBrands(rawData);
-      }
-    } catch (err) {
-      console.warn('API getBrands error, falling back to local store', err);
-      const localBrands = sharedStore.getPortalBrands();
-      const allProducts = sharedStore.getProducts();
-      setBrands(
-        localBrands.map(b => {
-          const actualCount = allProducts.filter(
-            p => (p.brandName || '').trim().toLowerCase() === (b.name || '').trim().toLowerCase()
-          ).length;
-          return {
-            brandId: b.brandId,
-            name: b.name,
-            slug: b.slug || generateSlug(b.name),
-            logoUrl: b.logoUrl,
-            description: b.description,
-            isVisible: b.isVisible,
-            totalProducts: actualCount || b.productCount || 0
-          };
-        })
-      );
+      setBrands(rawData ?? []);
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Không thể tải danh sách thương hiệu từ máy chủ.';
+      setLoadError(msg);
+      console.warn('[PortalBrandsView] loadBrands error:', msg);
     } finally {
       setIsLoading(false);
     }
@@ -492,6 +452,23 @@ export const PortalBrandsView: React.FC = () => {
           Thêm thương hiệu mới
         </button>
       </div>
+
+      {loadError && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold flex items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={16} className="text-rose-600 flex-shrink-0" />
+            <span>Lỗi tải thương hiệu: {loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={loadBrands}
+            className="px-3 py-1.5 bg-white hover:bg-rose-100 border border-rose-300 text-rose-700 rounded-lg font-bold inline-flex items-center gap-1.5 transition"
+          >
+            <RefreshCw size={13} />
+            <span>Thử lại</span>
+          </button>
+        </div>
+      )}
 
       {/* Metric Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

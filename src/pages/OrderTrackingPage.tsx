@@ -3,7 +3,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { orderService } from '../services/orderService';
 import { paymentService, PaymentIntentData } from '../services/paymentService';
 import { returnService } from '../services/returnService';
-import { sharedStore, cleanLogNote } from '../services/sharedStore';
+import { cleanLogNote } from '../utils/orderFormatters';
 import { productService } from '../services/productService';
 import { reviewService } from '../services/feedbackService';
 import { useAuthStore } from '../stores/authStore';
@@ -545,8 +545,6 @@ export const OrderTrackingPage: React.FC = () => {
     try {
       const storedReviewed = localStorage.getItem('reviewed_order_item_ids');
       const storedIds: number[] = storedReviewed ? JSON.parse(storedReviewed).map(Number) : [];
-      const revs = sharedStore.getReviews(undefined, true);
-      const storeIds = revs.map(r => r.orderItemId).filter((id): id is number => typeof id === 'number');
 
       let serverIds: number[] = [];
       try {
@@ -555,12 +553,10 @@ export const OrderTrackingPage: React.FC = () => {
         // bỏ qua nếu lỗi mạng hoặc chưa đăng nhập
       }
 
-      const combined = Array.from(new Set([...storedIds, ...storeIds, ...serverIds]));
+      const combined = Array.from(new Set([...storedIds, ...serverIds]));
       setReviewedOrderItemIds(combined);
     } catch {
-      const revs = sharedStore.getReviews(undefined, true);
-      const ids = revs.map(r => r.orderItemId).filter((id): id is number => typeof id === 'number');
-      setReviewedOrderItemIds(ids);
+      setReviewedOrderItemIds([]);
     }
   };
 
@@ -679,14 +675,12 @@ export const OrderTrackingPage: React.FC = () => {
       }, 300);
     };
 
-    const unsubscribe = sharedStore.subscribe(handleOrderProgressSync);
     window.addEventListener('notification:updated', handleOrderProgressSync);
     window.addEventListener('storage', handleOrderProgressSync);
     return () => {
       if (syncTimer !== null) {
         window.clearTimeout(syncTimer);
       }
-      unsubscribe();
       window.removeEventListener('notification:updated', handleOrderProgressSync);
       window.removeEventListener('storage', handleOrderProgressSync);
     };
@@ -801,22 +795,11 @@ export const OrderTrackingPage: React.FC = () => {
     }
   }, [timeLeft.isExpired, order?.orderCode, order?.status, order?.paymentStatus]);
 
-  // Tự động đồng bộ khi Admin xác nhận thanh toán (qua sharedStore hoặc Polling API)
+  // Tự động đồng bộ khi Admin xác nhận thanh toán qua Polling API
   useEffect(() => {
     if (!order) return;
 
-    // 1. Lắng nghe sharedStore (tự động nhận ngay lập tức khi Admin thao tác cùng hệ thống)
-    const unsubscribe = sharedStore.subscribe(() => {
-      const freshOrder = sharedStore.getOrderById(order.orderId) || (order.orderCode ? sharedStore.getOrderByCode(order.orderCode) : undefined);
-      if (freshOrder && (freshOrder.paymentStatus !== order.paymentStatus || freshOrder.status !== order.status)) {
-        setOrder(freshOrder);
-        if (freshOrder.paymentStatus === 'PAID') {
-          showToast('Đơn hàng đã được xác nhận thanh toán thành công!', 'success');
-        }
-      }
-    });
-
-    // 2. Định kỳ kiểm tra backend mỗi 3 giây khi tab đang mở nếu đơn hàng chuyển khoản chưa hoàn tất thanh toán
+    // Định kỳ kiểm tra backend mỗi 3 giây khi tab đang mở nếu đơn hàng chuyển khoản chưa hoàn tất thanh toán
     let pollInterval: any = null;
     if (order.paymentStatus !== 'PAID' && (order.paymentMethod === 'BANK_TRANSFER' || order.paymentMethod === 'SIMULATED_TRANSFER' || order.status === 'PENDING_PAYMENT')) {
       pollInterval = setInterval(async () => {
@@ -826,7 +809,6 @@ export const OrderTrackingPage: React.FC = () => {
           if (!fresh) return;
           if (fresh.paymentStatus === 'PAID') {
             setOrder(fresh);
-            sharedStore.updateOrderPaymentStatus(fresh.orderId, 'PAID');
             showToast('Đơn hàng đã được xác nhận thanh toán thành công!', 'success');
           } else if (fresh.status !== order.status || fresh.paymentStatus !== order.paymentStatus) {
             setOrder(fresh);
@@ -836,7 +818,6 @@ export const OrderTrackingPage: React.FC = () => {
     }
 
     return () => {
-      unsubscribe();
       if (pollInterval) clearInterval(pollInterval);
     };
   }, [order?.orderId, order?.orderCode, order?.paymentStatus, order?.status]);
@@ -946,16 +927,6 @@ export const OrderTrackingPage: React.FC = () => {
           console.warn('Could not save reviewed_order_item_ids to localStorage', e);
         }
         return next;
-      });
-      // Ghi nhận vào sharedStore để đồng bộ (không lưu blob preview URLs)
-      sharedStore.submitReview({
-        orderItemId: newId,
-        productId: reviewModalItem.productId,
-        userName: reviewModalItem.customerName,
-        phone: reviewModalItem.customerPhone,
-        rating: reviewRating,
-        comment: reviewComment.trim(),
-        productName: reviewModalItem.productName,
       });
       showToast("Cảm ơn bạn đã gửi đánh giá sản phẩm thành công!", "success");
       if (reviewCloseTimerRef.current !== null) {

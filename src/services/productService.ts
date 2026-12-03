@@ -1066,69 +1066,8 @@ export const productService = {
    * Chi tiết sản phẩm quản trị (bất kể ACTIVE hay INACTIVE) kèm tồn kho, specsId và schema
    */
   async getAdminProductDetail(id: number): Promise<AdminProductDetailResponse | null> {
-    try {
-      const res = await apiClient.get<ApiEnvelope<AdminProductDetailResponse>>(`/admin/products/${id}`);
-      if (res.data?.data) {
-        return res.data.data;
-      }
-    } catch (err) {
-      console.warn('[productService.getAdminProductDetail] Fallback to sharedStore', err);
-    }
-    const local = sharedStore.getProductById(id);
-    if (!local) return null;
-    const invs = sharedStore.getInventories().filter(i => i.productId === id);
-    const invMap = new Map(invs.map(i => [i.variantId, i]));
-
-    return {
-      productId: local.productId,
-      name: local.name,
-      categoryId: local.categoryId || 1,
-      categoryName: local.categoryName,
-      brandId: local.brandId || 1,
-      brandName: local.brandName,
-      description: local.description || '',
-      warrantyPolicy: local.warrantyPolicy || '',
-      status: local.status || 'ACTIVE',
-      effectiveVariantSchema: local.variantSchema,
-      images: (local.gallery && local.gallery.length > 0 ? local.gallery : [local.thumbnail]).map((img, idx) => ({
-        imageId: idx + 1,
-        imageUrl: img,
-        objectKey: img,
-        bucket: 'products',
-        isPrimary: local.thumbnail ? img === local.thumbnail : idx === 0,
-        sortOrder: idx + 1
-      })),
-      specs: (local.specGroups || []).flatMap(g => (g.items || []).map((it, idx) => ({
-        specId: idx + 1,
-        groupName: g.groupName,
-        specName: it.name,
-        specValue: it.value,
-        sortOrder: it.sortOrder || idx + 1
-      }))),
-      variants: (local.variants || []).map(v => {
-        const inv = invMap.get(v.variantId);
-        return {
-          variantId: v.variantId,
-          sku: v.sku,
-          variantName: v.variantName,
-          color: v.color,
-          ramGb: v.ramGb,
-          romGb: v.romGb,
-          connectionType: v.connectionType,
-          attributes: v.attributes,
-          listPrice: v.listPrice,
-          isActive: v.isActive !== false,
-          hasTransactions: false,
-          inventory: inv ? {
-            inventoryId: inv.inventoryId || v.variantId,
-            onHandQty: inv.onHandQty,
-            reservedQty: inv.reservedQty,
-            availableQty: inv.availableQty,
-            minThreshold: inv.minThreshold || 5
-          } : undefined
-        };
-      })
-    };
+    const res = await apiClient.get<ApiEnvelope<AdminProductDetailResponse>>(`/admin/products/${id}`);
+    return res.data?.data ?? null;
   },
 
   /**
@@ -1227,13 +1166,13 @@ export const productService = {
       }
 
       if (prods) {
-        sharedStore.setProducts(prods);
         return prods;
       }
+      return [];
     } catch (err) {
-      console.warn('[productService.getAdminProducts] Error fetching admin products, fallback to sharedStore', err);
+      console.warn('[productService.getAdminProducts] Error fetching admin products', err);
+      throw err;
     }
-    return sharedStore.getProducts();
   },
 
   /**
@@ -1251,7 +1190,6 @@ export const productService = {
       reason,
       ...(reactivateAllVariants !== undefined ? { reactivateAllVariants } : {}),
     });
-    sharedStore.updateProductStatus(id, status);
     invalidateProductServiceCache();
     return res.data?.data ?? null;
   },
