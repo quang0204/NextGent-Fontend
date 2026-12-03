@@ -12,6 +12,7 @@ import { PriceDisplay, formatVND } from '../components/common/PriceDisplay';
 import { FlashSaleCountdown } from '../components/common/FlashSaleCountdown';
 import { RatingStars } from '../components/common/RatingStars';
 import { RatingDistributionCard } from '../components/ui/rating-distribution-card';
+import { flyToCart } from '../utils/flyToCart';
 import { VariantSelector } from '../components/product/VariantSelector';
 import { ProductSpecsTable } from '../components/product/ProductSpecsTable';
 import { ProductCard } from '../components/product/ProductCard';
@@ -297,7 +298,7 @@ export const ProductDetailPage: React.FC = () => {
   const isFavorited = isInWishlist(product.productId);
   const isCompared = isInCompare(product.productId);
 
-  const handleAddToCart = async () => {
+  const handleAddToCart = async (e?: React.MouseEvent<HTMLElement>) => {
     if (isAddingToCart) return;
     if (isProductInactive) {
       showToast('Sản phẩm này hiện đã ngừng kinh doanh!', 'error');
@@ -312,6 +313,8 @@ export const ProductDetailPage: React.FC = () => {
       return;
     }
 
+    const triggerEl = e?.currentTarget ?? null;
+    flyToCart(triggerEl, selectedVariant.imageUrl);
     setIsAddingToCart(true);
     try {
       const res = await addItemToCart({

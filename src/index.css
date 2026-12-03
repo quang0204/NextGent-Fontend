@@ -2724,3 +2724,115 @@
     animation: none !important;
   }
 }
+
+/* Fly-to-cart arc & cart wiggle/bump (Lucian #442) */
+.ng-fly-to-cart {
+  position: fixed;
+  z-index: 9999;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12), 0 12px 24px -8px rgba(15, 23, 42, 0.35);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.dark .ng-fly-to-cart {
+  background: #1e293b;
+  color: #f8fafc;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 12px 24px -8px rgba(0, 0, 0, 0.65);
+}
+.ng-cart-hit svg {
+  animation: ng-cart-wig 0.6s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.ng-cart-hit .ng-cart-badge {
+  animation: ng-cart-hit-bump 0.55s cubic-bezier(0.3, 1.8, 0.5, 1) 0.05s;
+}
+@keyframes ng-cart-wig {
+  0% { transform: none; }
+  20% { transform: translateY(3px) scale(1.08, 0.9); }
+  40% { transform: rotate(-12deg); }
+  60% { transform: rotate(9deg); }
+  80% { transform: rotate(-4deg); }
+  100% { transform: none; }
+}
+@keyframes ng-cart-hit-bump {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.5) translateY(-3px); }
+  100% { transform: none; }
+}
+
+/* Promo / Voucher drawer & total tween micro-interactions (Lucian #230) */
+.ng-v230-ex {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.4s cubic-bezier(0.3, 1, 0.4, 1);
+}
+.ng-v230-ex.is-open {
+  grid-template-rows: 1fr;
+}
+.ng-v230-ex > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.ng-v230-in.is-bad {
+  border-color: #e11d48 !important;
+  box-shadow: 0 0 0 1.5px #e11d48;
+  animation: ng-v230-sh 0.4s;
+}
+@keyframes ng-v230-sh {
+  20%, 60% { transform: translateX(-5px); }
+  40%, 80% { transform: translateX(5px); }
+}
+.ng-v230-cp {
+  animation: ng-v230-in 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes ng-v230-in {
+  from { transform: scale(0.7); opacity: 0; }
+}
+.ng-v230-dc {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.4s cubic-bezier(0.3, 1, 0.4, 1), opacity 0.3s;
+}
+.ng-v230-dc.is-on {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.ng-v230-dc > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.ng-v230-sv {
+  transform: scale(0);
+  transform-origin: 0 50%;
+  transition: transform 0.4s cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+.ng-v230-sv.is-on {
+  transform: scale(1);
+  transition-delay: 0.2s;
+}
+.ng-v230-ol {
+  display: inline-block;
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 0;
+  transition: max-width 0.4s ease, opacity 0.3s ease;
+}
+.ng-v230-ol.is-on {
+  max-width: 140px;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ng-v230-ex, .ng-v230-dc, .ng-v230-sv, .ng-v230-ol {
+    transition: none !important;
+  }
+  .ng-v230-in.is-bad, .ng-v230-cp {
+    animation: none !important;
+  }
+}

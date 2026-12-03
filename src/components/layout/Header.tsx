@@ -473,6 +473,7 @@ export const Header: React.FC = () => {
           {/* Cart Pill Button (Hiện trên tablet/desktop, mobile dùng thanh MobileBottomNav) */}
           <Link
             to="/cart"
+            data-cart-target="true"
             aria-label={totalCartCount > 0 ? `Giỏ hàng (${totalCartCount} sản phẩm)` : 'Giỏ hàng'}
             className="hidden md:flex items-center gap-2 bg-primary hover:bg-primary-deep active:bg-primary-deep text-on-primary px-4 py-2 rounded-full transition-colors flex-shrink-0"
           >
@@ -480,7 +481,7 @@ export const Header: React.FC = () => {
               <ShoppingBag size={17} />
               {totalCartCount > 0 && (
                 <span
-                  className={`absolute -top-2 -right-2 bg-warning text-slate-950 text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center transition-transform duration-300 ease-out ${
+                  className={`ng-cart-badge absolute -top-2 -right-2 bg-warning text-slate-950 text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center transition-transform duration-300 ease-out ${
                     cartPop ? 'ng-cart-bump ring-2 ring-warning/50' : 'scale-100'
                   }`}
                 >

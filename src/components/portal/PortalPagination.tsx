@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { AnimatedPagination } from '../ui/animated-pagination';
 
 export interface PortalPaginationProps {
   currentPage: number;
@@ -84,82 +84,14 @@ export const PortalPagination: React.FC<PortalPaginationProps> = ({
         )}
       </div>
 
-      {/* Điều khiển chuyển trang */}
+      {/* Điều khiển chuyển trang (Animated Spring Pill Pagination) */}
       {totalPages >= 1 && (
-        <div className="flex items-center gap-1">
-          {/* Về trang đầu */}
-          <button
-            type="button"
-            onClick={() => onPageChange(1)}
-            disabled={safeCurrentPage === 1}
-            className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800 disabled:opacity-30 disabled:pointer-events-none transition"
-            title="Trang đầu"
-          >
-            <ChevronsLeft size={14} />
-          </button>
-
-          {/* Trang trước */}
-          <button
-            type="button"
-            onClick={() => onPageChange(safeCurrentPage - 1)}
-            disabled={safeCurrentPage === 1}
-            className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800 disabled:opacity-30 disabled:pointer-events-none transition"
-            title="Trang trước"
-          >
-            <ChevronLeft size={14} />
-          </button>
-
-          {/* Danh sách trang */}
-          <div className="flex items-center gap-1 px-1">
-            {getPageNumbers().map((p, idx) => {
-              if (p === '...') {
-                return (
-                  <span key={`dots-${idx}`} className="px-1 text-slate-400 select-none">
-                    ...
-                  </span>
-                );
-              }
-              const pageNum = Number(p);
-              const isActive = pageNum === safeCurrentPage;
-              return (
-                <button
-                  key={pageNum}
-                  type="button"
-                  onClick={() => onPageChange(pageNum)}
-                  className={`min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-bold transition flex items-center justify-center ${
-                    isActive
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                  }`}
-                >
-                  {pageNum}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Trang sau */}
-          <button
-            type="button"
-            onClick={() => onPageChange(safeCurrentPage + 1)}
-            disabled={safeCurrentPage === totalPages}
-            className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800 disabled:opacity-30 disabled:pointer-events-none transition"
-            title="Trang sau"
-          >
-            <ChevronRight size={14} />
-          </button>
-
-          {/* Đến trang cuối */}
-          <button
-            type="button"
-            onClick={() => onPageChange(totalPages)}
-            disabled={safeCurrentPage === totalPages}
-            className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800 disabled:opacity-30 disabled:pointer-events-none transition"
-            title="Trang cuối"
-          >
-            <ChevronsRight size={14} />
-          </button>
-        </div>
+        <AnimatedPagination
+          currentPage={safeCurrentPage}
+          totalPages={totalPages}
+          onPageChange={onPageChange}
+          ariaLabel="Phân trang dữ liệu"
+        />
       )}
     </div>
   );

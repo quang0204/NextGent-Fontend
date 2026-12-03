@@ -101,6 +101,11 @@ export const CheckoutPage: React.FC = () => {
   const [voucherCode, setVoucherCode] = useState(searchParams.get('voucher') || '');
   const [voucherDiscount, setVoucherDiscount] = useState(0);
   const [appliedVoucher, setAppliedVoucher] = useState('');
+  const [isPromoOpen, setIsPromoOpen] = useState(true);
+  const [isApplyingVoucher, setIsApplyingVoucher] = useState(false);
+  const [voucherError, setVoucherError] = useState('');
+  const [voucherShakeKey, setVoucherShakeKey] = useState(0);
+  const voucherInputRef = useRef<HTMLInputElement | null>(null);
   const checkoutFormRef = useRef<HTMLFormElement | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCartHydrated, setIsCartHydrated] = useState(isBuyNow);
@@ -135,6 +140,42 @@ export const CheckoutPage: React.FC = () => {
   );
   const shippingFee = shippingMethod === 'express'? 30000: 0;
   const totalAmount = Math.max(0, subtotal - voucherDiscount + shippingFee);
+  const fullTotalBeforeDiscount = Math.max(0, subtotal + shippingFee);
+
+  // Smooth cubic ease-out number tween for totalAmount when voucher is applied/removed
+  const [animatedTotal, setAnimatedTotal] = useState(totalAmount);
+  const animatedTotalRef = useRef(totalAmount);
+  useEffect(() => {
+    const from = animatedTotalRef.current;
+    const to = totalAmount;
+    if (from === to) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if (reduced) {
+      animatedTotalRef.current = to;
+      setAnimatedTotal(to);
+      return;
+    }
+    let rafId = 0;
+    const t0 = performance.now();
+    const dur = 680;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - k, 3);
+      const val = Math.round(from + (to - from) * eased);
+      animatedTotalRef.current = val;
+      setAnimatedTotal(val);
+      if (k < 1) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        animatedTotalRef.current = to;
+        setAnimatedTotal(to);
+      }
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [totalAmount]);
 
   const refreshValidVouchers = async () => {
     try {
@@ -387,26 +428,44 @@ export const CheckoutPage: React.FC = () => {
 
   // API 6.6: POST /api/v1/vouchers/apply
   const applyVoucher = async (code: string) => {
+    if (isApplyingVoucher) return;
     const cleanCode = code.trim().toUpperCase();
-    const res = await promotionService.applyVoucher(cleanCode, subtotal);
-
-    if (!res.success) {
-      showToast(res.message, 'error');
+    if (!cleanCode) {
+      setVoucherError('Vui lòng nhập mã giảm giá.');
+      setVoucherShakeKey((k) => k + 1);
+      voucherInputRef.current?.focus();
       return;
     }
+    setVoucherError('');
+    setIsApplyingVoucher(true);
+    try {
+      const res = await promotionService.applyVoucher(cleanCode, subtotal);
 
-    const discount = res.data?.discountAmount || 0;
-    setVoucherDiscount(discount);
-    setAppliedVoucher(cleanCode);
-    setVoucherCode(cleanCode);
-    showToast(`Áp dụng mã ${cleanCode}: Giảm ${formatVND(discount)}!`, 'success');
+      if (!res.success) {
+        setVoucherError(res.message || 'Mã giảm giá không hợp lệ.');
+        setVoucherShakeKey((k) => k + 1);
+        showToast(res.message, 'error');
+        return;
+      }
+
+      const discount = res.data?.discountAmount || 0;
+      setVoucherDiscount(discount);
+      setAppliedVoucher(cleanCode);
+      setVoucherCode(cleanCode);
+      setVoucherError('');
+      showToast(`Áp dụng mã ${cleanCode}: Giảm ${formatVND(discount)}!`, 'success');
+    } finally {
+      setIsApplyingVoucher(false);
+    }
   };
 
   const handleRemoveVoucher = () => {
     setVoucherDiscount(0);
     setAppliedVoucher('');
     setVoucherCode('');
+    setVoucherError('');
     showToast('Đã bỏ chọn mã voucher', 'info');
+    window.setTimeout(() => voucherInputRef.current?.focus({ preventScroll: true }), 60);
   };
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
@@ -1010,103 +1069,182 @@ export const CheckoutPage: React.FC = () => {
               ))}
             </div>
 
-            {/* Chọn mã giảm giá */}
-            <div className="pt-3 border-t border-hairline-soft space-y-2.5">
-              <label htmlFor="checkout-voucher-input" className="text-xs font-medium text-charcoal flex items-center justify-between">
+            {/* Chọn mã giảm giá (Animated Accordion + Shake + Chip Pop-in) */}
+            <div className="pt-3 border-t border-hairline-soft">
+              <button
+                type="button"
+                aria-expanded={isPromoOpen}
+                onClick={() => {
+                  const next = !isPromoOpen;
+                  setIsPromoOpen(next);
+                  if (next && !appliedVoucher) {
+                    window.setTimeout(() => voucherInputRef.current?.focus({ preventScroll: true }), 220);
+                  }
+                }}
+                className="w-full flex items-center justify-between py-1 text-xs font-bold text-charcoal hover:text-ink-deep transition-colors"
+              >
                 <span className="flex items-center gap-1.5">
-                  <Ticket size={14} className="text-primary" />
-                  <span>Mã giảm giá:</span>
+                  <Ticket size={15} className="text-primary" />
+                  <span>Bạn có mã giảm giá?</span>
+                  <span className="text-[11px] font-medium text-steel">(1 mã/đơn)</span>
                 </span>
-                <span className="text-[11px] text-steel">1 mã/đơn</span>
-              </label>
-
-              <div className="flex gap-2">
-                <input
-                  id="checkout-voucher-input"
-                  type="text"
-                  maxLength={15}
-                  placeholder="Nhập mã giảm giá..."
-                  value={voucherCode}
-                  onChange={(e) => setVoucherCode(e.target.value.slice(0, 15))}
-                  className="flex-1 h-10 px-3 bg-canvas border border-hairline rounded-lg text-base sm:text-sm text-ink uppercase font-mono font-bold focus:outline-none focus:border-2 focus:border-fb-blue"
-                />
-                <button
-                  type="button"
-                  onClick={() => applyVoucher(voucherCode)}
-                  className="btn-marketing px-4 py-2 text-xs font-bold rounded-full"
+                <svg
+                  viewBox="0 0 12 12"
+                  width="12"
+                  height="12"
+                  aria-hidden="true"
+                  className={`text-steel transition-transform duration-300 ${isPromoOpen ? 'rotate-180' : ''}`}
                 >
-                  Áp dụng
-                </button>
-              </div>
+                  <path
+                    d="M3 4.5l3 3 3-3"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
 
-              {appliedVoucher && (
-                <div className="text-xs text-success font-medium bg-surface-soft p-2.5 rounded-lg border border-success/30 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <Check size={14} />
-                    <span>Đang áp dụng: <strong>{appliedVoucher}</strong></span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold">-{formatVND(voucherDiscount)}</span>
-                    <button
-                      type="button"
-                      onClick={handleRemoveVoucher}
-                      className="text-steel hover:text-alert text-[11px] underline ml-1 cursor-pointer transition-colors"
-                    >
-                      Bỏ chọn
-                    </button>
-                  </div>
-                </div>
-              )}
+              <div className={`ng-v230-ex ${isPromoOpen ? 'is-open' : ''}`}>
+                <div className="space-y-2.5 pt-2.5">
+                  {!appliedVoucher ? (
+                    <>
+                      <div className="flex gap-2">
+                        <input
+                          ref={voucherInputRef}
+                          key={voucherShakeKey}
+                          id="checkout-voucher-input"
+                          type="text"
+                          maxLength={15}
+                          placeholder="Nhập mã giảm giá..."
+                          value={voucherCode}
+                          onChange={(e) => {
+                            setVoucherCode(e.target.value.slice(0, 15));
+                            if (voucherError) setVoucherError('');
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              applyVoucher(voucherCode);
+                            }
+                          }}
+                          className={`ng-v230-in flex-1 h-10 px-3 bg-surface-soft/70 border border-hairline rounded-xl text-base sm:text-xs text-ink uppercase font-mono font-bold focus:outline-none focus:border-fb-blue transition-shadow ${
+                            voucherError ? 'is-bad' : ''
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          disabled={isApplyingVoucher}
+                          onClick={() => applyVoucher(voucherCode)}
+                          className="relative min-w-[76px] h-10 px-4 bg-ink-deep hover:bg-charcoal text-canvas text-xs font-bold rounded-xl transition-colors flex items-center justify-center disabled:opacity-70"
+                        >
+                          <span className={isApplyingVoucher ? 'invisible' : ''}>Áp dụng</span>
+                          {isApplyingVoucher && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute w-3.5 h-3.5 rounded-full border-2 border-canvas/35 border-t-canvas animate-spin"
+                            />
+                          )}
+                        </button>
+                      </div>
+                      <p
+                        role="alert"
+                        className={`text-[11px] font-semibold text-rose-600 transition-all duration-200 overflow-hidden ${
+                          voucherError ? 'max-h-10 opacity-100 mt-0.5' : 'max-h-0 opacity-0'
+                        }`}
+                      >
+                        {voucherError}
+                      </p>
+                    </>
+                  ) : (
+                    <div className="ng-v230-cp inline-flex items-center gap-2 max-w-full px-3 py-1.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-xs font-bold">
+                      <Check size={13} className="flex-shrink-0" />
+                      <span className="truncate">
+                        {appliedVoucher} · -{formatVND(voucherDiscount)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleRemoveVoucher}
+                        aria-label="Bỏ chọn mã giảm giá"
+                        className="w-5 h-5 rounded-full hover:bg-emerald-500/20 flex items-center justify-center transition-colors ml-0.5"
+                      >
+                        <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
+                          <path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                        </svg>
+                      </button>
+                    </div>
+                  )}
 
-              {/* Quick Voucher Selection List */}
-              <div className="space-y-2 pt-1">
-                <span className="text-[11px] font-semibold text-steel block">
-                  Mã giảm giá gợi ý có sẵn:
-                </span>
-                <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1.5">
-                  {vouchers
-                    .filter((v) => resolveVoucherStatus(v) === 'ACTIVE')
-                    .map((v) => (
-                      <VoucherCard
-                        key={v.voucherId}
-                        voucher={v}
-                        variant="selectable"
-                        orderSubtotal={subtotal}
-                        isSelected={appliedVoucher === v.code}
-                        onSelect={(vc) => applyVoucher(vc.code)}
-                        onDeselect={handleRemoveVoucher}
-                        onCopyCode={(copiedCode) =>
-                          showToast(`Đã sao chép mã ${copiedCode}`, 'success', 2000)
-                        }
-                        notchBgClass="bg-canvas"
-                      />
-                    ))}
+                  {/* Quick Voucher Selection List */}
+                  <div className="space-y-2 pt-1">
+                    <span className="text-[11px] font-semibold text-steel block">
+                      Mã giảm giá gợi ý có sẵn:
+                    </span>
+                    <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1.5">
+                      {vouchers
+                        .filter((v) => resolveVoucherStatus(v) === 'ACTIVE')
+                        .map((v) => (
+                          <VoucherCard
+                            key={v.voucherId}
+                            voucher={v}
+                            variant="selectable"
+                            orderSubtotal={subtotal}
+                            isSelected={appliedVoucher === v.code}
+                            onSelect={(vc) => applyVoucher(vc.code)}
+                            onDeselect={handleRemoveVoucher}
+                            onCopyCode={(copiedCode) =>
+                              showToast(`Đã sao chép mã ${copiedCode}`, 'success', 2000)
+                            }
+                            notchBgClass="bg-canvas"
+                          />
+                        ))}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* Financial Calculations */}
-            <div className="space-y-2.5 text-xs pt-3 border-t border-hairline-soft text-charcoal">
+            <div className="space-y-2 text-xs pt-3 border-t border-hairline-soft text-charcoal">
               <div className="flex justify-between">
                 <span>Tạm tính hàng hóa:</span>
-                <strong className="text-ink-deep font-medium">{formatVND(subtotal)}</strong>
+                <strong className="text-ink-deep font-medium tabular-nums">{formatVND(subtotal)}</strong>
               </div>
-
-              {voucherDiscount > 0 && (
-                <div className="flex justify-between text-success">
-                  <span>Giảm giá Voucher:</span>
-                  <strong className="font-bold">-{formatVND(voucherDiscount)}</strong>
-                </div>
-              )}
 
               <div className="flex justify-between">
                 <span>Phí vận chuyển:</span>
-                <span>{shippingFee === 0? <strong className="text-success font-medium">Miễn phí</strong>: formatVND(shippingFee)}</span>
+                <span>{shippingFee === 0 ? <strong className="text-success font-medium">Miễn phí</strong> : formatVND(shippingFee)}</span>
               </div>
 
-              <div className="flex justify-between text-sm font-medium text-ink-deep pt-3 border-t border-hairline-soft">
-                <span>Tổng tiền thanh toán:</span>
-                <span className="text-ink-deep text-lg font-bold">{formatVND(totalAmount)}</span>
+              <div className={`ng-v230-dc ${voucherDiscount > 0 ? 'is-on' : ''}`}>
+                <div>
+                  <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-bold py-0.5 tabular-nums">
+                    <span>Giảm giá Voucher:</span>
+                    <strong>-{formatVND(voucherDiscount)}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-between items-end text-sm font-medium text-ink-deep pt-3 border-t border-hairline-soft">
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-bold">Tổng tiền thanh toán:</span>
+                  <span
+                    className={`ng-v230-sv self-start px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold tabular-nums ${
+                      voucherDiscount > 0 ? 'is-on' : ''
+                    }`}
+                  >
+                    Tiết kiệm {formatVND(voucherDiscount)}
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-2 tabular-nums">
+                  <s className={`ng-v230-ol text-xs text-steel font-medium ${voucherDiscount > 0 ? 'is-on' : ''}`}>
+                    {formatVND(fullTotalBeforeDiscount)}
+                  </s>
+                  <span className="text-ink-deep text-lg font-extrabold" aria-live="polite">
+                    {formatVND(animatedTotal)}
+                  </span>
+                </div>
               </div>
             </div>
 

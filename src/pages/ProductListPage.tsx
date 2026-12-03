@@ -6,6 +6,7 @@ import { Product, Brand } from '../types/product';
 import { resolveBrandLogo } from '../utils/brandUtils';
 import { ProductCard } from '../components/product/ProductCard';
 import { ProductCardSkeleton } from '../components/product/ProductCardSkeleton';
+import { AnimatedPagination } from '../components/ui/animated-pagination';
 import { AccessibleModal } from '../components/common/AccessibleModal';
 import { 
   Filter, 
@@ -1303,69 +1304,12 @@ export const ProductListPage: React.FC = () => {
                     Hiển thị <strong className="text-ink-deep">{startIndex + 1}</strong> - <strong className="text-ink-deep">{endIndex}</strong> trong tổng số <strong className="text-ink-deep">{totalItems}</strong> sản phẩm
                   </div>
 
-                  <nav aria-label="Phân trang sản phẩm" className="flex flex-wrap items-center justify-center gap-1.5 select-none">
-                    <button
-                      type="button"
-                      onClick={() => goToPage(1)}
-                      disabled={safePage === 1}
-                      aria-label="Về trang đầu"
-                      className="p-2 rounded-lg border border-hairline-soft text-charcoal hover:bg-surface-soft disabled:opacity-30 disabled:pointer-events-none transition"
-                      title="Về trang đầu"
-                    >
-                      <ChevronsLeft size={14} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => goToPage(safePage - 1)}
-                      disabled={safePage === 1}
-                      aria-label="Trang trước"
-                      className="px-3 py-1.5 rounded-lg border border-hairline-soft font-bold text-charcoal hover:bg-surface-soft disabled:opacity-30 disabled:pointer-events-none flex items-center gap-1 transition"
-                    >
-                      <ChevronLeft size={14} />
-                      <span className="hidden sm:inline">Trước</span>
-                    </button>
-
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => {
-                      const isActive = p === safePage;
-                      return (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => goToPage(p)}
-                          aria-label={`Trang ${p}`}
-                          aria-current={isActive ? 'page' : undefined}
-                          className={`min-w-[34px] h-[34px] rounded-lg font-bold transition flex items-center justify-center text-xs ${
-                            isActive ? 'bg-ink-deep text-canvas shadow-xs font-black' : 'border border-hairline-soft text-charcoal hover:bg-surface-soft'
-                          }`}
-                        >
-                          {p}
-                        </button>
-                      );
-                    })}
-
-                    <button
-                      type="button"
-                      onClick={() => goToPage(safePage + 1)}
-                      disabled={safePage === totalPages}
-                      aria-label="Trang sau"
-                      className="px-3 py-1.5 rounded-lg border border-hairline-soft font-bold text-charcoal hover:bg-surface-soft disabled:opacity-30 disabled:pointer-events-none flex items-center gap-1 transition"
-                    >
-                      <span className="hidden sm:inline">Sau</span>
-                      <ChevronRight size={14} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => goToPage(totalPages)}
-                      disabled={safePage === totalPages}
-                      aria-label="Đến trang cuối"
-                      className="p-2 rounded-lg border border-hairline-soft text-charcoal hover:bg-surface-soft disabled:opacity-30 disabled:pointer-events-none transition"
-                      title="Đến trang cuối"
-                    >
-                      <ChevronsRight size={14} />
-                    </button>
-                  </nav>
+                  <AnimatedPagination
+                    currentPage={safePage}
+                    totalPages={totalPages}
+                    onPageChange={goToPage}
+                    ariaLabel="Phân trang sản phẩm"
+                  />
                 </div>
               )}
             </div>
