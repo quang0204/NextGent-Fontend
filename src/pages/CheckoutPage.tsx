@@ -12,6 +12,12 @@ import { formatVND } from '../components/common/PriceDisplay';
 import { VoucherCard } from '../components/common/VoucherCard';
 import { isCartItemPurchasable } from '../types/cart';
 import { UserAddress, formatFullAddress } from '../types/user';
+import {
+  AddressSelector,
+  AddressSelectorValue,
+  composeTwoTierAddressLine,
+  normalizeStreetDetail,
+} from '../components/common/AddressSelector';
 import { isValidVietnamesePhone } from '../utils/validators';
 import {
   calcCheckoutSubtotal,
@@ -86,13 +92,16 @@ export const CheckoutPage: React.FC = () => {
   const [addressLine, setAddressLine] = useState(defaultAddr?.addressLine || '');
   const [note, setNote] = useState('');
 
-  // New address form fields
+  // New address form fields (2-tier: Tỉnh/Thành phố -> Xã/Phường)
   const [newRecipient, setNewRecipient] = useState(user?.fullName || '');
   const [newPhone, setNewPhone] = useState(user?.phone || '');
-  const [newProvince, setNewProvince] = useState('');
-  const [newDistrict, setNewDistrict] = useState('');
-  const [newWard, setNewWard] = useState('');
-  const [newAddressLine, setNewAddressLine] = useState('');
+  const [newAddressVal, setNewAddressVal] = useState<AddressSelectorValue>({
+    provinceCode: '',
+    provinceName: '',
+    wardCode: '',
+    wardName: '',
+    streetDetail: '',
+  });
   const [newIsDefault, setNewIsDefault] = useState(false);
 
   const [shippingMethod, setShippingMethod] = useState<'standard' | 'express'>('standard');
@@ -386,19 +395,15 @@ export const CheckoutPage: React.FC = () => {
       showToast('Số điện thoại không đúng định dạng (10 chữ số)!', 'error');
       return false;
     }
-    if (!newProvince.trim() || !newDistrict.trim() || !newWard.trim() || !newAddressLine.trim()) {
-      setErrorMsg('Vui lòng nhập đầy đủ Tỉnh/TP, Quận/Huyện, Phường/Xã và địa chỉ chi tiết.');
-      showToast('Vui lòng nhập đầy đủ 4 cấp địa chỉ!', 'error');
+    const cleanedStreet = normalizeStreetDetail(newAddressVal.streetDetail);
+    if (!newAddressVal.provinceCode || !newAddressVal.wardCode || !cleanedStreet) {
+      setErrorMsg('Vui lòng chọn Tỉnh/Thành phố, Xã/Phường và nhập địa chỉ chi tiết.');
+      showToast('Vui lòng chọn Tỉnh/Thành phố, Xã/Phường và nhập địa chỉ chi tiết!', 'error');
       return false;
     }
 
     const isDefaultSetting = addresses.length === 0 ? true : newIsDefault;
-    const fullAddr = formatFullAddress(
-      newAddressLine.trim(),
-      newWard.trim(),
-      newDistrict.trim(),
-      newProvince.trim()
-    );
+    const fullAddr = composeTwoTierAddressLine({ ...newAddressVal, streetDetail: cleanedStreet });
 
     setIsSavingAddress(true);
     try {
@@ -406,10 +411,12 @@ export const CheckoutPage: React.FC = () => {
       const res = await userService.addAddress({
         recipientName: newRecipient.trim(),
         phone: cleanPhone,
+        provinceCode: newAddressVal.provinceCode,
+        provinceName: newAddressVal.provinceName,
+        wardCode: newAddressVal.wardCode,
+        wardName: newAddressVal.wardName,
+        streetDetail: cleanedStreet,
         addressLine: fullAddr,
-        province: newProvince.trim(),
-        district: newDistrict.trim(),
-        ward: newWard.trim(),
         isDefault: isDefaultSetting,
       });
 
@@ -422,15 +429,18 @@ export const CheckoutPage: React.FC = () => {
 
       setFullName(newRecipient.trim());
       setPhone(cleanPhone);
-      setProvince(newProvince.trim());
-      setDistrict(newDistrict.trim());
-      setWard(newWard.trim());
-      setAddressLine(newAddressLine.trim());
+      setProvince(newAddressVal.provinceName);
+      setDistrict('');
+      setWard(newAddressVal.wardName);
+      setAddressLine(cleanedStreet);
 
-      setNewProvince('');
-      setNewDistrict('');
-      setNewWard('');
-      setNewAddressLine('');
+      setNewAddressVal({
+        provinceCode: '',
+        provinceName: '',
+        wardCode: '',
+        wardName: '',
+        streetDetail: '',
+      });
       setIsAddingNewAddress(false);
       setErrorMsg('');
       showToast('Đã lưu địa chỉ vào Sổ địa chỉ thành công!', 'success');
@@ -510,8 +520,8 @@ export const CheckoutPage: React.FC = () => {
         setErrorMsg('Số điện thoại không đúng định dạng di động Việt Nam (10 chữ số).');
         return;
       }
-      if (!province.trim() || !district.trim() || !ward.trim() || !addressLine.trim()) {
-        setErrorMsg('Địa chỉ nhận hàng thiếu thông tin Tỉnh/TP, Quận/Huyện, Phường/Xã hoặc số nhà/đường.');
+      if (!province.trim() || !ward.trim() || !addressLine.trim()) {
+        setErrorMsg('Địa chỉ nhận hàng thiếu thông tin Tỉnh/Thành phố, Xã/Phường hoặc số nhà/đường.');
         return;
       }
       if (checkoutItems.length === 0) {
@@ -845,61 +855,11 @@ export const CheckoutPage: React.FC = () => {
                     />
                   </div>
 
-                  <div>
-                    <label htmlFor="checkout-new-province" className="block text-charcoal font-medium mb-1.5">Tỉnh / Thành phố <span className="text-critical">*</span></label>
-                    <input
-                      id="checkout-new-province"
-                      type="text"
-                      autoComplete="address-level1"
-                      required
-                      placeholder="VD: Lâm Đồng"
-                      value={newProvince}
-                      onChange={(e) => setNewProvince(e.target.value)}
-                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-base sm:text-sm text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="checkout-new-district" className="block text-charcoal font-medium mb-1.5">Quận / Huyện <span className="text-critical">*</span></label>
-                    <input
-                      id="checkout-new-district"
-                      type="text"
-                      autoComplete="address-level2"
-                      required
-                      placeholder="VD: TP. Đà Lạt"
-                      value={newDistrict}
-                      onChange={(e) => setNewDistrict(e.target.value)}
-                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-base sm:text-sm text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="checkout-new-ward" className="block text-charcoal font-medium mb-1.5">Phường / Xã <span className="text-critical">*</span></label>
-                    <input
-                      id="checkout-new-ward"
-                      type="text"
-                      autoComplete="address-level3"
-                      required
-                      placeholder="VD: Phường 4"
-                      value={newWard}
-                      onChange={(e) => setNewWard(e.target.value)}
-                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-base sm:text-sm text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="checkout-new-address-line" className="block text-charcoal font-medium mb-1.5">
-                      Địa chỉ chi tiết (Số nhà, đường) <span className="text-critical">*</span>
-                    </label>
-                    <input
-                      id="checkout-new-address-line"
-                      type="text"
-                      autoComplete="street-address"
-                      required
-                      placeholder="Ví dụ: Số 12, Phố Vọng"
-                      value={newAddressLine}
-                      onChange={(e) => setNewAddressLine(e.target.value)}
-                      className="w-full h-11 bg-canvas border border-hairline rounded-lg px-3.5 text-base sm:text-sm text-ink focus:border-2 focus:border-fb-blue focus:outline-none transition-colors"
+                  <div className="sm:col-span-2">
+                    <AddressSelector
+                      idPrefix="checkout-new-addr"
+                      value={newAddressVal}
+                      onChange={setNewAddressVal}
                     />
                   </div>
 

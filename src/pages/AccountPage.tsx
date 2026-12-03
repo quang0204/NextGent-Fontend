@@ -8,6 +8,13 @@ import { AccessibleModal } from '../components/common/AccessibleModal';
 import { ticketService } from '../services/feedbackService';
 import { userService } from '../services/userService';
 import { UserAddress, parseAddressComponents, formatFullAddress } from '../types/user';
+import {
+  AddressSelector,
+  AddressSelectorValue,
+  composeTwoTierAddressLine,
+  matchProvinceAndWardFromLegacy,
+  normalizeStreetDetail,
+} from '../components/common/AddressSelector';
 import { isValidEmail } from '../utils/validators';
 import { 
   User, 
@@ -179,24 +186,31 @@ export const AccountPage: React.FC = () => {
     fetchAddresses();
   }, [isAuthenticated, user?.userId, fetchProfile, fetchAddresses]);
 
-  // New address state
+  // New address state (2-tier: Tỉnh/Thành phố -> Xã/Phường)
   const [showAddAddr, setShowAddAddr] = useState(false);
   const [newRecipient, setNewRecipient] = useState('');
   const [newPhone, setNewPhone] = useState('');
-  const [newAddressLine, setNewAddressLine] = useState('');
-  const [newProvince, setNewProvince] = useState('');
-  const [newDistrict, setNewDistrict] = useState('');
-  const [newWard, setNewWard] = useState('');
+  const [newAddressVal, setNewAddressVal] = useState<AddressSelectorValue>({
+    provinceCode: '',
+    provinceName: '',
+    wardCode: '',
+    wardName: '',
+    streetDetail: '',
+  });
   const [newIsDefault, setNewIsDefault] = useState(false);
 
-  // Edit address state
+  // Edit address state (2-tier)
   const [editingAddr, setEditingAddr] = useState<UserAddress | null>(null);
   const [editRecipient, setEditRecipient] = useState('');
   const [editPhone, setEditPhone] = useState('');
-  const [editAddressLine, setEditAddressLine] = useState('');
-  const [editProvince, setEditProvince] = useState('');
-  const [editDistrict, setEditDistrict] = useState('');
-  const [editWard, setEditWard] = useState('');
+  const [editAddressVal, setEditAddressVal] = useState<AddressSelectorValue>({
+    provinceCode: '',
+    provinceName: '',
+    wardCode: '',
+    wardName: '',
+    streetDetail: '',
+  });
+  const [editLegacyWarning, setEditLegacyWarning] = useState(false);
   const [editIsDefault, setEditIsDefault] = useState(false);
 
 
@@ -422,34 +436,31 @@ export const AccountPage: React.FC = () => {
   // API 2.4: POST /api/v1/users/addresses
   const handleAddNewAddress = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanedStreet = normalizeStreetDetail(newAddressVal.streetDetail);
     if (
       !newRecipient.trim() ||
       !newPhone.trim() ||
-      !newProvince.trim() ||
-      !newDistrict.trim() ||
-      !newWard.trim() ||
-      !newAddressLine.trim()
+      !newAddressVal.provinceCode ||
+      !newAddressVal.wardCode ||
+      !cleanedStreet
     ) {
-      showToast('Vui lòng nhập đầy đủ Tỉnh/TP, Quận/Huyện, Phường/Xã và địa chỉ chi tiết!', 'error');
+      showToast('Vui lòng chọn Tỉnh/Thành phố, Xã/Phường và nhập địa chỉ chi tiết!', 'error');
       return;
     }
 
-    const fullAddr = formatFullAddress(
-      newAddressLine.trim(),
-      newWard.trim(),
-      newDistrict.trim(),
-      newProvince.trim()
-    );
+    const fullAddr = composeTwoTierAddressLine({ ...newAddressVal, streetDetail: cleanedStreet });
 
     try {
       const res = await userService.addAddress({
         recipientName: newRecipient.trim(),
         phone: newPhone.trim(),
+        provinceCode: newAddressVal.provinceCode,
+        provinceName: newAddressVal.provinceName,
+        wardCode: newAddressVal.wardCode,
+        wardName: newAddressVal.wardName,
+        streetDetail: cleanedStreet,
         addressLine: fullAddr,
         isDefault: newIsDefault,
-        province: newProvince.trim(),
-        district: newDistrict.trim(),
-        ward: newWard.trim(),
       });
 
       if (res.data) {
@@ -464,10 +475,15 @@ export const AccountPage: React.FC = () => {
       addAddress({
         recipientName: newRecipient.trim(),
         phone: newPhone.trim(),
-        province: newProvince.trim(),
-        district: newDistrict.trim(),
-        ward: newWard.trim(),
-        addressLine: newAddressLine.trim(),
+        provinceCode: newAddressVal.provinceCode,
+        provinceName: newAddressVal.provinceName,
+        wardCode: newAddressVal.wardCode,
+        wardName: newAddressVal.wardName,
+        streetDetail: cleanedStreet,
+        province: newAddressVal.provinceName,
+        district: '',
+        ward: newAddressVal.wardName,
+        addressLine: cleanedStreet,
         isDefault: newIsDefault,
       });
       showToast('Đã thêm địa chỉ nhận hàng!', 'success');
@@ -475,58 +491,81 @@ export const AccountPage: React.FC = () => {
 
     setNewRecipient('');
     setNewPhone('');
-    setNewProvince('');
-    setNewDistrict('');
-    setNewWard('');
-    setNewAddressLine('');
+    setNewAddressVal({
+      provinceCode: '',
+      provinceName: '',
+      wardCode: '',
+      wardName: '',
+      streetDetail: '',
+    });
     setNewIsDefault(false);
     setShowAddAddr(false);
   };
 
   const startEditAddress = (addr: UserAddress) => {
-    const comp = parseAddressComponents(addr.addressLine, addr.province, addr.district, addr.ward);
+    const comp = parseAddressComponents(
+      addr.addressLine,
+      addr.provinceName || addr.province,
+      addr.district,
+      addr.wardName || addr.ward,
+      addr.streetDetail
+    );
     setEditingAddr(addr);
     setEditRecipient(addr.recipientName);
     setEditPhone(addr.phone);
-    setEditAddressLine(comp.detail);
-    setEditProvince(comp.province);
-    setEditDistrict(comp.district);
-    setEditWard(comp.ward);
     setEditIsDefault(addr.isDefault);
+
+    if (addr.provinceCode && addr.wardCode) {
+      setEditAddressVal({
+        provinceCode: addr.provinceCode,
+        provinceName: addr.provinceName || comp.province,
+        wardCode: addr.wardCode,
+        wardName: addr.wardName || comp.ward,
+        streetDetail: addr.streetDetail || comp.detail,
+      });
+      setEditLegacyWarning(false);
+    } else {
+      const legacy = matchProvinceAndWardFromLegacy(comp.province, comp.ward, addr.addressLine);
+      setEditAddressVal({
+        provinceCode: legacy.provinceCode,
+        provinceName: legacy.provinceName,
+        wardCode: legacy.wardCode,
+        wardName: legacy.wardName,
+        streetDetail: comp.detail,
+      });
+      setEditLegacyWarning(!legacy.matched);
+    }
   };
 
   // API 2.5: PUT /api/v1/users/addresses/{addressId}
   const handleSaveEditAddress = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanedStreet = normalizeStreetDetail(editAddressVal.streetDetail);
     if (
       !editingAddr ||
       !editRecipient.trim() ||
       !editPhone.trim() ||
-      !editProvince.trim() ||
-      !editDistrict.trim() ||
-      !editWard.trim() ||
-      !editAddressLine.trim()
+      !editAddressVal.provinceCode ||
+      !editAddressVal.wardCode ||
+      !cleanedStreet
     ) {
-      showToast('Vui lòng nhập đầy đủ Tỉnh/TP, Quận/Huyện, Phường/Xã và địa chỉ chi tiết!', 'error');
+      showToast('Vui lòng chọn Tỉnh/Thành phố, Xã/Phường và nhập địa chỉ chi tiết!', 'error');
       return;
     }
 
-    const fullAddr = formatFullAddress(
-      editAddressLine.trim(),
-      editWard.trim(),
-      editDistrict.trim(),
-      editProvince.trim()
-    );
+    const fullAddr = composeTwoTierAddressLine({ ...editAddressVal, streetDetail: cleanedStreet });
 
     try {
       await userService.updateAddress(editingAddr.addressId, {
         recipientName: editRecipient.trim(),
         phone: editPhone.trim(),
+        provinceCode: editAddressVal.provinceCode,
+        provinceName: editAddressVal.provinceName,
+        wardCode: editAddressVal.wardCode,
+        wardName: editAddressVal.wardName,
+        streetDetail: cleanedStreet,
         addressLine: fullAddr,
         isDefault: editIsDefault,
-        province: editProvince.trim(),
-        district: editDistrict.trim(),
-        ward: editWard.trim(),
       });
       await fetchAddresses();
       showToast('Cập nhật địa chỉ nhận hàng thành công!', 'success');
@@ -538,15 +577,21 @@ export const AccountPage: React.FC = () => {
       updateAddress(editingAddr.addressId, {
         recipientName: editRecipient.trim(),
         phone: editPhone.trim(),
-        province: editProvince.trim(),
-        district: editDistrict.trim(),
-        ward: editWard.trim(),
-        addressLine: editAddressLine.trim(),
+        provinceCode: editAddressVal.provinceCode,
+        provinceName: editAddressVal.provinceName,
+        wardCode: editAddressVal.wardCode,
+        wardName: editAddressVal.wardName,
+        streetDetail: cleanedStreet,
+        province: editAddressVal.provinceName,
+        district: '',
+        ward: editAddressVal.wardName,
+        addressLine: cleanedStreet,
         isDefault: editIsDefault,
       });
     }
 
     setEditingAddr(null);
+    setEditLegacyWarning(false);
   };
 
   // API 2.6: PATCH /api/v1/users/addresses/{addressId}/default
@@ -795,53 +840,11 @@ export const AccountPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-[11px] text-steel mb-1">Tỉnh / Thành phố:</label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="VD: Lâm Đồng"
-                        value={newProvince}
-                        onChange={(e) => setNewProvince(e.target.value)}
-                        className="w-full h-10 px-3 bg-canvas border border-hairline rounded-lg text-ink text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-steel mb-1">Quận / Huyện:</label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="VD: TP. Đà Lạt"
-                        value={newDistrict}
-                        onChange={(e) => setNewDistrict(e.target.value)}
-                        className="w-full h-10 px-3 bg-canvas border border-hairline rounded-lg text-ink text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-steel mb-1">Phường / Xã:</label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="VD: Phường 4"
-                        value={newWard}
-                        onChange={(e) => setNewWard(e.target.value)}
-                        className="w-full h-10 px-3 bg-canvas border border-hairline rounded-lg text-ink text-xs"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] text-steel mb-1">Địa chỉ chi tiết:</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Số nhà, tên đường, tòa nhà..."
-                      value={newAddressLine}
-                      onChange={(e) => setNewAddressLine(e.target.value)}
-                      className="w-full h-10 px-3 bg-canvas border border-hairline rounded-lg text-ink text-xs focus:border-2 focus:border-fb-blue focus:outline-none"
-                    />
-                  </div>
+                  <AddressSelector
+                    idPrefix="account-new-addr"
+                    value={newAddressVal}
+                    onChange={setNewAddressVal}
+                  />
 
                   <label className="flex items-center gap-2 cursor-pointer pt-1">
                     <input
@@ -917,49 +920,12 @@ export const AccountPage: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-[11px] text-steel mb-1">Tỉnh / Thành:</label>
-                        <input
-                          type="text"
-                          required
-                          value={editProvince}
-                          onChange={(e) => setEditProvince(e.target.value)}
-                          className="w-full h-10 px-3 bg-canvas border border-hairline rounded-lg text-ink text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] text-steel mb-1">Quận / Huyện:</label>
-                        <input
-                          type="text"
-                          required
-                          value={editDistrict}
-                          onChange={(e) => setEditDistrict(e.target.value)}
-                          className="w-full h-10 px-3 bg-canvas border border-hairline rounded-lg text-ink text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] text-steel mb-1">Phường / Xã:</label>
-                        <input
-                          type="text"
-                          required
-                          value={editWard}
-                          onChange={(e) => setEditWard(e.target.value)}
-                          className="w-full h-10 px-3 bg-canvas border border-hairline rounded-lg text-ink text-xs"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] text-steel mb-1">Địa chỉ chi tiết:</label>
-                      <input
-                        type="text"
-                        required
-                        value={editAddressLine}
-                        onChange={(e) => setEditAddressLine(e.target.value)}
-                        className="w-full h-10 px-3 bg-canvas border border-hairline rounded-lg text-ink text-xs focus:border-2 focus:border-fb-blue focus:outline-none"
-                      />
-                    </div>
+                    <AddressSelector
+                      idPrefix="account-edit-addr"
+                      value={editAddressVal}
+                      onChange={setEditAddressVal}
+                      legacyWarning={editLegacyWarning}
+                    />
 
                     <label className="flex items-center gap-2 cursor-pointer pt-1">
                       <input

@@ -362,7 +362,7 @@ export const CartPage: React.FC = () => {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       
       {/* Top Title & Clear Cart */}
       <div className="flex items-center justify-between pb-4 border-b border-hairline-soft">
@@ -396,8 +396,8 @@ export const CartPage: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
-        {/* Items List (8 cols) */}
-        <div className="lg:col-span-8 bg-canvas border border-hairline-soft rounded-xxl shadow-none overflow-hidden">
+        {/* Items List (7 cols) */}
+        <div className="lg:col-span-7 bg-canvas border border-hairline-soft rounded-xxl shadow-none overflow-hidden">
           {/* Select All Bar */}
           <div className="p-4 bg-surface-soft/60 border-b border-hairline-soft flex items-center justify-between text-xs">
             <label className="flex items-center gap-2.5 cursor-pointer font-bold text-ink-deep select-none">
@@ -597,8 +597,8 @@ export const CartPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Order Summary Right (4 cols) */}
-        <div className="lg:col-span-4 bg-canvas border border-hairline-soft rounded-xl p-6 space-y-5 shadow-sticky">
+        {/* Order Summary Right (5 cols) */}
+        <div className="lg:col-span-5 bg-canvas border border-hairline-soft rounded-xl p-6 space-y-5 shadow-sticky">
           <h3 className="font-bold text-xs text-ink-deep uppercase tracking-wider pb-3 border-b border-hairline-soft">
             Tóm tắt chi phí đơn hàng
           </h3>
@@ -630,7 +630,7 @@ export const CartPage: React.FC = () => {
                 type="submit"
                 disabled={isApplyingVoucher || !voucherCode.trim()}
                 aria-busy={isApplyingVoucher}
-                className="btn-marketing px-4 py-2 text-xs font-bold rounded-full disabled:opacity-60"
+                className="btn-marketing shrink-0 whitespace-nowrap px-4 py-2 text-xs font-bold rounded-full disabled:opacity-60"
               >
                 {isApplyingVoucher ? 'Đang áp dụng...' : 'Áp dụng'}
               </button>

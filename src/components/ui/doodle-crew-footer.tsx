@@ -183,7 +183,22 @@ export const timeline = (letters: number, crew: number, words: number, actions: 
 // #endregion
 
 export type CrewKind = "yeti" | "kid" | "bird" | "cat" | "ghost" | "mushroom"
-export type DoodleKind = "flame" | "sandwich" | "star" | "heart" | "bolt" | "sparkle" | "spiral" | "plane"
+export type DoodleKind =
+  | "flame"
+  | "sandwich"
+  | "star"
+  | "heart"
+  | "bolt"
+  | "sparkle"
+  | "spiral"
+  | "plane"
+  | "phone"
+  | "laptop"
+  | "watch"
+  | "headphones"
+  | "tablet"
+  | "chip"
+  | "gamepad"
 export type DoodleCrewPreset = "auto" | "paper" | "night" | "riso" | "sunny"
 
 export interface CrewMember {
@@ -261,6 +276,16 @@ export interface DoodleCrewFooterProps {
   interactive?: boolean
   /** Minimum height, a definite length. The footer grows past it if its content needs to. */
   height?: string
+  /** Hide the top brand & links band (e.g. when used as a standalone Welcome Screen). */
+  hideTop?: boolean
+  /** Hide the bottom copyright/legal bar. */
+  hideBar?: boolean
+  /** Optional content rendered behind the stage. */
+  backgroundSlot?: React.ReactNode
+  /** Optional content rendered above the wordmark stage. */
+  topSlot?: React.ReactNode
+  /** Optional custom CTA block rendered below the tagline. */
+  bottomSlot?: React.ReactNode
   className?: string
 }
 
@@ -522,6 +547,67 @@ const Doodle = ({ kind }: { kind: DoodleKind }) => {
           <path fill="none" d="M0 3 L13 -10 M0 3 L-2 9 L2 5" />
         </>
       )
+    case "phone":
+      return (
+        <>
+          <rect className="dcf-paperfill" x="-7" y="-12.5" width="14" height="25" rx="3.2" />
+          <rect fill="#0064e0" fillOpacity="0.18" x="-5" y="-9.5" width="10" height="19" rx="1.8" stroke="none" />
+          <line x1="-2.5" y1="-10.5" x2="2.5" y2="-10.5" strokeWidth="1.4" />
+          <circle cx="0" cy="10" r="1" fill="currentColor" stroke="none" />
+        </>
+      )
+    case "laptop":
+      return (
+        <>
+          <rect className="dcf-paperfill" x="-11" y="-9" width="22" height="14" rx="2" />
+          <rect fill="#0064e0" fillOpacity="0.2" x="-9" y="-7" width="18" height="10" rx="1" stroke="none" />
+          <path className="dcf-paperfill" d="M-14 5 L14 5 L12 9 L-12 9 Z" />
+        </>
+      )
+    case "watch":
+      return (
+        <>
+          <rect className="dcf-paperfill" x="-4.5" y="-13" width="9" height="5" rx="1.2" />
+          <rect className="dcf-paperfill" x="-4.5" y="8" width="9" height="5" rx="1.2" />
+          <rect className="dcf-paperfill" x="-7.5" y="-8" width="15" height="16" rx="4" />
+          <circle fill="none" stroke="#0064e0" strokeWidth="2" cx="0" cy="0" r="4" />
+        </>
+      )
+    case "headphones":
+      return (
+        <>
+          <path fill="none" strokeWidth="2.4" d="M-10 3 V-2 C-10 -8 -5.5 -12 0 -12 C5.5 -12 10 -8 10 -2 V3" />
+          <rect className="dcf-paperfill" x="-13" y="1" width="5.5" height="10" rx="2.5" />
+          <rect className="dcf-paperfill" x="7.5" y="1" width="5.5" height="10" rx="2.5" />
+          <circle fill="#0064e0" stroke="none" cx="-10.2" cy="6" r="1.4" />
+          <circle fill="#0064e0" stroke="none" cx="10.2" cy="6" r="1.4" />
+        </>
+      )
+    case "tablet":
+      return (
+        <>
+          <rect className="dcf-paperfill" x="-9.5" y="-12" width="19" height="24" rx="2.6" />
+          <rect fill="#0091ff" fillOpacity="0.18" x="-7.2" y="-9.5" width="14.4" height="18" rx="1.2" stroke="none" />
+          <circle cx="0" cy="10" r="0.9" fill="currentColor" stroke="none" />
+        </>
+      )
+    case "chip":
+      return (
+        <>
+          <rect className="dcf-paperfill" x="-7.5" y="-7.5" width="15" height="15" rx="2.5" />
+          <rect fill="#0064e0" fillOpacity="0.25" x="-4" y="-4" width="8" height="8" rx="1" />
+          <path fill="none" d="M-4 -12 V-8 M0 -12 V-8 M4 -12 V-8 M-4 8 V12 M0 8 V12 M4 8 V12 M-12 -4 H-8 M-12 0 H-8 M-12 4 H-8 M8 -4 H12 M8 0 H12 M8 4 H12" />
+        </>
+      )
+    case "gamepad":
+      return (
+        <>
+          <path className="dcf-paperfill" d="M-9 -6 H9 C12 -6 14 -1 13 6 C12.5 9 9.5 10 7.5 7.5 L5 4 H-5 L-7.5 7.5 C-9.5 10 -12.5 9 -13 6 C-14 -1 -12 -6 -9 -6 Z" />
+          <path fill="none" strokeWidth="1.8" d="M-8 -1 H-4 M-6 -3 V1" />
+          <circle fill="#0064e0" stroke="none" cx="6.5" cy="-2" r="1.4" />
+          <circle fill="#0091ff" stroke="none" cx="9" cy="0.5" r="1.4" />
+        </>
+      )
   }
   return null
 }
@@ -597,6 +683,11 @@ export default function DoodleCrewFooter({
   tracking = -0.02,
   interactive = true,
   height = "760px",
+  hideTop = false,
+  hideBar = false,
+  backgroundSlot,
+  topSlot,
+  bottomSlot,
   className,
 }: DoodleCrewFooterProps) {
   const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, "")
@@ -1011,7 +1102,10 @@ export default function DoodleCrewFooter({
       onPointerLeave={onPointerLeave}
     >
       <style>{CSS}</style>
+      {backgroundSlot}
+      {topSlot}
 
+      {!hideTop && (
       <div className="dcf-top dcf-rise" style={{ "--d": "0ms" } as React.CSSProperties}>
         <div className="dcf-brand">
           <span className="dcf-logo" aria-hidden="true">
@@ -1066,6 +1160,7 @@ export default function DoodleCrewFooter({
           </nav>
         )}
       </div>
+      )}
 
       <div className="dcf-world" ref={worldRef}>
         <div className="dcf-stage">
@@ -1229,9 +1324,11 @@ export default function DoodleCrewFooter({
               })}
             </div>
           )}
+          {bottomSlot}
         </div>
       </div>
 
+      {!hideBar && (
       <div className="dcf-bar dcf-rise" style={{ "--d": "120ms" } as React.CSSProperties}>
         <p className="dcf-copy">{copyright}</p>
         {legal.length > 0 && (
@@ -1261,12 +1358,13 @@ export default function DoodleCrewFooter({
           </button>
         )}
       </div>
+      )}
     </footer>
   )
 }
 
 const CSS =
-  ".dcf{position:relative;isolation:isolate;overflow:hidden;overflow:clip;width:100%;box-sizing:border-box;display:flex;flex-direction:column;background:var(--dcf-bg);color:var(--dcf-ink);font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',Inter,Roboto,sans-serif;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;--dcf-soft:color-mix(in oklab,var(--dcf-ink) 62%,var(--dcf-bg));--dcf-line:color-mix(in oklab,var(--dcf-ink) 14%,var(--dcf-bg));--dcf-pad:clamp(16px,4vw,56px)}" +
+  ".dcf{position:relative;isolation:isolate;overflow:hidden;overflow:clip;width:100%;box-sizing:border-box;display:flex;flex-direction:column;background:var(--dcf-bg);color:var(--dcf-ink);font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;--dcf-soft:color-mix(in oklab,var(--dcf-ink) 62%,var(--dcf-bg));--dcf-line:color-mix(in oklab,var(--dcf-ink) 14%,var(--dcf-bg));--dcf-pad:clamp(16px,4vw,56px)}" +
   ":where(.dcf) *,:where(.dcf) *::before,:where(.dcf) *::after{box-sizing:border-box}" +
   ":where(.dcf) a{color:inherit;text-decoration:none}" +
   ":where(.dcf) button{appearance:none;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer}" +

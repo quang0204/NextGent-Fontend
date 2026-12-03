@@ -2,6 +2,11 @@ export interface UserAddress {
   addressId: number;
   recipientName: string;
   phone: string;
+  provinceCode?: string;
+  provinceName?: string;
+  wardCode?: string;
+  wardName?: string;
+  streetDetail?: string;
   province: string;
   district: string;
   ward: string;
@@ -47,7 +52,12 @@ export interface UpdateProfileConfirmRequest {
 export interface AddressRequest {
   recipientName: string;
   phone: string;
-  addressLine: string;
+  provinceCode: string;
+  provinceName: string;
+  wardCode: string;
+  wardName: string;
+  streetDetail: string;
+  addressLine?: string;
   isDefault?: boolean;
   province?: string;
   district?: string;
@@ -157,7 +167,8 @@ export function parseAddressComponents(
   fullAddress: string = '',
   rawProvince?: string,
   rawDistrict?: string,
-  rawWard?: string
+  rawWard?: string,
+  rawStreetDetail?: string
 ): {
   detail: string;
   ward: string;
@@ -167,7 +178,18 @@ export function parseAddressComponents(
   const p = rawProvince?.trim() || '';
   const d = rawDistrict?.trim() || '';
   const w = rawWard?.trim() || '';
+  const sd = rawStreetDetail?.trim() || '';
   const str = (fullAddress || '').trim();
+
+  // 0. Nếu đã có đầy đủ trường 2 cấp từ backend (streetDetail, wardName, provinceName)
+  if (sd && w && p && !d) {
+    return {
+      detail: sd,
+      ward: w,
+      district: '',
+      province: p,
+    };
+  }
 
   // 1. Tách chuỗi theo dấu phẩy nếu chuỗi chứa đầy đủ các cấp
   const parts = str.split(',').map((s) => s.trim()).filter(Boolean);
@@ -176,7 +198,7 @@ export function parseAddressComponents(
     const province = p || parts[parts.length - 1];
     const district = d || parts[parts.length - 2];
     const ward = w || parts[parts.length - 3];
-    const detail = parts.slice(0, parts.length - 3).join(', ');
+    const detail = sd || parts.slice(0, parts.length - 3).join(', ');
     return {
       detail: detail || parts[0],
       ward,
@@ -185,36 +207,37 @@ export function parseAddressComponents(
     };
   }
 
-  // 2. Nếu đã có sẵn 3 trường hành chính hợp lệ và chuỗi ngắn (VD: "số nhà 6")
+  // 2. Nếu đã có sẵn 3 trường hành chính cũ và chuỗi ngắn
   if (p && d && w) {
     return {
-      detail: str,
+      detail: sd || str,
       ward: w,
       district: d,
       province: p,
     };
   }
 
+  // 3. Địa chỉ 2 cấp chuẩn (3 phần: streetDetail, wardName, provinceName)
   if (parts.length === 3) {
     return {
-      detail: parts[0],
-      ward: w,
-      district: d || parts[1],
+      detail: sd || parts[0],
+      ward: w || parts[1],
+      district: d,
       province: p || parts[2],
     };
   }
 
   if (parts.length === 2) {
     return {
-      detail: parts[0],
-      ward: w,
-      district: d || parts[1],
+      detail: sd || parts[0],
+      ward: w || parts[1],
+      district: d,
       province: p,
     };
   }
 
   return {
-    detail: str,
+    detail: sd || str,
     ward: w,
     district: d,
     province: p,
