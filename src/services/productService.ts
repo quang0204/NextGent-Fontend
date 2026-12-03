@@ -1,7 +1,6 @@
 import { apiClient } from './apiClient';
 import { Product, ProductVariant, Brand, AdminProductDetailResponse, ProductSpecGroup, VariantSchemaField } from '../types/product';
 import { ProductReview } from '../types/review';
-import { sharedStore } from './sharedStore';
 import { reviewService } from './feedbackService';
 import { resolveColorHex } from '../utils/colorUtils';
 import { storageService, normalizeImageMimeType } from './storageService';
@@ -437,9 +436,9 @@ const fetchActivePromotionsRaw = async (): Promise<BackendPromotionDto[]> => {
         return res.data.data;
       }
     } catch {
-      // Fallback sang sharedStore nếu backend offline
+      // Trả rỗng khi backend offline
     }
-    return sharedStore.getPromotions().filter((p) => p.status === 'ACTIVE');
+    return [];
   })().finally(() => {
     activePromosInflight = null;
   });
@@ -739,7 +738,6 @@ export const productService = {
               if (!prods) return [];
               const withPromos = await applyActivePromotionsToProducts(prods);
               allProductsCache = { data: withPromos, ts: Date.now() };
-              sharedStore.setProducts(withPromos);
               return withPromos;
             })().finally(() => {
               allProductsInflight = null;
@@ -1034,9 +1032,7 @@ export const productService = {
       if (response.data?.data) {
         const mapped = mapApiProductToFrontend(response.data.data);
         const [withPromos] = await applyActivePromotionsToProducts([mapped]);
-        const finalProd = withPromos || mapped;
-        sharedStore.syncExternalProduct(finalProd);
-        return finalProd;
+        return withPromos || mapped;
       }
     } catch (err) {
       console.warn('[productService.getProductById] Backend offline or failed', err);
@@ -1195,11 +1191,10 @@ export const productService = {
   },
 
   // Lấy danh sách thương hiệu (API 3.6: GET /api/v1/brands)
-  async getBrands(category?: string): Promise<Brand[]> {
+  async getBrands(_category?: string): Promise<Brand[]> {
     try {
       const response = await apiClient.get<ApiEnvelope<BackendBrandDto[]>>('/brands');
       if (response.data?.data && Array.isArray(response.data.data)) {
-        sharedStore.syncExternalBrands(response.data.data);
         return response.data.data.map((b: BackendBrandDto) => ({
           brandId: b.brandId,
           name: b.name,
@@ -1211,9 +1206,9 @@ export const productService = {
           categorySlugs: ['phone', 'laptop', 'tablet', 'accessory']
         }));
       }
-      return sharedStore.getBrands(category);
+      return [];
     } catch {
-      return sharedStore.getBrands(category);
+      return [];
     }
   },
 
@@ -1223,7 +1218,7 @@ export const productService = {
       const res = await reviewService.getProductReviews(productId);
       return res.items;
     } catch {
-      return sharedStore.getReviews(productId);
+      return [];
     }
   },
 
@@ -1315,10 +1310,9 @@ export const productService = {
           'Không thể so sánh các sản phẩm đã chọn.';
         throw new Error(msg);
       }
-      console.warn('Backend compare API error, falling back to local store:', err);
+      console.warn('Backend compare API error, falling back to cached products:', err);
     }
-    const prods = sharedStore.getProducts();
-    const matched = prods.filter(p => ids.includes(p.productId));
+    const matched = (allProductsCache?.data ?? []).filter(p => ids.includes(p.productId));
     return {
       products: matched,
     };

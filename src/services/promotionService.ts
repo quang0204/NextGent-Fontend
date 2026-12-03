@@ -1,8 +1,7 @@
 import { apiClient } from './apiClient';
 import { getVietnameseErrorMessage } from '../utils/errorMessage';
 import { getPromotionStatusLabel } from '../utils/vietnameseLabels';
-import { PortalPromotion, PortalVoucher, PromotionStatus, PortalPromotionVariant } from '../types/portal';
-import { sharedStore } from './sharedStore';
+import { PromotionStatus, PortalPromotionVariant } from '../types/portal';
 
 export interface ActivePromoVariant {
   promoVariantId: number;
@@ -140,26 +139,13 @@ function getCachedPromoVariants(promoId: number): PortalPromotionVariant[] {
 function saveCachedPromoVariants(_promoId: number, _variants: PortalPromotionVariant[]) {}
 
 function enrichPromoVariants(promoId: number, variants: any[]): PortalPromotionVariant[] {
-  const allProds = sharedStore.getProducts();
   return variants.map((v, idx) => {
-    let sku = v.sku || '';
-    let productName = v.productName || '';
-    let color = v.color || '';
-    let romGb = Number(v.romGb || 0);
-    let listPrice = Number(v.listPrice || 0);
+    const sku = v.sku || '';
+    const productName = v.productName || '';
+    const color = v.color || '';
+    const romGb = Number(v.romGb || 0);
+    const listPrice = Number(v.listPrice || 0);
     const promoPrice = Number(v.promoPrice || 0);
-
-    for (const p of allProds) {
-      const matched = p.variants?.find(vr => vr.variantId === v.variantId || (sku && vr.sku === sku));
-      if (matched) {
-        if (!sku) sku = matched.sku;
-        if (!productName) productName = p.name;
-        if (!color) color = matched.color;
-        if (!romGb) romGb = matched.romGb || 0;
-        if (!listPrice || listPrice <= 0) listPrice = matched.listPrice || matched.salePrice;
-        break;
-      }
-    }
 
     return {
       promoVariantId: v.promoVariantId || (promoId * 100 + idx + 1),
@@ -192,32 +178,10 @@ export const promotionService = {
         return res.data.data;
       }
     } catch (error) {
-      console.warn('[promotionService.getActivePromotions] Backend offline or failed, fallback to sharedStore', error);
+      console.warn('[promotionService.getActivePromotions] Backend offline or failed', error);
     }
 
-    // Fallback: Lấy từ sharedStore
-    const localActive = sharedStore.getPromotions().filter((p) => p.status === 'ACTIVE');
-    return localActive.map((p) => ({
-      promotionId: p.promotionId,
-      name: p.name,
-      description: p.description,
-      startAt: p.startAt,
-      endAt: p.endAt,
-      status: p.status,
-      variants: p.variants.map((v) => ({
-        promoVariantId: v.promoVariantId,
-        variantId: v.variantId,
-        productId: v.productId,
-        productName: v.productName,
-        sku: v.sku,
-        color: v.color,
-        romGb: v.romGb,
-        listPrice: v.listPrice,
-        promoPrice: v.promoPrice,
-        discountPercent: v.listPrice > 0 ? Math.round(((v.listPrice - v.promoPrice) / v.listPrice) * 100) : 0,
-        availableQty: 20,
-      })),
-    }));
+    return [];
   },
 
   /**
@@ -316,16 +280,6 @@ export const promotionService = {
 
         const enriched = enrichPromoVariants(newPromoId, variantsToSave);
         saveCachedPromoVariants(newPromoId, enriched);
-
-        sharedStore.addPromotion({
-          name: payload.name,
-          description: payload.description,
-          startAt: payload.startAt,
-          endAt: payload.endAt,
-          status: payload.status,
-          variants: enriched,
-          createdBy: 'Admin',
-        });
 
         return {
           success: true,
@@ -477,23 +431,6 @@ export const promotionService = {
       });
 
       if (res.data?.data?.content) {
-        const mapped: PortalVoucher[] = res.data.data.content.map((v) => ({
-          voucherId: v.voucherId,
-          code: v.code,
-          voucherName: v.voucherName ?? null,
-          discountType: v.discountType === 'PERCENT' || v.discountType === 'PERCENTAGE' ? 'PERCENT' : 'FIXED',
-          discountValue: Number(v.discountValue ?? 0),
-          maxDiscount: v.maxDiscount != null ? Number(v.maxDiscount) : undefined,
-          minOrderValue: Number(v.minOrderValue ?? 0),
-          usageLimit: v.usageLimit != null ? Number(v.usageLimit) : null,
-          usedCount: Number(v.usedCount ?? 0),
-          startAt: v.startAt || '',
-          expiredAt: v.expiredAt || '',
-          isActive: Boolean(v.isActive),
-        }));
-        if (!keyword && status === 'ALL' && mapped.length > 0) {
-          sharedStore.setVouchers(mapped);
-        }
         return res.data.data;
       }
       throw new Error('Dữ liệu danh sách Voucher từ máy chủ không hợp lệ.');
@@ -526,24 +463,6 @@ export const promotionService = {
       });
 
       if (res.data?.data) {
-        const d = res.data.data;
-        const newV: PortalVoucher = {
-          voucherId: d.voucherId || Date.now(),
-          code: d.code || payload.code.trim().toUpperCase(),
-          voucherName: d.voucherName ?? payload.voucherName ?? null,
-          discountType: normalizedType,
-          discountValue: Number(payload.discountValue),
-          maxDiscount: normalizedType === 'PERCENT' && payload.maxDiscount ? Number(payload.maxDiscount) : undefined,
-          minOrderValue: Number(payload.minOrderValue ?? 0),
-          usageLimit: payload.usageLimit != null ? Number(payload.usageLimit) : null,
-          usedCount: Number(d.usedCount ?? 0),
-          startAt: d.startAt || payload.startAt || new Date().toISOString(),
-          expiredAt: d.expiredAt || payload.expiredAt,
-          isActive: payload.isActive ?? true,
-        };
-        const all = sharedStore.getVouchers().filter((v) => v.code !== newV.code);
-        sharedStore.setVouchers([newV, ...all]);
-
         return {
           success: true,
           message: res.data.message || 'Khởi tạo mã Voucher thành công!',

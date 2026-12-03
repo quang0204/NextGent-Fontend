@@ -70,6 +70,7 @@ export const ProductDetailPage: React.FC = () => {
   const [reviewComment, setReviewComment] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [selectedReviewStar, setSelectedReviewStar] = useState<number | null>(null);
+  // shortcut: client-only helpful toggle, persist via backend vote endpoint when review voting is added
   const [helpfulReviewIds, setHelpfulReviewIds] = useState<Record<number, boolean>>({});
 
   const [flashSaleEndAt, setFlashSaleEndAt] = useState<string | null>(null);

@@ -28,32 +28,6 @@ export const PortalPagination: React.FC<PortalPaginationProps> = ({
   const startItem = (safeCurrentPage - 1) * pageSize + 1;
   const endItem = Math.min(safeCurrentPage * pageSize, totalItems);
 
-  // Tính danh sách các số trang hiển thị
-  const getPageNumbers = () => {
-    const pages: (number | string)[] = [];
-    if (totalPages <= 7) {
-      for (let i = 1; i <= totalPages; i++) pages.push(i);
-    } else {
-      pages.push(1);
-      if (safeCurrentPage > 3) {
-        pages.push('...');
-      }
-
-      const start = Math.max(2, safeCurrentPage - 1);
-      const end = Math.min(totalPages - 1, safeCurrentPage + 1);
-
-      for (let i = start; i <= end; i++) {
-        pages.push(i);
-      }
-
-      if (safeCurrentPage < totalPages - 2) {
-        pages.push('...');
-      }
-      pages.push(totalPages);
-    }
-    return pages;
-  };
-
   return (
     <div className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-white border-t border-slate-200 text-xs text-slate-600 ${className}`}>
       {/* Thông tin số lượng & Chọn kích thước trang */}

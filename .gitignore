@@ -37,3 +37,6 @@ Thumbs.db
 # Temp documents
 *.docx
 ~$*.docx
+
+# Local knowledge graph output
+graphify-out/

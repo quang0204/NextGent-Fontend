@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuthStore } from '../../stores/authStore';
 import { useToastStore } from '../../stores/toastStore';
 import { ticketService } from '../../services/feedbackService';
-import { sharedStore } from '../../services/sharedStore';
 import { PortalSupportTicket } from '../../types/portal';
 import { AccessibleModal } from '../common/AccessibleModal';
 import { 
@@ -98,14 +97,6 @@ export const SupportHistoryView: React.FC = () => {
 
   useEffect(() => {
     loadTickets(true);
-  }, [user?.userId]);
-
-  // Nhận thông báo thời gian thực khi có ticket được cập nhật (chạy êm, không bật spinner)
-  useEffect(() => {
-    const unsub = sharedStore.subscribe(() => {
-      loadTickets(false);
-    });
-    return () => unsub();
   }, [user?.userId]);
 
   // Format thời gian hiển thị tiếng Việt

@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { sharedStore } from '../services/sharedStore';
 import { faqService, ticketService } from '../services/feedbackService';
 import { useAuthStore } from '../stores/authStore';
 import { PortalFaqItem } from '../types/portal';
-import { HelpCircle, ChevronDown, ChevronUp, Send, CheckCircle, PhoneCall, Mail, LogIn } from 'lucide-react';
+import { HelpCircle, Send, CheckCircle, PhoneCall, Mail, LogIn } from 'lucide-react';
 
 const FAQ_TOPIC_LABELS: Record<string, string> = {
   RETURN_POLICY: 'Chính sách đổi trả',
@@ -24,7 +23,7 @@ const formatFaqTopic = (topic?: string): string => {
 
 export const FaqSupportPage: React.FC = () => {
   const { isAuthenticated, user } = useAuthStore();
-  const [faqs, setFaqs] = useState<PortalFaqItem[]>(sharedStore.getFaqs().filter(f => f.isVisible));
+  const [faqs, setFaqs] = useState<PortalFaqItem[]>([]);
   const [openIndex, setOpenIndex] = useState<number | null>(0);
   const faqBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
 

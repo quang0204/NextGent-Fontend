@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { cleanLogNote } from '../../services/sharedStore';
+import { cleanLogNote } from '../../utils/orderFormatters';
 import { useDebounce } from '../../hooks/useDebounce';
 import { inventoryService } from '../../services/inventoryService';
 import { orderService } from '../../services/orderService';

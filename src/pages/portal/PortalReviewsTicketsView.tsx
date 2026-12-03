@@ -13,7 +13,6 @@ import {
   X,
   BadgeCheck
 } from 'lucide-react';
-import { sharedStore } from '../../services/sharedStore';
 import { reviewService, ticketService, AdminTicketsResponse } from '../../services/feedbackService';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
@@ -208,7 +207,7 @@ export const PortalReviewsTicketsView: React.FC = () => {
   // Moderation Handlers
   const handleToggleReviewStatus = async (reviewId: number) => {
     const target = reviews.find(r => Number(r.reviewId) === Number(reviewId));
-    const currentStatus = target?.status === 'HIDDEN' || sharedStore.isReviewHidden(reviewId) ? 'HIDDEN' : 'PUBLISHED';
+    const currentStatus = target?.status === 'HIDDEN' ? 'HIDDEN' : 'PUBLISHED';
     const nextStatus: 'PUBLISHED' | 'HIDDEN' = currentStatus === 'PUBLISHED' ? 'HIDDEN' : 'PUBLISHED';
 
     try {

@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { sharedStore } from '../../services/sharedStore';
 import { AdminPromotionItem, promotionService } from '../../services/promotionService';
 import { productService } from '../../services/productService';
 import { Product } from '../../types/product';
@@ -48,8 +47,8 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
   const [brandFilter, setBrandFilter] = useState('ALL');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Danh sách sản phẩm thực tế từ Database / sharedStore
-  const [productsList, setProductsList] = useState<Product[]>(() => sharedStore.getProducts());
+  // Danh sách sản phẩm thực tế từ Database
+  const [productsList, setProductsList] = useState<Product[]>([]);
   const [existingPromotions, setExistingPromotions] = useState<AdminPromotionItem[]>([]);
 
   useEffect(() => {
