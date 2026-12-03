@@ -243,16 +243,9 @@ export const promotionService = {
 
       if (res.data?.data?.content) {
         const enrichedContent = res.data.data.content.map((p) => {
-          let rawVariants = Array.isArray(p.variants)
+          const rawVariants = Array.isArray(p.variants)
             ? p.variants
             : getCachedPromoVariants(p.promotionId);
-
-          if (!Array.isArray(p.variants) && (!rawVariants || rawVariants.length === 0)) {
-            const local = sharedStore.getPromotions().find(lp => lp.promotionId === p.promotionId || lp.name === p.name);
-            if (local?.variants && local.variants.length > 0) {
-              rawVariants = local.variants;
-            }
-          }
 
           const enriched = enrichPromoVariants(p.promotionId, rawVariants || []);
           return {
@@ -262,51 +255,16 @@ export const promotionService = {
           };
         });
 
-        sharedStore.syncExternalPromotions(enrichedContent.map(p => ({
-          promotionId: p.promotionId,
-          name: p.name,
-          description: p.description,
-          startAt: p.startAt,
-          endAt: p.endAt,
-          status: p.status,
-          createdBy: p.createdBy,
-          createdAt: p.createdAt,
-          variants: p.variants,
-        })));
-
         return {
           ...res.data.data,
           content: enrichedContent,
         };
       }
+      throw new Error('Dữ liệu chiến dịch khuyến mãi từ máy chủ không hợp lệ.');
     } catch (error) {
-      console.warn('[promotionService.getAdminPromotions] Backend failed or offline, fallback to sharedStore', error);
+      console.warn('[promotionService.getAdminPromotions] Backend request failed', error);
+      throw error;
     }
-
-    const all = sharedStore.getPromotions();
-    const filtered = all.filter((p) => (status === 'ALL' ? true : p.status === status));
-    const start = (page - 1) * size;
-    const paginated = filtered.slice(start, start + size).map((p) => ({
-      promotionId: p.promotionId,
-      name: p.name,
-      description: p.description,
-      startAt: p.startAt,
-      endAt: p.endAt,
-      status: p.status,
-      appliedVariantsCount: p.variants.length,
-      createdBy: p.createdBy || 'Admin',
-      createdAt: p.createdAt || new Date().toISOString(),
-      variants: p.variants,
-    }));
-
-    return {
-      content: paginated,
-      page,
-      size,
-      totalElements: filtered.length,
-      totalPages: Math.ceil(filtered.length / size) || 1,
-      hasNext: page * size < filtered.length,
-    };
   },
 
   /**
@@ -538,33 +496,11 @@ export const promotionService = {
         }
         return res.data.data;
       }
+      throw new Error('Dữ liệu danh sách Voucher từ máy chủ không hợp lệ.');
     } catch (error) {
-      console.warn('[promotionService.getAdminVouchers] Backend failed or offline, fallback to sharedStore', error);
+      console.warn('[promotionService.getAdminVouchers] Backend request failed', error);
+      throw error;
     }
-
-    const all = sharedStore.getVouchers();
-    const filtered = all.filter((v) => {
-      const matchKeyword = !keyword || v.code.toLowerCase().includes(keyword.toLowerCase());
-      const matchStatus =
-        status === 'ALL'
-          ? true
-          : status === 'ACTIVE'
-          ? v.isActive
-          : status === 'INACTIVE'
-          ? !v.isActive
-          : true;
-      return matchKeyword && matchStatus;
-    });
-
-    const start = (page - 1) * size;
-    return {
-      content: filtered.slice(start, start + size),
-      page,
-      size,
-      totalElements: filtered.length,
-      totalPages: Math.ceil(filtered.length / size) || 1,
-      hasNext: page * size < filtered.length,
-    };
   },
 
   /**
@@ -611,7 +547,7 @@ export const promotionService = {
         return {
           success: true,
           message: res.data.message || 'Khởi tạo mã Voucher thành công!',
-          data: d,
+          data: res.data.data,
         };
       }
       return {
@@ -642,10 +578,6 @@ export const promotionService = {
         message: string;
         data: any;
       }>(`/admin/vouchers/${id}/toggle`);
-
-      const all = sharedStore.getVouchers();
-      const updated = all.map((v) => (v.voucherId === id ? { ...v, isActive: !v.isActive } : v));
-      sharedStore.setVouchers(updated);
 
       return {
         success: res.data?.success ?? true,

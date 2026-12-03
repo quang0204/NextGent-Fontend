@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { sharedStore } from '../../services/sharedStore';
 import { productService } from '../../services/productService';
 import { storageService } from '../../services/storageService';
 import { categoryService } from '../../services/categoryService';
@@ -115,8 +114,8 @@ const markVariantIndividuallyPaused = (productId: number, variantId: number, isP
 
 export const PortalProductsView: React.FC = () => {
   const { showToast } = useToastStore();
-  const [products, setProducts] = useState<Product[]>(sharedStore.getProducts());
-  const [brands, setBrands] = useState<Brand[]>(sharedStore.getBrands());
+  const [products, setProducts] = useState<Product[]>([]);
+  const [brands, setBrands] = useState<Brand[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -271,11 +270,8 @@ export const PortalProductsView: React.FC = () => {
               .catch(() => {});
           }
         }
-      } catch {
-        const localCats = sharedStore.getCategories();
-        if (localCats.length > 0) {
-          setCategories(localCats.map(c => ({ id: c.categoryId, name: c.name, count: c.productCount || 0, isVisible: c.isVisible })));
-        }
+      } catch (err) {
+        console.warn('[PortalProductsView] fetchLiveCategories failed', err);
       }
     };
 
@@ -286,7 +282,6 @@ export const PortalProductsView: React.FC = () => {
           ? res
           : (Array.isArray(res?.data) ? res.data : (Array.isArray(res?.data?.data) ? res.data.data : null));
         if (rawBrands && rawBrands.length > 0) {
-          sharedStore.syncExternalBrands(rawBrands);
           const mappedBrands: Brand[] = rawBrands.map((b: any) => ({
             brandId: b.brandId,
             name: b.name,
@@ -295,21 +290,9 @@ export const PortalProductsView: React.FC = () => {
           }));
           setBrands(mappedBrands);
           setNewBrand(prev => (mappedBrands.some(b => b.name === prev) ? prev : mappedBrands[0].name));
-          return;
         }
-      } catch {
-        // Fallback to portalBrands in sharedStore
-      }
-      const localPortalBrands = sharedStore.getPortalBrands();
-      if (localPortalBrands.length > 0) {
-        const mapped: Brand[] = localPortalBrands.map(b => ({
-          brandId: b.brandId,
-          name: b.name,
-          slug: b.slug || b.name.toLowerCase().replace(/\s+/g, '-'),
-          logoUrl: b.logoUrl,
-        }));
-        setBrands(mapped);
-        setNewBrand(prev => (mapped.some(b => b.name === prev) ? prev : mapped[0].name));
+      } catch (err) {
+        console.warn('[PortalProductsView] fetchLiveBrands failed', err);
       }
     };
 
@@ -320,27 +303,9 @@ export const PortalProductsView: React.FC = () => {
       if (prods && prods.length > 0) {
         setProducts(prods);
       }
-    }).catch(() => {});
-
-    const unsubscribe = sharedStore.subscribe(() => {
-      setProducts([...sharedStore.getProducts()]);
-      const latestPortalBrands = sharedStore.getPortalBrands();
-      if (latestPortalBrands.length > 0) {
-        setBrands(
-          latestPortalBrands.map(b => ({
-            brandId: b.brandId,
-            name: b.name,
-            slug: b.slug || b.name.toLowerCase().replace(/\s+/g, '-'),
-            logoUrl: b.logoUrl,
-          }))
-        );
-      }
-      const latestCats = sharedStore.getCategories();
-      if (latestCats.length > 0) {
-        setCategories(latestCats.map(c => ({ id: c.categoryId, name: c.name, count: c.productCount || 0, isVisible: c.isVisible })));
-      }
+    }).catch((err) => {
+      console.warn('[PortalProductsView] getAdminProducts failed', err);
     });
-    return () => unsubscribe();
   }, []);
 
   const handleCloseAddModal = () => {

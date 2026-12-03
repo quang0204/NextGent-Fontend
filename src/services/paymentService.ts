@@ -1,5 +1,4 @@
 import { apiClient } from './apiClient';
-import { sharedStore } from './sharedStore';
 
 export interface CreatePaymentIntentPayload {
   orderId: number;
@@ -77,12 +76,39 @@ export interface PaymentSummaryResponse {
   totalCollected: number;
   totalPending: number;
   totalRefunded: number;
+  totalRefundPending?: number;
   collectedByMethod: {
     BANK_TRANSFER?: number;
     COD?: number;
     [key: string]: number | undefined;
   };
 }
+
+export const getLedgerStatusBadge = (status: AdminPaymentItem['status'] | string) => {
+  switch (status) {
+    case 'SUCCESS':
+      return { label: 'Thành công', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+    case 'PENDING':
+      return { label: 'Chờ duyệt', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+    case 'UNPAID':
+      return { label: 'Chờ thu COD', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+    case 'CUSTOMER_NOTIFIED':
+      return { label: 'Khách báo đã CK', cls: 'bg-blue-50 text-blue-700 border-blue-200' };
+    case 'REFUND_PENDING':
+      return { label: 'Chờ hoàn tiền', cls: 'bg-orange-50 text-orange-700 border-orange-200' };
+    case 'PARTIALLY_REFUNDED':
+      return { label: 'Hoàn tiền một phần', cls: 'bg-purple-50 text-purple-700 border-purple-200' };
+    case 'EXPIRED':
+      return { label: 'Hết hạn', cls: 'bg-slate-100 text-slate-600 border-slate-300' };
+    case 'FAILED':
+      return { label: 'Thất bại', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
+    case 'REFUNDED':
+      return { label: 'Đã hoàn tiền', cls: 'bg-purple-50 text-purple-700 border-purple-200' };
+    case 'CANCELLED':
+    default:
+      return { label: 'Đã hủy', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+  }
+};
 
 export const paymentService = {
   /**
@@ -120,18 +146,7 @@ export const paymentService = {
       data: SimulateCallbackData;
     }>(`/payments/${paymentId}/simulate-success`);
     if (res.data?.data) {
-      const d = res.data.data;
-      const order = sharedStore.getOrderByCode(d.orderCode) || sharedStore.getOrderById(d.orderId);
-      if (order) {
-        order.paymentStatus = 'PAID';
-        if (order.status === 'PENDING_PAYMENT') {
-          sharedStore.transitionOrderStatus(order.orderId, 'WAITING_CONFIRMATION', {
-            performedBy: 'Hệ thống thanh toán tự động (Simulate Success)',
-            reason: 'Khách hàng thanh toán qua QR',
-          });
-        }
-      }
-      return d;
+      return res.data.data;
     }
     throw new Error('Không nhận được phản hồi từ máy chủ thanh toán');
   },
@@ -148,12 +163,7 @@ export const paymentService = {
       params: { reason: reason || 'Khách hàng hủy thanh toán' }
     });
     if (res.data?.data) {
-      const d = res.data.data;
-      const order = sharedStore.getOrderByCode(d.orderCode) || sharedStore.getOrderById(d.orderId);
-      if (order) {
-        order.paymentStatus = 'FAILED';
-      }
-      return d;
+      return res.data.data;
     }
     throw new Error('Không nhận được phản hồi từ máy chủ thanh toán');
   },

@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { categoryService, CategoryItem, CategoryPayload } from '../../services/categoryService';
 import { variantSchemaService } from '../../services/variantSchemaService';
 import { VariantSchemaField } from '../../types/product';
-import { sharedStore } from '../../services/sharedStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useToastStore } from '../../stores/toastStore';
 import { confirmAction } from '../../stores/confirmStore';
@@ -19,7 +18,8 @@ import {
   AlertCircle,
   Package,
   Layers,
-  Loader2
+  Loader2,
+  RefreshCw
 } from 'lucide-react';
 
 // Chuyển đổi tên tiếng Việt thành slug chuẩn SEO URL
@@ -78,6 +78,7 @@ export const PortalCategoriesView: React.FC = () => {
   const [categoryTree, setCategoryTree] = useState<CategoryItem[]>([]);
   const [flatCategories, setFlatCategories] = useState<FlatCategoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
 
   // Modal State
@@ -97,6 +98,7 @@ export const PortalCategoriesView: React.FC = () => {
   // Tải danh sách danh mục từ API 3.1
   const loadCategories = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const res: any = await categoryService.getCategories(true);
       const rawData = Array.isArray(res)
@@ -105,90 +107,20 @@ export const PortalCategoriesView: React.FC = () => {
             ? res.data
             : (Array.isArray(res?.data?.data) ? res.data.data : null));
 
-      if (rawData && rawData.length > 0) {
+      if (rawData) {
         setCategoryTree(rawData);
-        const flatted = flattenCategories(rawData);
-        setFlatCategories(flatted);
-        // Đồng bộ vào sharedStore cho toàn bộ hệ thống
-        sharedStore.setCategories(flatted.map((c, i) => ({
-          categoryId: c.categoryId,
-          parentId: c.parentId,
-          name: c.name,
-          description: c.description,
-          isVisible: c.isVisible,
-          sortOrder: i + 1,
-          productCount: c.productCount,
-        })));
+        setFlatCategories(flattenCategories(rawData));
       } else {
-        // Fallback local store nếu API trả về mảng rỗng
-        let localCats = sharedStore.getCategories();
-        if (!localCats || localCats.length === 0) {
-          sharedStore.resetToDefault();
-          localCats = sharedStore.getCategories();
-        }
-        if (localCats.length > 0) {
-          const mappedTree: CategoryItem[] = localCats
-            .filter(c => c.parentId === null)
-            .map(root => ({
-              categoryId: root.categoryId,
-              parentId: null,
-              name: root.name,
-              slug: generateSlug(root.name),
-              description: root.description,
-              isVisible: root.isVisible,
-              productCount: root.productCount || 0,
-              children: localCats
-                .filter(sub => sub.parentId === root.categoryId)
-                .map(sub => ({
-                  categoryId: sub.categoryId,
-                  parentId: root.categoryId,
-                  parentName: root.name,
-                  name: sub.name,
-                  slug: generateSlug(sub.name),
-                  description: sub.description,
-                  isVisible: sub.isVisible,
-                  productCount: sub.productCount || 0,
-                  children: []
-                }))
-            }));
-          setCategoryTree(mappedTree);
-          setFlatCategories(flattenCategories(mappedTree));
-        }
+        setCategoryTree([]);
+        setFlatCategories([]);
       }
-    } catch (err) {
-      console.warn('API getCategories error, falling back to local store', err);
-      // Fallback local store nếu không có mạng hoặc chưa bật BE
-      let localCats = sharedStore.getCategories();
-      if (!localCats || localCats.length === 0) {
-        sharedStore.resetToDefault();
-        localCats = sharedStore.getCategories();
-      }
-      const mappedTree: CategoryItem[] = localCats
-        .filter(c => c.parentId === null)
-        .map(root => ({
-          categoryId: root.categoryId,
-          parentId: null,
-          name: root.name,
-          slug: generateSlug(root.name),
-          description: root.description,
-          isVisible: root.isVisible,
-          productCount: root.productCount || 0,
-          children: localCats
-            .filter(sub => sub.parentId === root.categoryId)
-            .map(sub => ({
-              categoryId: sub.categoryId,
-              parentId: root.categoryId,
-              parentName: root.name,
-              name: sub.name,
-              slug: generateSlug(sub.name),
-              description: sub.description,
-              isVisible: sub.isVisible,
-              productCount: sub.productCount || 0,
-              children: []
-            }))
-        }));
-      setCategoryTree(mappedTree);
-      setFlatCategories(flattenCategories(mappedTree));
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Không thể tải danh sách danh mục từ máy chủ.';
+      setLoadError(msg);
+      console.warn('[PortalCategoriesView] loadCategories error:', msg);
     } finally {
       setIsLoading(false);
     }
@@ -493,6 +425,23 @@ export const PortalCategoriesView: React.FC = () => {
           Thêm danh mục mới
         </button>
       </div>
+
+      {loadError && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold flex items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={16} className="text-rose-600 flex-shrink-0" />
+            <span>Lỗi tải danh mục: {loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={loadCategories}
+            className="px-3 py-1.5 bg-white hover:bg-rose-100 border border-rose-300 text-rose-700 rounded-lg font-bold inline-flex items-center gap-1.5 transition"
+          >
+            <RefreshCw size={13} />
+            <span>Thử lại</span>
+          </button>
+        </div>
+      )}
 
       {/* Metric Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

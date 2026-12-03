@@ -18,7 +18,6 @@ import { userService } from '../services/userService';
 import { useCartStore } from './cartStore';
 import { useWishlistStore } from './wishlistStore';
 import { useNotificationStore } from './notificationStore';
-import { sharedStore } from '../services/sharedStore';
 
 export interface RegisterPayload {
   fullName: string;
@@ -578,20 +577,6 @@ export const useAuthStore = create<AuthStore>((set, get) => {
           newPassword: newPass,
           confirmNewPassword: confirmNewPass || newPass,
         });
-
-        // Ghi Audit Log vào hệ thống (Bảng 26 Audit_Logs)
-        try {
-          sharedStore.addAuditLog({
-            performedBy: u.fullName,
-            action: 'CHANGE_PASSWORD',
-            entityName: 'Users',
-            entityId: `USER-${u.userId}`,
-            oldValue: 'MASKED_PASSWORD',
-            newValue: 'MASKED_PASSWORD_UPDATED (Đổi mật khẩu thành công qua API 13)',
-          });
-        } catch (e) {
-          console.warn('Audit log write error', e);
-        }
 
         // BE đã thu hồi toàn bộ phiên sau khi đổi mật khẩu -> dọn session local (không gọi logout API tránh 401)
         localStorage.removeItem(STORAGE_USER_KEY);
