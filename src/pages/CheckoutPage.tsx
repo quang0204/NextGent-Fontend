@@ -97,6 +97,25 @@ export const CheckoutPage: React.FC = () => {
 
   const [shippingMethod, setShippingMethod] = useState<'standard' | 'express'>('standard');
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'SIMULATED_TRANSFER'>('COD');
+  const paymentCardRefs = useRef<Record<'COD' | 'SIMULATED_TRANSFER', HTMLLabelElement | null>>({
+    COD: null,
+    SIMULATED_TRANSFER: null,
+  });
+  const [paymentRingStyle, setPaymentRingStyle] = useState<{ y: number; h: number }>({ y: 0, h: 88 });
+
+  useEffect(() => {
+    const syncRing = () => {
+      const el = paymentCardRefs.current[paymentMethod];
+      if (!el) return;
+      setPaymentRingStyle({ y: el.offsetTop, h: el.offsetHeight });
+    };
+    syncRing();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncRing);
+    if (paymentCardRefs.current.COD) ro.observe(paymentCardRefs.current.COD);
+    if (paymentCardRefs.current.SIMULATED_TRANSFER) ro.observe(paymentCardRefs.current.SIMULATED_TRANSFER);
+    return () => ro.disconnect();
+  }, [paymentMethod]);
 
   const [voucherCode, setVoucherCode] = useState(searchParams.get('voucher') || '');
   const [voucherDiscount, setVoucherDiscount] = useState(0);
@@ -979,42 +998,75 @@ export const CheckoutPage: React.FC = () => {
               </h2>
             </div>
 
-            <div className="space-y-3 text-xs">
-              
+            <div className="relative flex flex-col gap-3 text-xs" role="radiogroup" aria-label="Phương thức thanh toán">
+              <i
+                aria-hidden="true"
+                className="ng-p443-ring"
+                style={
+                  {
+                    '--y': `${paymentRingStyle.y}px`,
+                    '--h': `${paymentRingStyle.h}px`,
+                  } as React.CSSProperties
+                }
+              />
+
               {/* Thanh toán khi nhận hàng */}
-              <label className={`flex items-start gap-3.5 p-4 rounded-xl cursor-pointer transition ${
-                paymentMethod === 'COD'? 'border-2 border-primary bg-surface-soft': 'border border-hairline-soft bg-canvas hover:border-charcoal'
-              }`}>
+              <label
+                ref={(el) => {
+                  paymentCardRefs.current.COD = el;
+                }}
+                className={`ng-p443-c flex items-start gap-3.5 p-4 rounded-[14px] cursor-pointer border border-hairline-soft ${
+                  paymentMethod === 'COD' ? 'is-sel bg-surface-soft/80' : 'bg-canvas hover:bg-surface-soft/40'
+                }`}
+              >
                 <input
                   type="radio"
                   name="payment"
                   checked={paymentMethod === 'COD'}
                   onChange={() => setPaymentMethod('COD')}
-                  className="w-4 h-4 text-primary accent-primary mt-0.5"
+                  className="sr-only"
                 />
-                <div className="flex-1 space-y-1">
-                  <div className="flex items-center justify-between">
+                <span
+                  aria-hidden="true"
+                  className="flex-none w-11 h-8 rounded-lg bg-emerald-600 text-white text-[11px] font-black tracking-tight flex items-center justify-center shadow-xs mt-0.5"
+                >
+                  COD
+                </span>
+                <div className="flex-1 min-w-0 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
                     <strong className="text-ink-deep text-xs font-bold">Thanh toán khi nhận hàng (Khuyên dùng)</strong>
                   </div>
                   <p className="text-xs text-steel leading-relaxed">
                     Được quyền đồng kiểm tra ngoại quan máy và niêm phong chính hãng trước khi thanh toán tiền cho nhân viên giao hàng. Đơn hàng mang trạng thái <strong>Chờ xác nhận</strong>.
                   </p>
                 </div>
+                <span className="ng-p443-rd mt-1" aria-hidden="true" />
               </label>
 
               {/* Chuyển khoản qua mã QR */}
-              <label className={`flex items-start gap-3.5 p-4 rounded-xl cursor-pointer transition ${
-                paymentMethod === 'SIMULATED_TRANSFER'? 'border-2 border-primary bg-surface-soft': 'border border-hairline-soft bg-canvas hover:border-charcoal'
-              }`}>
+              <label
+                ref={(el) => {
+                  paymentCardRefs.current.SIMULATED_TRANSFER = el;
+                }}
+                className={`ng-p443-c flex items-start gap-3.5 p-4 rounded-[14px] cursor-pointer border border-hairline-soft ${
+                  paymentMethod === 'SIMULATED_TRANSFER' ? 'is-sel bg-surface-soft/80' : 'bg-canvas hover:bg-surface-soft/40'
+                }`}
+              >
                 <input
                   type="radio"
                   name="payment"
                   checked={paymentMethod === 'SIMULATED_TRANSFER'}
                   onChange={() => setPaymentMethod('SIMULATED_TRANSFER')}
-                  className="w-4 h-4 text-primary accent-primary mt-0.5"
+                  className="sr-only"
                 />
-                <div className="flex-1 space-y-1">
-                  <div className="flex items-center justify-between">
+                <span
+                  aria-hidden="true"
+                  className="flex-none w-11 h-8 rounded-lg bg-[#0A66FF] text-white text-[11px] font-black tracking-tight flex items-center justify-center shadow-xs mt-0.5"
+                >
+                  QR
+                </span>
+                <div className="flex-1 min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <strong className="text-ink-deep text-xs font-bold">Chuyển khoản ngân hàng qua mã QR</strong>
                     <span className="bg-surface-soft text-attention font-bold text-[10px] px-2.5 py-0.5 rounded-full border border-attention/30 flex items-center gap-1">
                       <Clock size={11} /> Giữ chỗ kho 30 phút
@@ -1024,6 +1076,7 @@ export const CheckoutPage: React.FC = () => {
                     Hệ thống tự động hiển thị mã QR và nội dung là mã đơn hàng. Áp dụng thời hạn giữ chỗ tồn kho tối đa <strong>30 phút</strong>.
                   </p>
                 </div>
+                <span className="ng-p443-rd mt-1" aria-hidden="true" />
               </label>
 
             </div>
