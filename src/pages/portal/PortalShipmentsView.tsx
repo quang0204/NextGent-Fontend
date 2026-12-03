@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { shipmentService } from '../../services/shipmentService';
+import { shipmentService, AdminShipmentSummary } from '../../services/shipmentService';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePortalAutoRefresh } from '../../hooks/usePortalAutoRefresh';
 import { PortalShipment, ShipmentStatus } from '../../types/portal';
@@ -42,29 +42,41 @@ export const PortalShipmentsView: React.FC = () => {
   const [failingShipment, setFailingShipment] = useState<PortalShipment | null>(null);
   const [updatingShipmentId, setUpdatingShipmentId] = useState<number | null>(null);
   const [failReason, setFailReason] = useState('');
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [shipmentSummary, setShipmentSummary] = useState<AdminShipmentSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedShipmentIds, setSelectedShipmentIds] = useState<number[]>([]);
   const [bulkStatusTarget, setBulkStatusTarget] = useState<'PICKED_UP' | 'IN_TRANSIT' | 'DELIVERED' | 'DELIVERY_FAILED'>('IN_TRANSIT');
   const [bulkFailReason, setBulkFailReason] = useState('');
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
 
-  // API 9.2: Tải danh sách vận đơn phân trang phía máy chủ
+  // API 9.2 + 9.2b: Tải danh sách vận đơn phân trang & thống kê toàn cục, giữ nguyên vị trí cuộn
   const loadBackendShipments = useCallback(async () => {
+    const savedScrollY = typeof window !== 'undefined' ? window.scrollY : 0;
     try {
       setLoadError(null);
-      const res = await shipmentService.getAdminShipments({
-        page: currentPage,
-        size: pageSize,
-        status: statusFilter,
-        carrier: carrierFilter !== 'ALL' ? carrierFilter : undefined,
-        search: debouncedSearch.trim() || undefined,
-      });
+      const [res, summaryRes] = await Promise.all([
+        shipmentService.getAdminShipments({
+          page: currentPage,
+          size: pageSize,
+          status: statusFilter,
+          carrier: carrierFilter !== 'ALL' ? carrierFilter : undefined,
+          search: debouncedSearch.trim() || undefined,
+        }),
+        shipmentService.getAdminShipmentSummary().catch(() => null),
+      ]);
       setShipments(res.content);
       setTotalElements(res.totalElements);
+      if (summaryRes) {
+        setShipmentSummary(summaryRes);
+      }
       const fetchedCarriers = res.content.map(s => s.carrier).filter(Boolean);
       if (fetchedCarriers.length > 0) {
         setCarrierOptions(prev => Array.from(new Set([...prev, ...fetchedCarriers])));
+      }
+      if (typeof window !== 'undefined' && savedScrollY > 0) {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: savedScrollY, behavior: 'instant' as ScrollBehavior });
+        });
       }
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'Không thể tải danh sách vận đơn từ máy chủ';
@@ -84,8 +96,8 @@ export const PortalShipmentsView: React.FC = () => {
   });
 
   const showNotification = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4000);
+    const type = msg.startsWith('Lỗi:') ? 'error' : 'success';
+    useToastStore.getState().showToast(msg, type);
   };
 
   const isTerminalShipment = (status: ShipmentStatus) =>
@@ -275,22 +287,23 @@ export const PortalShipmentsView: React.FC = () => {
     return Array.from(merged);
   }, [carrierOptions, shipments, carrierFilter]);
 
-  // Thống kê nhanh KPI vận đơn (Tiến trình: Đang chuẩn bị hàng -> Đã lấy hàng -> Đang giao hàng -> Giao thành công / Giao thất bại)
-  const totalCount = totalElements || shipments.length;
-  const preparingCount = shipments.filter(s => s.status === 'PREPARING' || s.status === 'WAITING_PICKUP' || s.status === 'PENDING').length;
-  const pickedUpCount = shipments.filter(s => s.status === 'PICKED_UP').length;
-  const inTransitCount = shipments.filter(s => s.status === 'IN_TRANSIT').length;
-  const deliveredCount = shipments.filter(s => s.status === 'DELIVERED').length;
-  const failedCount = shipments.filter(s => s.status === 'DELIVERY_FAILED' || s.status === 'FAILED' || s.status === 'PICKUP_FAILED').length;
+  // Thống kê KPI toàn cục từ Backend (fallback về trang hiện tại nếu API summary chưa trả về)
+  const totalCount = shipmentSummary?.total ?? (totalElements || shipments.length);
+  const preparingCount =
+    shipmentSummary?.preparing ??
+    shipments.filter(s => s.status === 'PREPARING' || s.status === 'WAITING_PICKUP' || s.status === 'PENDING').length;
+  const pickedUpCount =
+    shipmentSummary?.pickedUp ?? shipments.filter(s => s.status === 'PICKED_UP').length;
+  const inTransitCount =
+    shipmentSummary?.inTransit ?? shipments.filter(s => s.status === 'IN_TRANSIT').length;
+  const deliveredCount =
+    shipmentSummary?.delivered ?? shipments.filter(s => s.status === 'DELIVERED').length;
+  const failedCount =
+    shipmentSummary?.failed ??
+    shipments.filter(s => s.status === 'DELIVERY_FAILED' || s.status === 'FAILED' || s.status === 'PICKUP_FAILED').length;
 
-  const paginatedShipments = useMemo(() => {
-    return [...shipments].sort((a, b) => {
-      const timeA = new Date(a.updatedAt || 0).getTime() || 0;
-      const timeB = new Date(b.updatedAt || 0).getTime() || 0;
-      if (timeB !== timeA) return timeB - timeA;
-      return (Number(b.shipmentId) || 0) - (Number(a.shipmentId) || 0);
-    });
-  }, [shipments]);
+  // Giữ nguyên thứ tự ổn định từ Backend (createdAt DESC) để dòng vừa thao tác không nhảy lên đầu bảng
+  const paginatedShipments = shipments;
 
   useEffect(() => {
     setCurrentPage(1);
@@ -413,14 +426,6 @@ export const PortalShipmentsView: React.FC = () => {
           </div>
         </div>
       </div>
-
-      {/* Thông báo Toast */}
-      {toastMessage && (
-        <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-xs animate-in slide-in-from-top-2">
-          <CheckCircle size={16} className="text-emerald-600 flex-shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {loadError && (
         <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold flex items-center justify-between gap-3 shadow-xs">

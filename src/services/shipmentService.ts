@@ -10,6 +10,16 @@ export interface AdminShipmentsPageResponse {
   hasNext: boolean;
 }
 
+export interface AdminShipmentSummary {
+  total: number;
+  preparing: number;
+  pickedUp: number;
+  inTransit: number;
+  delivered: number;
+  failed: number;
+  returned: number;
+}
+
 export interface UpdateShipmentStatusPayload {
   status: string;
   codCollected?: boolean;
@@ -108,6 +118,24 @@ export const shipmentService = {
       totalElements: pageData?.totalElements ?? content.length,
       totalPages: pageData?.totalPages ?? 1,
       hasNext: Boolean(pageData?.hasNext) && content.length > 0,
+    };
+  },
+
+  /**
+   * API 9.2b: GET /api/v1/admin/shipments/summary
+   * Lấy thống kê số lượng vận đơn toàn cục theo trạng thái
+   */
+  async getAdminShipmentSummary(): Promise<AdminShipmentSummary> {
+    const res = await apiClient.get<{ success: boolean; data: any }>('/admin/shipments/summary');
+    const data = res.data?.data ?? {};
+    return {
+      total: Number(data.total ?? 0),
+      preparing: Number(data.preparing ?? 0),
+      pickedUp: Number(data.pickedUp ?? 0),
+      inTransit: Number(data.inTransit ?? 0),
+      delivered: Number(data.delivered ?? 0),
+      failed: Number(data.failed ?? 0),
+      returned: Number(data.returned ?? 0),
     };
   },
 
