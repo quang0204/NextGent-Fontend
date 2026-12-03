@@ -552,8 +552,8 @@ export const PortalUsersView: React.FC = () => {
                 <th className="py-3 px-3 text-right whitespace-nowrap">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
+            <tbody className={`divide-y divide-slate-100 transition-opacity ${isLoading ? 'opacity-60' : ''}`}>
+              {isLoading && paginatedUsers.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-500">
                     <div className="flex flex-col items-center justify-center gap-2">

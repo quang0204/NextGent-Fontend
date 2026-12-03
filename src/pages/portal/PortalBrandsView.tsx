@@ -531,8 +531,8 @@ export const PortalBrandsView: React.FC = () => {
                 <th className="py-3.5 px-4 text-right whitespace-nowrap">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
+            <tbody className={`divide-y divide-slate-100 transition-opacity ${isLoading ? 'opacity-60' : ''}`}>
+              {isLoading && filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-500">
                     <div className="flex flex-col items-center justify-center gap-2">
