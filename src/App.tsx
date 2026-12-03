@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { StorefrontLayout } from './components/layout/StorefrontLayout';
 import { useAuthStore } from './stores/authStore';
 import { useCartStore } from './stores/cartStore';
@@ -113,6 +113,16 @@ const AuthSessionMonitor: React.FC = () => {
   return null;
 };
 
+const ScrollToTop: React.FC = () => {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (!hash) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    }
+  }, [pathname, hash]);
+  return null;
+};
+
 const HomeEntryGate: React.FC = () => {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const hasWelcomed =
@@ -135,6 +145,7 @@ export const App: React.FC = () => {
 
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <AuthSessionMonitor />
       <ToastContainer />
       <ConfirmDialogHost />

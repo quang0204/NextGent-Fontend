@@ -22,6 +22,11 @@
         "rule": "overused-font",
         "value": "inter",
         "createdAt": "2026-12-03T08:42:15.252Z"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "sfmono-regular",
+        "createdAt": "2026-12-03T09:00:25.711Z"
       }
     ]
   }
