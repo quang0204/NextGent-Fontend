@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, ShieldCheck, Truck, QrCode, Cpu } from 'lucide-react';
 import DoodleCrewFooter, { CrewMember } from '../components/ui/doodle-crew-footer';
 import { ThemeToggle } from '../components/common/ThemeToggle';
+import { BrandLogo } from '../components/common/BrandLogo';
 import { useThemeStore } from '../stores/themeStore';
 import { useAuthStore } from '../stores/authStore';
 
@@ -270,14 +271,8 @@ export const WelcomePage: React.FC = () => {
         topSlot={
           <header className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 flex flex-col gap-5">
             <div className="flex items-center justify-between gap-4">
-              <div className="inline-flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-full border-2 border-ink-deep bg-canvas flex items-center justify-center shadow-xs">
-                  <img src="/logo.png" alt="NextGen" className="w-5 h-5 object-contain" />
-                </span>
-                <span className="text-base font-bold tracking-tight text-ink-deep">NextGen</span>
-                <span className="hidden sm:inline-block text-[11px] font-semibold text-steel border-l border-hairline pl-2.5">
-                  Hệ thống bán lẻ thiết bị công nghệ chính hãng
-                </span>
+              <div className="inline-flex items-center gap-1.5 sm:gap-2.5 group">
+                <BrandLogo />
               </div>
 
               <ThemeToggle />

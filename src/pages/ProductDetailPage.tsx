@@ -39,7 +39,8 @@ import {
   Zap,
   AlertCircle,
   Ban,
-  ZoomIn
+  ZoomIn,
+  Package
 } from 'lucide-react';
 
 export const ProductDetailPage: React.FC = () => {
@@ -710,8 +711,41 @@ export const ProductDetailPage: React.FC = () => {
             </div>
           )}
 
-          {/* Action Buy Buttons: 2 nút MUA NGAY & THÊM VÀO GIỎ HÀNG */}
-          <div ref={actionBarRef} className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+          {/* Action Buy Buttons: Tình trạng tồn kho + 2 nút MUA NGAY & THÊM VÀO GIỎ HÀNG */}
+          <div ref={actionBarRef} className="space-y-3 pt-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap px-3.5 py-2 rounded-xl bg-surface-soft border border-hairline-soft text-xs">
+              <div className="flex items-center gap-2">
+                <Package
+                  size={14}
+                  className={
+                    isProductInactive || isVariantInactive || effectiveAvailableQty <= 0
+                      ? 'text-critical'
+                      : effectiveAvailableQty <= 5
+                      ? 'text-amber-600'
+                      : 'text-emerald-600'
+                  }
+                />
+                <span className="font-semibold text-charcoal">Số lượng còn:</span>
+                {isProductInactive || isVariantInactive ? (
+                  <span className="font-bold text-critical">Ngừng kinh doanh</span>
+                ) : effectiveAvailableQty <= 0 ? (
+                  <span className="font-bold text-critical">Hết hàng (0 sản phẩm)</span>
+                ) : (
+                  <span
+                    className={`font-bold tabular-nums ${
+                      effectiveAvailableQty <= 5 ? 'text-amber-600' : 'text-emerald-600'
+                    }`}
+                  >
+                    {effectiveAvailableQty} sản phẩm
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] text-steel font-mono">
+                SKU: {selectedVariant.sku}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               disabled={isActionDisabled || isAddingToCart}
               onClick={handleAddToCart}
@@ -750,6 +784,7 @@ export const ProductDetailPage: React.FC = () => {
                 ? 'TẠM HẾT HÀNG'
                 : 'MUA NGAY'}
             </button>
+            </div>
           </div>
 
           {/* Mô tả sản phẩm */}
@@ -1107,6 +1142,21 @@ export const ProductDetailPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-3 flex-shrink-0">
+            <span
+              className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border tabular-nums ${
+                isProductInactive || isVariantInactive || effectiveAvailableQty <= 0
+                  ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
+                  : effectiveAvailableQty <= 5
+                  ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+              }`}
+            >
+              {isProductInactive || isVariantInactive
+                ? 'Ngừng bán'
+                : effectiveAvailableQty <= 0
+                ? 'Hết hàng'
+                : `Còn ${effectiveAvailableQty} sp`}
+            </span>
             <div className="hidden sm:block text-right">
               <PriceDisplay
                 salePrice={selectedVariant.salePrice || selectedVariant.listPrice || 0}

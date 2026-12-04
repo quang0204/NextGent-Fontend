@@ -13,6 +13,7 @@ import { NotificationBell } from '../common/NotificationBell';
 import { ThemeToggle } from '../common/ThemeToggle';
 import { AccessibleModal } from '../common/AccessibleModal';
 import { CategoryMegaMenu } from './CategoryMegaMenu';
+import { BrandLogo } from '../common/BrandLogo';
 import { getRoleLabel } from '../../utils/vietnameseLabels';
 
 export const Header: React.FC = () => {
@@ -122,66 +123,7 @@ export const Header: React.FC = () => {
         
         {/* Biểu trưng thương hiệu */}
         <Link to="/" className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0 group">
-          <span
-            aria-hidden="true"
-            className="grid place-items-center w-11 h-11 sm:w-12 sm:h-12 rounded-full border-2 border-primary bg-canvas text-ink-deep -rotate-6 group-hover:rotate-[8deg] group-hover:scale-105 transition-transform duration-300 ease-out overflow-hidden"
-          >
-            <svg viewBox="-60 -150 120 120" width="44" height="44" className="w-10 h-10 sm:w-11 sm:h-11">
-              <g
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path
-                  d="M-30 -108 C-40 -116 -44 -128 -40 -142 C-32 -133 -22 -126 -13 -118 Z"
-                  className="fill-canvas stroke-primary"
-                />
-                <path
-                  d="M18 -118 C26 -128 36 -134 47 -137 C45 -124 41 -114 32 -105 Z"
-                  className="fill-canvas stroke-primary"
-                />
-                <path
-                  d="M-47 -28 C-56 -56 -56 -74 -44 -94 C-34 -114 -14 -122 2 -122 C22 -122 42 -112 50 -92 C60 -72 58 -54 50 -28 Z"
-                  className="fill-canvas stroke-primary"
-                />
-                <circle cx="-16" cy="-97" r="5" fill="currentColor" stroke="none" />
-                <circle cx="14" cy="-99" r="5" fill="currentColor" stroke="none" />
-                <path d="M-11 -84 C-5 -79 5 -79 11 -85" />
-              </g>
-              {/* Ký tự N dạng sticker viền kép to, rõ nét bên trong khung tròn logo */}
-              <g transform="translate(-26, -77) scale(1.18)">
-                <path
-                  d="M9 34 V10 H17 L27 23.5 V10 H35 V34 H27 L17 20.5 V34 Z"
-                  fill="currentColor"
-                  stroke="currentColor"
-                  strokeWidth="8.5"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M9 34 V10 H17 L27 23.5 V10 H35 V34 H27 L17 20.5 V34 Z"
-                  className="fill-canvas stroke-canvas"
-                  strokeWidth="4.8"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M9 34 V10 H17 L27 23.5 V10 H35 V34 H27 L17 20.5 V34 Z"
-                  fill="currentColor"
-                />
-              </g>
-            </svg>
-          </span>
-          <div className="flex flex-col">
-            <span className="text-base sm:text-lg font-bold tracking-tight text-ink-deep leading-none">
-              Next<span className="text-primary">Gen</span>
-            </span>
-            <span className="text-[10px] text-steel font-medium hidden sm:block mt-0.5">
-              Thiết bị di động chính hãng
-            </span>
-          </div>
+          <BrandLogo />
         </Link>
 
         {/* Mega Menu Danh mục sản phẩm (CellphoneS style) */}

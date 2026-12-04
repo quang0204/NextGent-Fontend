@@ -29,6 +29,7 @@ import {
 import { portalRealtime, PortalConnectionState, PortalRealtimeEvent } from '../services/portalRealtime';
 import { useAuthStore } from '../stores/authStore';
 import { ThemeToggle } from '../components/common/ThemeToggle';
+import { BrandLogo } from '../components/common/BrandLogo';
 
 // Tách mã (code-splitting) theo từng phân hệ quản trị để giảm dung lượng tải ban đầu
 const PortalDashboardView = lazy(() => import('./portal/PortalDashboardView').then((m) => ({ default: m.PortalDashboardView })));
@@ -341,21 +342,8 @@ export const AdminPortalPage: React.FC = () => {
               {isMobileSidebarOpen? <X size={20} />: <Menu size={20} />}
             </button>
 
-            <Link to="/" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
-              <img
-                src="/logo.png"
-                alt="NextGen"
-                decoding="async"
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-contain bg-surface-soft p-0.5 border border-hairline-soft flex-shrink-0"
-              />
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="font-bold text-sm sm:text-base tracking-tight text-ink-deep truncate">
-                  NEXT<span className="text-primary">GEN</span>
-                </span>
-                <span className="hidden sm:inline-block bg-surface-soft text-primary border border-primary/20 text-[10px] font-semibold px-2 py-0.5 rounded-md flex-shrink-0">
-                  Quản trị
-                </span>
-              </div>
+            <Link to="/" className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0 group min-w-0">
+              <BrandLogo />
             </Link>
 
             <div className="hidden lg:flex items-center gap-2 ml-4 pl-4 border-l border-hairline-soft text-xs text-steel">

@@ -678,12 +678,13 @@ export const ComparePage: React.FC = () => {
               </td>
               {products.map((p) => {
                 const curVar = activeVariants.get(p.productId);
-                const inStock = (curVar?.availableQty || 0) > 0;
+                const availQty = curVar?.availableQty || 0;
+                const inStock = availQty > 0;
                 return (
                   <td key={p.productId} className="p-4 border-l border-hairline-soft">
                     {inStock ? (
-                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded text-[11px]">
-                        <Check size={12} /> Còn hàng
+                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded text-[11px] tabular-nums">
+                        <Check size={12} /> Còn {availQty} sản phẩm
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 font-semibold text-rose-500 bg-rose-50 px-2 py-0.5 rounded text-[11px]">
