@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Truck, RotateCcw, ShieldCheck, Zap, Sparkles, Gift, HelpCircle, PhoneCall } from 'lucide-react';
+import { Truck, RotateCcw, ShieldCheck, Zap, Sparkles, Gift, HelpCircle, PhoneCall, Snowflake } from 'lucide-react';
+import { useNoelStore } from '../../stores/noelStore';
 
 const TICKER_ITEMS = [
   { icon: Truck, text: 'Miễn phí giao hàng từ 500.000đ', color: 'text-amber-400' },
@@ -12,10 +13,19 @@ const TICKER_ITEMS = [
 ];
 
 export const TopNotificationBar: React.FC = () => {
-  const loopItems = [...TICKER_ITEMS, ...TICKER_ITEMS];
+  const isNoel = useNoelStore((s) => s.isNoel);
+  const items = isNoel
+    ? [
+        { icon: Snowflake, text: 'Giáng Sinh 2026: Quà công nghệ giảm tới 50% • Giao kịp lễ 2H', color: 'text-rose-300' },
+        ...TICKER_ITEMS,
+      ]
+    : TICKER_ITEMS;
+  const loopItems = [...items, ...items];
 
   return (
-    <div className="bg-[#0b0f19] dark:bg-[#070b14] text-white text-xs font-medium py-1.5 sm:py-2 select-none border-b border-white/10 overflow-hidden w-full">
+    <div className={`text-white text-xs font-medium py-1.5 sm:py-2 select-none border-b border-white/10 overflow-hidden w-full transition-colors ${
+      isNoel ? 'bg-[#0B2520] dark:bg-[#071915]' : 'bg-[#0b0f19] dark:bg-[#070b14]'
+    }`}>
       <div className="max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-4">
         
         {/* Thanh chạy chữ thông báo ưu đãi liên tục */}
@@ -35,7 +45,9 @@ export const TopNotificationBar: React.FC = () => {
         </div>
 
         {/* Liên kết tổng đài & Hỏi đáp */}
-        <div className="flex items-center gap-2 sm:gap-3.5 text-[11px] sm:text-xs shrink-0 pl-2 bg-[#0b0f19] dark:bg-[#070b14] z-20">
+        <div className={`flex items-center gap-2 sm:gap-3.5 text-[11px] sm:text-xs shrink-0 pl-2 z-20 ${
+          isNoel ? 'bg-[#0B2520] dark:bg-[#071915]' : 'bg-[#0b0f19] dark:bg-[#070b14]'
+        }`}>
           <a
             href="tel:18006936"
             className="hidden md:flex items-center gap-1 text-white/80 hover:text-white transition-colors"

@@ -18,6 +18,8 @@ import {
 import { ProductCard } from '../components/product/ProductCard';
 import { FlashSaleCountdown } from '../components/common/FlashSaleCountdown';
 import { ProductCardSkeleton } from '../components/product/ProductCardSkeleton';
+import { useNoelStore } from '../stores/noelStore';
+import { NoelPineTreeSvg } from '../components/common/NoelOverlay';
 import { formatVND } from '../components/common/PriceDisplay';
 import { 
   Zap, 
@@ -114,6 +116,7 @@ const HERO_BANNERS: HeroBannerSlide[] = [
 ];
 
 export const HomePage: React.FC = () => {
+  const isNoel = useNoelStore((s) => s.isNoel);
   const [products, setProducts] = useState<Product[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [selectedBrand, setSelectedBrand] = useState<string>('all');
@@ -371,10 +374,10 @@ export const HomePage: React.FC = () => {
     <div className="space-y-12 pb-20">
       <h1 className="sr-only">NextGen — Hệ thống bán lẻ điện thoại &amp; công nghệ chính hãng</h1>
       
-      {/* 1. HERO BANNER SECTION - 2 Banner MinIO lướt tự động, full viền không bị đen hai bên, thanh CTA cùng hàng với text */}
+      {/* 1. HERO BANNER SECTION - 2 Banner Giáng Sinh đồng bộ mọi chế độ, giữ nguyên tỉ lệ gốc không bị cắt/vỡ */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
         <div 
-          className="relative rounded-2xl overflow-hidden group bg-[#0052cc] select-none"
+          className="relative rounded-2xl overflow-hidden group select-none bg-[#991B1B] ring-1 ring-amber-300/45 shadow-md"
           onMouseEnter={() => setIsBannerHovered(true)}
           onMouseLeave={() => setIsBannerHovered(false)}
           onFocus={() => setIsBannerFocused(true)}
@@ -391,30 +394,28 @@ export const HomePage: React.FC = () => {
           >
             {banners.map((banner, bannerIdx) => {
               const Icon = banner.icon;
+              const resolvedBannerSrc = bannerIdx % 2 === 0 ? '/banners/banner1.jpg' : '/banners/banner2.jpg';
               return (
                 <div
                   key={banner.id}
-                  className="w-full flex-shrink-0 flex flex-col bg-[#0052cc] overflow-hidden"
+                  className="w-full flex-shrink-0 flex flex-col overflow-hidden bg-[#991B1B]"
                 >
-                  {/* Ảnh Banner nguyên vẹn, không bị thanh điều khiển đè lên chữ */}
+                  {/* Ảnh Banner giữ nguyên tỉ lệ 100%, không bị zoom/cắt viền */}
                   <Link
                     to={banner.targetUrl}
                     aria-label={banner.title}
-                    className="block relative w-full aspect-[16/9] sm:aspect-[2.05/1] md:aspect-[2.15/1] bg-[#0052cc] overflow-hidden cursor-pointer"
+                    className="block relative w-full bg-[#991B1B] overflow-hidden cursor-pointer"
                   >
                     <img
                       key={`${banner.id}-${currentBannerSlide === bannerIdx ? 'active' : 'idle'}`}
-                      src={banner.minioUrl}
+                      src={resolvedBannerSrc}
                       alt={banner.title}
                       width={1280}
-                      height={640}
+                      height={463}
                       loading={bannerIdx === 0 ? 'eager' : 'lazy'}
                       decoding={bannerIdx === 0 ? 'sync' : 'async'}
                       fetchPriority={bannerIdx === 0 ? 'high' : 'low'}
-                      style={{ animationPlayState: isBannerAutoPaused ? 'paused' : 'running' }}
-                      className={`w-full h-full object-cover object-center select-none ${
-                        currentBannerSlide === bannerIdx ? 'ng-hero-kenburns' : ''
-                      }`}
+                      className="w-full h-auto block select-none"
                       onError={(e) => {
                         const img = e.currentTarget;
                         if (banner.fallbackUrl && !img.dataset.fallbackApplied) {
@@ -425,26 +426,28 @@ export const HomePage: React.FC = () => {
                     />
                   </Link>
 
-                  {/* Thanh thông điệp & Nút hành động tông xanh đồng bộ với banner */}
-                  <div className="bg-[#0052cc] px-4 py-3.5 sm:px-6 sm:py-4 flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4">
+                  {/* Thanh thông điệp & Nút hành động đồng bộ tông đỏ Giáng Sinh với banner */}
+                  <div className="px-4 py-3.5 sm:px-6 sm:py-4 flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4 bg-gradient-to-r from-[#7F1D1D] via-[#991B1B] to-[#B91C1C] border-t border-white/15">
                     <div className="flex items-center gap-2.5 sm:gap-3 text-white flex-1 min-w-0 w-full md:w-auto">
-                      <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 animate-pulse motion-reduce:animate-none ${
-                        banner.type === 'FLASH_SALE'
-                          ? 'bg-amber-400 text-[#0b1222]'
-                          : 'bg-[#ffffff] text-[#0052cc]'
-                      }`}>
-                        <Icon size={18} className={banner.type === 'FLASH_SALE' ? 'fill-[#0b1222]' : ''} />
-                      </span>
+                      {isNoel ? (
+                        <NoelPineTreeSvg className="w-9 h-9 shrink-0" />
+                      ) : (
+                        <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 animate-pulse motion-reduce:animate-none ${
+                          banner.type === 'FLASH_SALE'
+                            ? 'bg-amber-400 text-[#0b1222]'
+                            : 'bg-[#FFFBEB] text-[#991B1B]'
+                        }`}>
+                          <Icon size={18} className={banner.type === 'FLASH_SALE' ? 'fill-[#0b1222]' : ''} />
+                        </span>
+                      )}
 
                       <div className="flex items-center gap-2.5 flex-wrap min-w-0">
                         <span className={`text-xs sm:text-sm font-extrabold uppercase tracking-wide px-3 py-1 rounded-md shrink-0 flex items-center gap-1.5 ${
                           banner.type === 'FLASH_SALE'
                             ? 'bg-amber-400 text-[#0b1222]'
-                            : 'bg-[#ffffff] text-[#0052cc]'
+                            : 'bg-[#FFFBEB] text-[#991B1B]'
                         }`}>
-                          <span className={`w-1.5 h-1.5 rounded-full animate-ping motion-reduce:animate-none ${
-                            banner.type === 'FLASH_SALE' ? 'bg-red-600' : 'bg-[#0064e0]'
-                          }`} />
+                          <span className="w-1.5 h-1.5 rounded-full animate-ping motion-reduce:animate-none bg-red-600" />
                           {banner.bottomBadge}
                         </span>
                         <span className="text-sm sm:text-base font-bold uppercase tracking-wide text-white truncate">
@@ -488,7 +491,7 @@ export const HomePage: React.FC = () => {
                         className={`ng-sheen-cta ng-tactile inline-flex items-center justify-center gap-1.5 w-full md:w-auto px-5 py-2.5 rounded-lg font-extrabold text-sm sm:text-base uppercase tracking-wide transition-colors cursor-pointer ${
                           banner.type === 'FLASH_SALE'
                             ? 'bg-amber-400 hover:bg-amber-300 text-[#0b1222]'
-                            : 'bg-[#ffffff] hover:bg-[#eff6ff] text-[#0052cc]'
+                            : 'bg-[#FFFBEB] hover:bg-white text-[#991B1B]'
                         }`}
                       >
                         <Icon size={17} className={banner.type === 'FLASH_SALE' ? 'fill-[#0b1222]' : ''} />
@@ -555,9 +558,9 @@ export const HomePage: React.FC = () => {
       {/* 3. KHU VỰC GIỜ VÀNG FLASH SALE */}
       {flashSaleProducts.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="bg-[#0b0f19] dark:bg-[#111827] border-2 border-amber-400/60 rounded-xl sm:rounded-2xl p-4 sm:p-7 text-white relative overflow-hidden">
+          <div className="border-2 rounded-xl sm:rounded-2xl p-4 sm:p-7 text-white relative overflow-hidden bg-[#0F2C59] border-sky-300/35">
             
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-amber-400/20">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-white/15">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-lg bg-amber-400 flex items-center justify-center text-[#0b0f19] flex-shrink-0">
                   <Zap size={20} className="fill-[#0b0f19] text-[#0b0f19]" />

@@ -1,4 +1,6 @@
 import React from 'react';
+import { useNoelStore } from '../../stores/noelStore';
+import { NoelSantaHatSvg } from './NoelOverlay';
 
 interface BrandLogoProps {
   showSubtitle?: boolean;
@@ -9,14 +11,24 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   showSubtitle = true,
   compact = false,
 }) => {
+  const isNoel = useNoelStore((s) => s.isNoel);
+
   return (
     <>
-      <span
-        aria-hidden="true"
-        className={`grid place-items-center ${
-          compact ? 'w-11 h-11' : 'w-11 h-11 sm:w-12 sm:h-12'
-        } rounded-full border-2 border-primary bg-canvas text-ink-deep -rotate-6 group-hover:rotate-[8deg] group-hover:scale-105 transition-transform duration-300 ease-out overflow-hidden flex-shrink-0`}
-      >
+      <span className="relative inline-flex items-center justify-center flex-shrink-0 -rotate-6 group-hover:rotate-[8deg] group-hover:scale-105 transition-transform duration-300 ease-out">
+        {isNoel && (
+          <NoelSantaHatSvg
+            className={`${
+              compact ? 'w-7 h-5 -top-3' : 'w-8 h-6 -top-3.5'
+            } absolute left-1/2 -translate-x-1/2 pointer-events-none z-10 drop-shadow-xs`}
+          />
+        )}
+        <span
+          aria-hidden="true"
+          className={`grid place-items-center ${
+            compact ? 'w-11 h-11' : 'w-11 h-11 sm:w-12 sm:h-12'
+          } rounded-full border-2 border-primary bg-canvas text-ink-deep overflow-hidden`}
+        >
         <svg
           viewBox="-60 -150 120 120"
           width="44"
@@ -69,6 +81,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
             />
           </g>
         </svg>
+        </span>
       </span>
       <div className="flex flex-col min-w-0">
         <span

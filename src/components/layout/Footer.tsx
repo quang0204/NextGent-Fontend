@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BrandLogo } from '../common/BrandLogo';
+import { NoelFooterScene, NoelBottomSnowBank } from '../common/NoelOverlay';
 
 interface FooterLinkItem {
   label: string;
@@ -162,7 +163,9 @@ export const Footer: React.FC = () => {
   };
 
   return (
-    <footer className="w-full mt-16 border-t border-hairline-soft bg-canvas text-ink font-sans">
+    <>
+      <NoelFooterScene />
+      <footer className="w-full mt-0 border-t border-hairline-soft bg-canvas text-ink font-sans">
       <style>{FOOTER_HOVER_CSS}</style>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-6">
         {/* Top Row: Brand + 4 Columns */}
@@ -242,6 +245,8 @@ export const Footer: React.FC = () => {
           </div>
         </div>
       </div>
+      <NoelBottomSnowBank />
     </footer>
+    </>
   );
 };

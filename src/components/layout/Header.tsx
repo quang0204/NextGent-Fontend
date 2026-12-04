@@ -11,6 +11,7 @@ import { Product } from '../../types/product';
 import { formatVND } from '../common/PriceDisplay';
 import { NotificationBell } from '../common/NotificationBell';
 import { ThemeToggle } from '../common/ThemeToggle';
+import { NoelToggle } from '../common/NoelToggle';
 import { AccessibleModal } from '../common/AccessibleModal';
 import { CategoryMegaMenu } from './CategoryMegaMenu';
 import { BrandLogo } from '../common/BrandLogo';
@@ -287,7 +288,8 @@ export const Header: React.FC = () => {
             )}
           </Link>
 
-          {/* Nút chuyển đổi Giao diện Tối / Sáng */}
+          {/* Nút chuyển đổi Giao diện Giáng Sinh & Tối / Sáng */}
+          <NoelToggle />
           <ThemeToggle />
 
           {/* Thông báo (Bảng Notifications - hiện trên màn hình tablet/desktop, mobile xem trong Account) */}
