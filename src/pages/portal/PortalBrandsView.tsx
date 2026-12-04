@@ -233,9 +233,13 @@ export const PortalBrandsView: React.FC = () => {
     }
   };
 
-  // Xóa logo riêng của thương hiệu
+  // Xóa logo riêng của thương hiệu (chỉ ADMIN khi xóa logo đã lưu)
   const handleRemoveLogo = async () => {
     if (editingBrand && editingBrand.logoUrl) {
+      if (!isAdmin) {
+        showToast('Chỉ tài khoản Quản trị viên (ADMIN) mới có quyền xóa logo thương hiệu!', 'error');
+        return;
+      }
       const confirmed = await confirmAction({
         title: 'Xóa logo thương hiệu',
         message: `Bạn có chắc chắn muốn xóa logo của thương hiệu "${editingBrand.name}"?`,
@@ -625,16 +629,11 @@ export const PortalBrandsView: React.FC = () => {
                     {/* Thao tác */}
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
-                        {b.logoUrl && (
+                        {isAdmin && b.logoUrl && (
                           <button
                             onClick={() => handleQuickDeleteLogo(b)}
-                            disabled={!isAdmin}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border transition ${
-                              isAdmin
-                                ? 'text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 border-amber-200'
-                                : 'text-slate-300 bg-slate-50 border-slate-200 cursor-not-allowed opacity-60'
-                            }`}
-                            title={isAdmin ? "Xóa riêng logo thương hiệu này" : "Chỉ tài khoản ADMIN mới có quyền xóa logo"}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border transition text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 border-amber-200"
+                            title="Xóa riêng logo thương hiệu này"
                           >
                             <Trash2 size={12} />
                             <span>Xóa logo</span>
@@ -795,15 +794,17 @@ export const PortalBrandsView: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleRemoveLogo}
-                      className="px-2.5 py-1.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition flex items-center gap-1 font-medium"
-                      title="Xóa logo này"
-                    >
-                      <Trash2 size={13} />
-                      <span>Xóa logo</span>
-                    </button>
+                    {(isAdmin || !(editingBrand && editingBrand.logoUrl)) && (
+                      <button
+                        type="button"
+                        onClick={handleRemoveLogo}
+                        className="px-2.5 py-1.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition flex items-center gap-1 font-medium"
+                        title="Xóa logo này"
+                      >
+                        <Trash2 size={13} />
+                        <span>Xóa logo</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
