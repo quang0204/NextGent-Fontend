@@ -6,6 +6,8 @@ import { RatingStars } from '../common/RatingStars';
 import { Heart, Gift, ShieldCheck, Zap } from 'lucide-react';
 import { useWishlistStore } from '../../stores/wishlistStore';
 import { useToastStore } from '../../stores/toastStore';
+import { useNoelStore } from '../../stores/noelStore';
+import { NoelPineTreeSvg } from '../common/NoelOverlay';
 
 interface ProductCardProps {
   product: Product;
@@ -63,6 +65,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, co
   const isFavorited = useWishlistStore((s) => s.productIds.includes(product.productId));
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
   const showToast = useToastStore((s) => s.showToast);
+  const isNoel = useNoelStore((s) => s.isNoel);
 
   const isInactive =
     product.status === 'INACTIVE' || product.status === 'DISCONTINUED' || (product as any).isActive === false;
@@ -88,7 +91,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, co
 
   return (
     <div
-      className={`group ng-card-lift bg-canvas text-ink border border-hairline-soft rounded-2xl flex flex-col justify-between hover:border-primary/40 relative h-full w-full shadow-xs hover:shadow-summary ${
+      className={`group ng-card-lift bg-canvas text-ink border border-hairline-soft rounded-2xl flex flex-col justify-between relative h-full w-full shadow-xs hover:shadow-summary ${
+        isNoel ? 'hover:border-rose-500/45' : 'hover:border-primary/40'
+      } ${
         compact ? 'p-2.5 sm:p-3' : 'p-3.5 sm:p-4'
       } ${isInactive ? 'opacity-90' : ''}`}
     >
@@ -102,13 +107,28 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, co
           ) : (
             <>
               {product.isFlashSale && (
-                <span className="ng-sheen-cta text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-400 text-[#0b0f19] flex items-center gap-1">
-                  <Zap size={10} className="fill-[#0b0f19] text-[#0b0f19]" />
+                <span
+                  className={`ng-sheen-cta text-[10px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1 ${
+                    isNoel
+                      ? 'bg-rose-700 text-white border border-rose-800/30'
+                      : 'bg-amber-400 text-[#0b0f19]'
+                  }`}
+                >
+                  <Zap
+                    size={10}
+                    className={isNoel ? 'fill-amber-300 text-amber-300' : 'fill-[#0b0f19] text-[#0b0f19]'}
+                  />
                   <span>Flash Sale</span>
                 </span>
               )}
               {product.isInstallment0 && !compact && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-surface-soft text-ink border border-hairline-soft">
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                    isNoel
+                      ? 'bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800/60'
+                      : 'bg-surface-soft text-ink border-hairline-soft'
+                  }`}
+                >
                   Trả góp 0%
                 </span>
               )}
@@ -141,22 +161,42 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, co
       <Link
         to={`/product/${product.productId}`}
         viewTransition
-        className={`block relative overflow-hidden flex items-center justify-center w-full bg-surface-soft rounded-xl p-2 ${
+        className={`block relative overflow-hidden flex items-center justify-center w-full rounded-xl p-2 ${
+          isNoel
+            ? 'bg-sky-50/55 dark:bg-slate-800/50 border border-sky-200/50 dark:border-slate-700/60'
+            : 'bg-surface-soft'
+        } ${
           compact ? 'my-0.5 h-28 sm:h-32' : 'my-1 h-36 sm:h-40'
         }`}
       >
+        {isNoel && (
+          <>
+            <NoelPineTreeSvg
+              className={`absolute bottom-0.5 left-1.5 pointer-events-none z-[1] opacity-90 ${
+                compact ? 'w-5 h-6' : 'w-6 h-8'
+              }`}
+            />
+            <NoelPineTreeSvg
+              className={`absolute bottom-0.5 right-1.5 pointer-events-none z-[1] opacity-90 ${
+                compact ? 'w-5 h-6' : 'w-6 h-8'
+              }`}
+            />
+          </>
+        )}
         <img
-          src={primaryDisplayImage}
+          src={primaryDisplayImage || '/favicon.svg'}
           alt={product.name}
           width={160}
           height={160}
           loading="lazy"
           decoding="async"
-          className={`max-h-full max-w-full object-contain transition-all duration-300 ${
+          className={`relative z-[2] max-h-full max-w-full object-contain transition-all duration-300 ${
             secondaryImage ? 'group-hover:opacity-0 group-hover:scale-105' : 'group-hover:scale-105'
           }`}
           onError={(e) => {
-            (e.target as HTMLImageElement).src = 'https://placehold.co/400x400/f1f4f7/5d6c7b?text=San+pham';
+            const target = e.target as HTMLImageElement;
+            target.onerror = null;
+            target.src = '/favicon.svg';
           }}
         />
         {secondaryImage && (

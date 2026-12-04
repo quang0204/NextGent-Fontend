@@ -16,6 +16,10 @@ import { AccessibleModal } from '../common/AccessibleModal';
 import { CategoryMegaMenu } from './CategoryMegaMenu';
 import { BrandLogo } from '../common/BrandLogo';
 import { getRoleLabel } from '../../utils/vietnameseLabels';
+import { useNoelStore } from '../../stores/noelStore';
+
+const HEADER_BULB_COLORS = ['#FBBF24', '#E11D48', '#10B981', '#F59E0B'] as const;
+const HEADER_BULB_POSITIONS = Array.from({ length: 20 }, (_, idx) => 30 + idx * 60);
 
 export const Header: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -96,6 +100,7 @@ export const Header: React.FC = () => {
   const compareCount = useCompareStore((state) => state.productIds.length);
   const { user, isAuthenticated, logout } = useAuthStore();
   const { showToast } = useToastStore();
+  const isNoel = useNoelStore((s) => s.isNoel);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -212,12 +217,12 @@ export const Header: React.FC = () => {
                         className="flex items-start gap-3.5 py-2.5 px-2 -mx-2 rounded-xl hover:bg-surface-soft transition-colors group"
                       >
                         <img
-                          src={prod.thumbnail || firstVar?.imageUrl || '/logo.png'}
+                          src={prod.thumbnail || firstVar?.imageUrl || '/favicon.svg'}
                           alt={prod.name}
                           loading="lazy"
                           decoding="async"
                           onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).src = '/logo.png';
+                            (e.currentTarget as HTMLImageElement).src = '/favicon.svg';
                           }}
                           className="w-14 h-14 rounded-lg object-contain bg-canvas border border-hairline-soft p-1 flex-shrink-0"
                         />
@@ -488,6 +493,41 @@ export const Header: React.FC = () => {
           </button>
         </div>
       </AccessibleModal>
+
+      {isNoel && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute left-0 right-0 -bottom-[11px] h-[12px] overflow-hidden z-10"
+        >
+          <svg
+            viewBox="0 0 1200 12"
+            preserveAspectRatio="xMidYMin slice"
+            className="w-full h-[12px] block"
+          >
+            <path
+              d="M0 1 Q30 6 60 1 T120 1 T180 1 T240 1 T300 1 T360 1 T420 1 T480 1 T540 1 T600 1 T660 1 T720 1 T780 1 T840 1 T900 1 T960 1 T1020 1 T1080 1 T1140 1 T1200 1"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="0.9"
+              className="text-steel/40"
+            />
+            {HEADER_BULB_POSITIONS.map((x, idx) => {
+              const color = HEADER_BULB_COLORS[idx % HEADER_BULB_COLORS.length];
+              return (
+                <g
+                  key={x}
+                  className="ng-header-bulb"
+                  style={{ animationDelay: `${(idx % 4) * 0.75}s` }}
+                >
+                  <rect x={x - 1.4} y={3} width={2.8} height={2} rx={0.5} fill="#475569" />
+                  <circle cx={x} cy={7.2} r={4.2} fill={color} opacity={0.18} />
+                  <circle cx={x} cy={7.2} r={2.3} fill={color} />
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      )}
     </header>
   );
 };

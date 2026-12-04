@@ -2439,6 +2439,84 @@
   to { transform: scaleX(1); }
 }
 
+@keyframes ng-shipping-truck {
+  0% {
+    transform: translate3d(0%, 0, 0);
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  85% {
+    transform: translate3d(100%, 0, 0);
+    opacity: 0;
+  }
+  86%, 100% {
+    transform: translate3d(0%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes ng-shipping-progress {
+  0% {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  85% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+  86%, 100% {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+}
+
+@keyframes ng-box-flap-left {
+  0%, 15%, 85%, 100% {
+    transform: rotate(0deg);
+  }
+  40%, 60% {
+    transform: rotate(-42deg);
+  }
+}
+
+@keyframes ng-box-flap-right {
+  0%, 15%, 85%, 100% {
+    transform: rotate(0deg);
+  }
+  40%, 60% {
+    transform: rotate(42deg);
+  }
+}
+
+@keyframes ng-box-bounce {
+  0%, 15%, 85%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  40%, 60% {
+    transform: translateY(1px) scale(1.04);
+  }
+}
+
+@keyframes ng-header-bulb {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 @keyframes ng-sheen-sweep {
   0% { transform: translateX(-140%) skewX(-22deg); }
   100% { transform: translateX(260%) skewX(-22deg); }
@@ -2667,6 +2745,39 @@
   animation: ng-bar-grow 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.ng-shipping-truck {
+  animation: ng-shipping-truck 2.4s linear infinite;
+  will-change: transform, opacity;
+}
+
+.ng-shipping-progress {
+  transform-origin: left center;
+  animation: ng-shipping-progress 2.4s linear infinite;
+  will-change: transform, opacity;
+}
+
+.ng-box-bounce {
+  animation: ng-box-bounce 2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ng-box-flap-left {
+  transform-origin: 5px 10px;
+  animation: ng-box-flap-left 2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ng-box-flap-right {
+  transform-origin: 19px 10px;
+  animation: ng-box-flap-right 2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ng-header-bulb {
+  animation: ng-header-bulb 3s ease-in-out infinite;
+  will-change: opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ng-shimmer,
   .ng-heart-pop,
@@ -2680,6 +2791,12 @@
   .ng-pulse-ring,
   .ng-check-draw,
   .ng-bar-grow,
+  .ng-shipping-truck,
+  .ng-shipping-progress,
+  .ng-box-bounce,
+  .ng-box-flap-left,
+  .ng-box-flap-right,
+  .ng-header-bulb,
   .ng-page-enter,
   .ng-hero-kenburns,
   .ng-hero-progress,

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -150 120 120">
+  <defs>
+    <clipPath id="ng-logo-clip">
+      <circle cx="0" cy="-90" r="55" />
+    </clipPath>
+  </defs>
+  <circle cx="0" cy="-90" r="57" fill="#ffffff" />
+  <g clip-path="url(#ng-logo-clip)">
+    <g fill="none" stroke="#0a1317" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-30 -108 C-40 -116 -44 -128 -40 -142 C-32 -133 -22 -126 -13 -118 Z" fill="#ffffff" stroke="#0064e0" />
+      <path d="M18 -118 C26 -128 36 -134 47 -137 C45 -124 41 -114 32 -105 Z" fill="#ffffff" stroke="#0064e0" />
+      <path d="M-47 -28 C-56 -56 -56 -74 -44 -94 C-34 -114 -14 -122 2 -122 C22 -122 42 -112 50 -92 C60 -72 58 -54 50 -28 Z" fill="#ffffff" stroke="#0064e0" />
+      <circle cx="-16" cy="-97" r="5" fill="#0a1317" stroke="none" />
+      <circle cx="14" cy="-99" r="5" fill="#0a1317" stroke="none" />
+      <path d="M-11 -84 C-5 -79 5 -79 11 -85" />
+    </g>
+    <g transform="translate(-26, -77) scale(1.18)">
+      <path d="M9 34 V10 H17 L27 23.5 V10 H35 V34 H27 L17 20.5 V34 Z" fill="#0a1317" stroke="#0a1317" stroke-width="8.5" stroke-linejoin="round" stroke-linecap="round" />
+      <path d="M9 34 V10 H17 L27 23.5 V10 H35 V34 H27 L17 20.5 V34 Z" fill="#ffffff" stroke="#ffffff" stroke-width="4.8" stroke-linejoin="round" stroke-linecap="round" />
+      <path d="M9 34 V10 H17 L27 23.5 V10 H35 V34 H27 L17 20.5 V34 Z" fill="#0a1317" />
+    </g>
+  </g>
+  <circle cx="0" cy="-90" r="56" fill="none" stroke="#0064e0" stroke-width="5.5" />
+</svg>

@@ -1954,7 +1954,7 @@ export const PortalOrdersView: React.FC = () => {
                                         decoding="async"
                                         className="w-full h-full object-cover"
                                         onError={(e) => {
-                                          (e.currentTarget as HTMLImageElement).src = '/logo.png';
+                                          (e.currentTarget as HTMLImageElement).src = '/favicon.svg';
                                         }}
                                       />
                                     ) : (

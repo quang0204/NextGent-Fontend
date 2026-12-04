@@ -1488,12 +1488,15 @@ export const OrderTrackingPage: React.FC = () => {
                   </div>
                 </div>
               </div>
-            ): (
-              <div className="py-4 overflow-x-auto pb-2">
-                <div className="grid grid-cols-5 gap-2 text-center relative min-w-[460px] sm:min-w-0">
+            ): (() => {
+              const isShipping = order.status === 'SHIPPING';
+
+              return (
+              <div className="py-2 overflow-x-auto">
+                <div className="grid grid-cols-5 gap-2 text-center relative min-w-[460px] sm:min-w-0 py-3 overflow-hidden">
                   <div
                     aria-hidden="true"
-                    className="hidden sm:block absolute top-4 left-[10%] right-[10%] h-0.5 bg-hairline-soft rounded-full overflow-hidden z-0"
+                    className="block absolute top-7 left-[10%] right-[10%] h-0.5 bg-hairline-soft rounded-full overflow-hidden z-0"
                   >
                     <div
                       style={{
@@ -1502,6 +1505,26 @@ export const OrderTrackingPage: React.FC = () => {
                       className="h-full w-full bg-primary origin-left transition-transform duration-500 ease-out"
                     />
                   </div>
+                  {isShipping && (
+                    <>
+                      <div
+                        aria-hidden="true"
+                        className="block absolute top-7 left-[70%] right-[10%] h-1 -translate-y-[1px] rounded-full overflow-hidden z-[1] pointer-events-none"
+                      >
+                        <div className="ng-shipping-progress h-full w-full bg-gradient-to-r from-primary via-cyan-500 to-emerald-500 rounded-full" />
+                      </div>
+                      <div
+                        aria-hidden="true"
+                        className="absolute top-7 -translate-y-1/2 left-[70%] right-[10%] h-6 pointer-events-none z-[5]"
+                      >
+                        <div className="ng-shipping-truck absolute inset-0">
+                          <div className="absolute top-0 left-0 -ml-3 flex items-center justify-center w-6 h-6 rounded-full bg-canvas text-primary border border-primary/40 shadow-xs">
+                            <Truck className="w-3.5 h-3.5" />
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  )}
                   {ORDER_STEPS.map((step, idx) => {
                     const isDone = idx < currentStepIdx;
                     const isCurrent = idx === currentStepIdx;
@@ -1511,7 +1534,32 @@ export const OrderTrackingPage: React.FC = () => {
                         <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold mb-2 transition-all ${
                           isDone? 'bg-ink-deep text-canvas shadow-xs': isCurrent? 'ng-pulse-ring bg-primary text-canvas ring-4 ring-primary/20 shadow-xs': 'bg-surface-soft text-steel'
                         }`}>
-                          {isDone? '✓': idx + 1}
+                          {isDone ? (
+                            '✓'
+                          ) : isCurrent && step.key === 'WAITING_CONFIRMATION' ? (
+                            <span className="relative inline-flex items-center justify-center w-6 h-6" aria-hidden="true">
+                              <span className="absolute inset-0 rounded-full border-2 border-canvas/25 border-t-canvas animate-spin" />
+                              <FileText className="w-3 h-3" />
+                            </span>
+                          ) : isCurrent && step.key === 'PREPARING' ? (
+                            <svg
+                              viewBox="0 0 24 24"
+                              className="w-[18px] h-[18px] ng-box-bounce"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                            >
+                              <path d="M5 10h14v8.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5V10z" />
+                              <path d="M12 10v3.5" />
+                              <path d="M5 10h6.5" className="ng-box-flap-left" />
+                              <path d="M19 10h-6.5" className="ng-box-flap-right" />
+                            </svg>
+                          ) : (
+                            idx + 1
+                          )}
                         </div>
                         <strong className={`text-[11px] block leading-tight ${
                           isCurrent? 'text-primary font-bold': isDone? 'text-ink-deep': 'text-steel'
@@ -1526,7 +1574,8 @@ export const OrderTrackingPage: React.FC = () => {
                   })}
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* Thông báo đã thanh toán thành công */}
             {(order.paymentStatus === 'PAID' || (order.status === 'COMPLETED' && order.paymentStatus !== 'REFUNDED')) && (
@@ -1946,24 +1995,24 @@ export const OrderTrackingPage: React.FC = () => {
                         {productHref ? (
                           <Link to={productHref} title="Xem chi tiết sản phẩm" className="shrink-0 group">
                             <img
-                              src={item.imageUrl || '/logo.png'}
+                              src={item.imageUrl || '/favicon.svg'}
                               alt={item.productNameSnapshot}
                               onError={(e) => {
                                 const target = e.currentTarget as HTMLImageElement;
                                 target.onerror = null;
-                                target.src = '/logo.png';
+                                target.src = '/favicon.svg';
                               }}
                               className="w-12 h-12 object-contain bg-surface-soft rounded-lg border border-hairline-soft group-hover:border-primary/50 transition p-1"
                             />
                           </Link>
                         ) : (
                           <img
-                            src={item.imageUrl || '/logo.png'}
+                            src={item.imageUrl || '/favicon.svg'}
                             alt={item.productNameSnapshot}
                             onError={(e) => {
                               const target = e.currentTarget as HTMLImageElement;
                               target.onerror = null;
-                              target.src = '/logo.png';
+                              target.src = '/favicon.svg';
                             }}
                             className="w-12 h-12 object-contain bg-surface-soft rounded-lg border border-hairline-soft p-1 shrink-0"
                           />
@@ -2258,24 +2307,24 @@ export const OrderTrackingPage: React.FC = () => {
                             {productHref ? (
                               <Link to={productHref} title="Xem chi tiết sản phẩm" className="shrink-0 group">
                                 <img
-                                  src={it.imageUrl || '/logo.png'}
+                                  src={it.imageUrl || '/favicon.svg'}
                                   alt={it.productNameSnapshot}
                                   onError={(e) => {
                                     const target = e.currentTarget as HTMLImageElement;
                                     target.onerror = null;
-                                    target.src = '/logo.png';
+                                    target.src = '/favicon.svg';
                                   }}
                                   className="w-12 h-12 object-contain rounded-lg bg-surface-soft p-1 border border-hairline-soft group-hover:border-primary/50 transition"
                                 />
                               </Link>
                             ) : (
                               <img
-                                src={it.imageUrl || '/logo.png'}
+                                src={it.imageUrl || '/favicon.svg'}
                                 alt={it.productNameSnapshot}
                                 onError={(e) => {
                                   const target = e.currentTarget as HTMLImageElement;
                                   target.onerror = null;
-                                  target.src = '/logo.png';
+                                  target.src = '/favicon.svg';
                                 }}
                                 className="w-12 h-12 object-contain rounded-lg bg-surface-soft p-1 border border-hairline-soft flex-shrink-0"
                               />
@@ -2586,7 +2635,7 @@ export const OrderTrackingPage: React.FC = () => {
                               onError={(e) => {
                                 const target = e.currentTarget as HTMLImageElement;
                                 target.onerror = null;
-                                target.src = '/logo.png';
+                                target.src = '/favicon.svg';
                               }}
                               className="w-10 h-10 object-contain rounded border border-hairline-soft p-0.5 bg-surface-soft shrink-0"
                             />

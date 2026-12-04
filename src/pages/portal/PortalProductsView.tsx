@@ -420,7 +420,7 @@ export const PortalProductsView: React.FC = () => {
     } else if (finalNewGallery.length > 0) {
       trimmedThumb = finalNewGallery[0];
     }
-    const allCleanImages = finalNewGallery.length > 0 ? finalNewGallery : (trimmedThumb ? [trimmedThumb] : []);
+    const allCleanImages = finalNewGallery.length > 0 ? finalNewGallery : (trimmedThumb ? [trimmedThumb] : ['/favicon.svg']);
     const cleanSpecs = newSpecGroups.flatMap(g =>
       g.items
         .filter(it => it.name.trim() && it.value.trim())

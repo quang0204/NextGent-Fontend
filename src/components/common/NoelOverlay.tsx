@@ -239,37 +239,47 @@ export const NoelBottomSnowBank: React.FC = () => {
 const FOOTER_NOEL_ANIM_CSS = `
 @keyframes ng-sleigh-patrol {
   0% {
-    transform: translateX(-240px) translateY(0px);
+    transform: translate3d(-260px, 0px, 0);
   }
   25% {
-    transform: translateX(25vw) translateY(-4px);
+    transform: translate3d(24vw, -5px, 0);
   }
   50% {
-    transform: translateX(55vw) translateY(1px);
+    transform: translate3d(52vw, 2px, 0);
   }
   75% {
-    transform: translateX(85vw) translateY(-3px);
+    transform: translate3d(80vw, -4px, 0);
   }
   100% {
-    transform: translateX(calc(100vw + 240px)) translateY(0px);
+    transform: translate3d(calc(100vw + 260px), 0px, 0);
   }
+}
+@keyframes ng-star-twinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.9); }
+  50% { opacity: 0.95; transform: scale(1.15); }
 }
 .ng-sleigh-runner {
   animation: ng-sleigh-patrol 18s linear infinite;
   will-change: transform;
 }
+.ng-star-twinkle {
+  animation: ng-star-twinkle 3.2s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   .ng-sleigh-runner {
     animation: none;
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
     margin: 0 auto;
+  }
+  .ng-star-twinkle {
+    animation: none;
   }
 }
 `;
 
 /**
  * Cảnh quan Giáng Sinh phía trên Footer:
- * Rừng thông phủ tuyết, hộp quà, đồi tuyết rõ nét & Ông già Noel cưỡi tuần lộc chạy ngang liên tục.
+ * Bầu trời sao & trăng khuyết, đồi tuyết nhiều lớp, nhà gỗ ấm áp, người tuyết, rừng thông & Ông già Noel cưỡi tuần lộc.
  */
 export const NoelFooterScene: React.FC = () => {
   const isNoel = useNoelStore((s) => s.isNoel);
@@ -277,93 +287,215 @@ export const NoelFooterScene: React.FC = () => {
 
   return (
     <div
-      className="w-full overflow-hidden pointer-events-none select-none relative mt-12 pt-4 bg-gradient-to-b from-transparent via-sky-50/70 to-sky-100/90 dark:via-[#071915]/50 dark:to-[#0B2520]/80"
+      className="w-full overflow-hidden pointer-events-none select-none relative mt-12 pt-5 bg-gradient-to-b from-transparent via-sky-50/75 to-sky-100/95 dark:via-[#071915]/60 dark:to-[#0B2520]/90"
       aria-hidden="true"
     >
       <style>{FOOTER_NOEL_ANIM_CSS}</style>
 
-      {/* Đường chạy của Ông già Noel & Tuần lộc trên nền trời */}
-      <div className="w-full h-12 sm:h-14 relative overflow-hidden">
-        <div className="ng-sleigh-runner absolute bottom-1 left-0 w-52 sm:w-64">
-          <svg
-            viewBox="0 0 260 48"
-            className="w-full h-11 sm:h-13 text-[#0B2520] dark:text-amber-300 drop-shadow-xs"
+      {/* Bầu trời sao & trăng khuyết nhẹ */}
+      <div className="max-w-7xl mx-auto px-6 relative h-5">
+        <span className="ng-star-twinkle absolute left-[14%] top-1 w-1.5 h-1.5 rounded-full bg-amber-300/90 dark:bg-amber-200" />
+        <span
+          className="ng-star-twinkle absolute left-[34%] top-3 w-1 h-1 rounded-full bg-sky-300 dark:bg-amber-100"
+          style={{ animationDelay: '0.9s' }}
+        />
+        <span
+          className="ng-star-twinkle absolute left-[62%] top-0.5 w-1.5 h-1.5 rounded-full bg-amber-300/80 dark:bg-amber-200"
+          style={{ animationDelay: '1.6s' }}
+        />
+        <span
+          className="ng-star-twinkle absolute right-[18%] top-2.5 w-1 h-1 rounded-full bg-sky-300 dark:bg-amber-100"
+          style={{ animationDelay: '2.2s' }}
+        />
+        <svg viewBox="0 0 24 24" className="w-5 h-5 absolute right-[8%] top-0 text-amber-300/90 dark:text-amber-200/90">
+          <path
+            d="M16.5 14.5A6.5 6.5 0 0 1 9.5 7.5c0-.9.2-1.8.5-2.6A7 7 0 1 0 19.1 14c-.8.3-1.7.5-2.6.5Z"
             fill="currentColor"
+          />
+        </svg>
+      </div>
+
+      {/* Đường chạy của Ông già Noel & Tuần lộc trên nền trời */}
+      <div className="w-full h-14 sm:h-16 relative overflow-hidden">
+        <div className="ng-sleigh-runner absolute bottom-1 left-0 w-56 sm:w-72">
+          <svg
+            viewBox="0 0 280 54"
+            className="w-full h-12 sm:h-14 text-[#1e293b] dark:text-amber-200"
+            fill="none"
           >
-            {/* Dây cương vàng */}
+            {/* Bụi sao phép thuật phía sau xe */}
+            <circle cx="8" cy="36" r="1.4" fill="#FBBF24" opacity="0.55" />
+            <circle cx="15" cy="31" r="1" fill="#FDE68A" opacity="0.7" />
+            <circle cx="21" cy="38" r="1.2" fill="#FBBF24" opacity="0.45" />
+
+            {/* Dây cương vàng mảnh nối tuần lộc */}
             <path
-              d="M90 27 Q130 24 176 23"
+              d="M94 31 Q136 27 186 24"
               stroke="#F59E0B"
-              strokeWidth="1.4"
-              fill="none"
+              strokeWidth="1.3"
               strokeDasharray="3 2"
+              opacity="0.85"
             />
-            {/* Thanh trượt tuyết */}
-            <path d="M20 38 C28 41 74 41 82 36 C85 34 84 31 81 32 C77 36 30 36 24 34 Z" fill="#F59E0B" />
-            {/* Thân xe đỏ */}
-            <path d="M31 34 L31 22 C31 20 34 19 37 20 L43 24 L69 24 C73 24 76 26 76 29 L74 34 Z" fill="#C81E37" />
+            <path
+              d="M94 33 Q160 32 238 23"
+              stroke="#FBBF24"
+              strokeWidth="1.1"
+              strokeDasharray="3 2"
+              opacity="0.7"
+            />
+
+            {/* Xe trượt tuyết cong mềm */}
+            <path
+              d="M24 42 C32 46 80 46 88 40 C91 37.5 90 34.5 87 35.5 C82 39.5 34 40 27 37.5 C24 36.5 22 40.5 24 42 Z"
+              fill="#F59E0B"
+            />
+            <path d="M40 37V41M72 37V41" stroke="#D97706" strokeWidth="2" strokeLinecap="round" />
+            <path
+              d="M33 38 L31 24 C31 21 34 20 37 21.5 L45 26 L75 26 C80 26 84 29 83 33 L80 38 Z"
+              fill="#BE123C"
+            />
+            <path
+              d="M32 25 L45 27.5 L81 27.5"
+              stroke="#FBBF24"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+
+            {/* Túi quà xanh */}
+            <path
+              d="M35 23 C33 17 37 13 42 14 C46 14 48 18 46 24 Z"
+              fill="#15803D"
+            />
+            <path d="M39 14 L42 11 M41 14 L44 12" stroke="#FBBF24" strokeWidth="1.3" strokeLinecap="round" />
+
             {/* Ông già Noel */}
-            <circle cx="48" cy="15" r="4.5" fill="#FDE68A" />
-            <path d="M43 13 L48 5 L53 13 Z" fill="#C81E37" />
-            <circle cx="48" cy="5" r="1.6" fill="#FFFFFF" />
-            {/* Túi quà */}
-            <circle cx="38" cy="18" r="4.5" fill="#15803D" />
+            <path d="M48 26 C48 19 52 17 56 17 C60 17 63 20 63 26 Z" fill="#E11D48" />
+            <circle cx="56" cy="14" r="4" fill="#FDE68A" />
+            <path d="M52 15.5 C52 19 60 19 60 15.5 Z" fill="#FFFFFF" />
+            <path d="M52 12 L56 4.5 L61 12 Z" fill="#BE123C" />
+            <rect x="51.5" y="11" width="9.5" height="2.2" rx="1.1" fill="#FFFFFF" />
+            <circle cx="56" cy="4.5" r="1.6" fill="#FFFFFF" />
 
             {/* Tuần lộc sau */}
-            <g transform="translate(115, 10)">
-              <ellipse cx="20" cy="18" rx="9" ry="4.5" />
-              <path d="M26 15 L31 7 L35 8 L30 17 Z" />
-              <circle cx="34" cy="7" r="2.6" />
-              <circle cx="36.5" cy="7.2" r="1.1" fill="#E11D48" />
+            <g transform="translate(148, 12)">
               <path
-                d="M31 5 L29 0 M31 5 L33 1 M14 21 L10 30 M18 22 L17 30 M24 21 L28 30 M27 20 L32 28"
+                d="M12 19 C15 15 24 15 28 18 L34 9 C35 7.5 37.5 7.5 38.5 9 L41 10.5 C42 11 41.5 12.5 40 12.8 L36 13.5 L31 22 C28 24 18 24 13 22 Z"
+                fill="currentColor"
+              />
+              <path
+                d="M14 21 L9 29 M18 22 L16 30 M26 21 L29 29 M29 20 L34 27"
                 stroke="currentColor"
-                strokeWidth="1.7"
+                strokeWidth="2"
                 strokeLinecap="round"
               />
+              <path
+                d="M34 8 L32 2 M32 5 L29 3 M36 8 L38 2 M37 5 L40 4"
+                stroke="#92400E"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+              <circle cx="41.2" cy="11.2" r="1.2" fill="#E11D48" />
             </g>
 
-            {/* Tuần lộc dẫn đầu mũi đỏ phát sáng */}
-            <g transform="translate(175, 7)">
-              <ellipse cx="20" cy="18" rx="9.5" ry="4.6" />
-              <path d="M26 15 L31 7 L35 8 L30 17 Z" />
-              <circle cx="34" cy="7" r="2.7" />
-              <circle cx="37" cy="7.2" r="1.5" fill="#EF4444" />
+            {/* Tuần lộc dẫn đầu (Rudolph mũi đỏ sáng) */}
+            <g transform="translate(206, 8)">
               <path
-                d="M31 5 L29 0 M31 5 L33 1 M14 21 L10 30 M18 22 L17 30 M24 21 L28 30 M27 20 L32 28"
+                d="M12 19 C15 15 25 15 29 18 L35 9 C36 7.5 38.5 7.5 39.5 9 L42 10.5 C43 11 42.5 12.5 41 12.8 L37 13.5 L32 22 C29 24 18 24 13 22 Z"
+                fill="currentColor"
+              />
+              <path
+                d="M14 21 L9 29 M18 22 L16 30 M27 21 L30 29 M30 20 L35 27"
                 stroke="currentColor"
-                strokeWidth="1.7"
+                strokeWidth="2"
                 strokeLinecap="round"
               />
+              <path
+                d="M35 8 L33 2 M33 5 L30 3 M37 8 L39 2 M38 5 L41 4"
+                stroke="#92400E"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+              <circle cx="42.5" cy="11.2" r="2.6" fill="#EF4444" opacity="0.3" />
+              <circle cx="42.5" cy="11.2" r="1.5" fill="#EF4444" />
             </g>
           </svg>
         </div>
       </div>
 
-      {/* Hàng thông phủ tuyết & Hộp quà hai bên */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-end justify-between -mb-2 relative z-10">
-        <div className="flex items-end gap-1.5 sm:gap-2">
-          <NoelPineTreeSvg className="w-8 h-10 sm:w-10 sm:h-12" />
-          <NoelPineTreeSvg className="w-11 h-14 sm:w-14 sm:h-16" />
-          <NoelPineTreeSvg className="w-7 h-9 hidden sm:block" />
-          {/* Hộp quà dưới gốc thông */}
-          <svg viewBox="0 0 28 24" className="w-6 h-5 sm:w-7 sm:h-6 mb-1" fill="none">
-            <rect x="2" y="7" width="24" height="16" rx="2" fill="#C81E37" />
-            <rect x="1" y="5" width="26" height="4" rx="1.5" fill="#E11D48" />
-            <rect x="12" y="5" width="4" height="18" fill="#FBBF24" />
-            <path d="M14 5C11 1 8 2 9 5H14ZM14 5C17 1 20 2 19 5H14Z" fill="#FBBF24" />
-          </svg>
-        </div>
+      {/* Đồi tuyết xa ở giữa để không bị trống trải */}
+      <div className="relative w-full">
+        <svg
+          viewBox="0 0 1440 70"
+          preserveAspectRatio="none"
+          className="w-full h-14 sm:h-16 block"
+        >
+          <path
+            d="M0 44 Q220 14 480 38 T960 30 T1440 42 L1440 70 L0 70 Z"
+            className="fill-sky-200/55 dark:fill-[#0f2f28]/70"
+          />
+          <path
+            d="M0 52 Q300 26 640 46 T1220 34 Q1340 36 1440 48 L1440 70 L0 70 Z"
+            className="fill-sky-100/90 dark:fill-[#143d34]/85"
+          />
+        </svg>
 
-        <div className="flex items-end gap-1.5 sm:gap-2">
-          <svg viewBox="0 0 28 24" className="w-6 h-5 sm:w-7 sm:h-6 mb-1 hidden sm:block" fill="none">
-            <rect x="2" y="7" width="24" height="16" rx="2" fill="#0F5132" />
-            <rect x="1" y="5" width="26" height="4" rx="1.5" fill="#15803D" />
-            <rect x="12" y="5" width="4" height="18" fill="#FBBF24" />
-          </svg>
-          <NoelPineTreeSvg className="w-7 h-9 hidden sm:block" />
-          <NoelPineTreeSvg className="w-11 h-14 sm:w-13 sm:h-15" />
-          <NoelPineTreeSvg className="w-8 h-10 sm:w-9 sm:h-11" />
+        {/* Cảnh vật hai bên: Thông, Người tuyết, Nhà gỗ ấm áp & Hộp quà */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-end justify-between -mt-12 sm:-mt-14 -mb-2 relative z-10">
+          {/* Cụm bên trái: Rừng thông + Người tuyết + Hộp quà */}
+          <div className="flex items-end gap-1.5 sm:gap-2.5">
+            <NoelPineTreeSvg className="w-8 h-10 sm:w-10 sm:h-12" />
+            <NoelPineTreeSvg className="w-11 h-14 sm:w-14 sm:h-16" />
+            {/* Người tuyết tối giản */}
+            <svg viewBox="0 0 36 46" className="w-7 h-9 sm:w-8 sm:h-10 mb-0.5" fill="none">
+              <circle cx="18" cy="33" r="10" fill="#FFFFFF" stroke="#BAE6FD" strokeWidth="1.2" />
+              <circle cx="18" cy="19" r="7" fill="#FFFFFF" stroke="#BAE6FD" strokeWidth="1.2" />
+              {/* Mũ */}
+              <rect x="12" y="12" width="12" height="2" rx="1" fill="#1E293B" />
+              <rect x="14" y="6" width="8" height="6" rx="1" fill="#1E293B" />
+              {/* Khăn choàng đỏ */}
+              <path d="M12 24.5 Q18 27 24 24.5" stroke="#E11D48" strokeWidth="2.8" strokeLinecap="round" />
+              <path d="M21 25 L23 31" stroke="#E11D48" strokeWidth="2.2" strokeLinecap="round" />
+              {/* Mắt & mũi cà rốt */}
+              <circle cx="15.8" cy="18" r="1" fill="#0F172A" />
+              <circle cx="20.2" cy="18" r="1" fill="#0F172A" />
+              <path d="M18 19.5 L23 20.5 L18 21.5 Z" fill="#F97316" />
+            </svg>
+            <NoelPineTreeSvg className="w-7 h-9 hidden sm:block" />
+            <svg viewBox="0 0 28 24" className="w-6 h-5 sm:w-7 sm:h-6 mb-1" fill="none">
+              <rect x="2" y="7" width="24" height="16" rx="2" fill="#BE123C" />
+              <rect x="1" y="5" width="26" height="4" rx="1.5" fill="#E11D48" />
+              <rect x="12" y="5" width="4" height="18" fill="#FBBF24" />
+              <path d="M14 5C11 1 8 2 9 5H14ZM14 5C17 1 20 2 19 5H14Z" fill="#FBBF24" />
+            </svg>
+          </div>
+
+          {/* Cụm thông nhỏ ở giữa tạo chiều sâu */}
+          <div className="hidden md:flex items-end gap-4 opacity-80 mb-1">
+            <NoelPineTreeSvg className="w-6 h-8" />
+            <NoelPineTreeSvg className="w-8 h-10" />
+          </div>
+
+          {/* Cụm bên phải: Hộp quà + Nhà gỗ mái tuyết đèn vàng + Thông */}
+          <div className="flex items-end gap-1.5 sm:gap-2.5">
+            <svg viewBox="0 0 28 24" className="w-6 h-5 sm:w-7 sm:h-6 mb-1 hidden sm:block" fill="none">
+              <rect x="2" y="7" width="24" height="16" rx="2" fill="#0F5132" />
+              <rect x="1" y="5" width="26" height="4" rx="1.5" fill="#15803D" />
+              <rect x="12" y="5" width="4" height="18" fill="#FBBF24" />
+            </svg>
+            {/* Nhà gỗ ấm áp mùa đông */}
+            <svg viewBox="0 0 56 48" className="w-11 h-9 sm:w-13 sm:h-11 mb-0.5" fill="none">
+              <rect x="38" y="8" width="6" height="12" rx="1" fill="#991B1B" />
+              <rect x="10" y="22" width="36" height="22" rx="1.5" fill="#92400E" />
+              <path d="M5 24 L28 7 L51 24 Z" fill="#78350F" />
+              <path d="M4 24 L28 6 L52 24 C47 26 42 22 37 24 C32 26 28 22 23 24 C18 26 12 22 4 24 Z" fill="#F8FAFC" />
+              <rect x="23" y="30" width="9" height="14" rx="1" fill="#451A03" />
+              <rect x="13" y="27" width="7" height="7" rx="1" fill="#FDE047" />
+              <rect x="35" y="27" width="7" height="7" rx="1" fill="#FDE047" />
+              <path d="M16.5 27V34M13 30.5H20M38.5 27V34M35 30.5H42" stroke="#92400E" strokeWidth="0.9" />
+            </svg>
+            <NoelPineTreeSvg className="w-11 h-14 sm:w-13 sm:h-15" />
+            <NoelPineTreeSvg className="w-8 h-10 sm:w-9 sm:h-11" />
+          </div>
         </div>
       </div>
 
