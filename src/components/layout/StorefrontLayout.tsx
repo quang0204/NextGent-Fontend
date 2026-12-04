@@ -4,6 +4,7 @@ import { TopNotificationBar } from './TopNotificationBar';
 import { Header } from './Header';
 import { Footer } from './Footer';
 import { MobileBottomNav } from './MobileBottomNav';
+import { NoelSnowfall } from '../common/NoelOverlay';
 
 const PageContentSkeleton: React.FC = () => (
   <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -21,6 +22,7 @@ export const StorefrontLayout: React.FC = () => {
   const location = useLocation();
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink pb-14 md:pb-0 overflow-x-clip w-full max-w-[100vw]">
+      <NoelSnowfall />
       <TopNotificationBar />
       <Header />
 
