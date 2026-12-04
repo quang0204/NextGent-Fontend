@@ -1,5 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { promotionService } from '../../services/promotionService';
+import {
+  promotionService,
+  toLocalDateTimeInputValue,
+  validateScheduleWindow,
+} from '../../services/promotionService';
 import { PortalVoucher, PortalPromotion } from '../../types/portal';
 import { formatVND } from '../../components/common/PriceDisplay';
 import { VoucherCard } from '../../components/common/VoucherCard';
@@ -65,17 +69,8 @@ export const PortalPromotionsView: React.FC = () => {
   const [maxDiscount, setMaxDiscount] = useState<number>(500000);
   const [minOrderValue, setMinOrderValue] = useState<number>(5000000);
   const [usageLimit, setUsageLimit] = useState<number>(200);
-  const [voucherStartAt, setVoucherStartAt] = useState<string>(() => {
-    const d = new Date();
-    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-    return d.toISOString().slice(0, 16);
-  });
-  const [voucherExpiredAt, setVoucherExpiredAt] = useState<string>(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 30);
-    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-    return d.toISOString().slice(0, 16);
-  });
+  const [voucherStartAt, setVoucherStartAt] = useState<string>(() => toLocalDateTimeInputValue());
+  const [voucherExpiredAt, setVoucherExpiredAt] = useState<string>(() => toLocalDateTimeInputValue(30));
   const [voucherError, setVoucherError] = useState<string | null>(null);
 
   const formatDateTimeDisplay = (raw?: string) => {
@@ -171,21 +166,14 @@ export const PortalPromotionsView: React.FC = () => {
       return;
     }
 
-    if (!voucherStartAt || !voucherExpiredAt) {
-      setVoucherError('Vui lòng chọn đầy đủ ngày bắt đầu và ngày kết thúc cho Voucher.');
+    const scheduleError = validateScheduleWindow(voucherStartAt, voucherExpiredAt);
+    if (scheduleError) {
+      setVoucherError(scheduleError);
       return;
     }
 
     const startDateObj = new Date(voucherStartAt);
     const endDateObj = new Date(voucherExpiredAt);
-    if (Number.isNaN(startDateObj.getTime()) || Number.isNaN(endDateObj.getTime())) {
-      setVoucherError('Định dạng ngày bắt đầu hoặc ngày kết thúc không hợp lệ.');
-      return;
-    }
-    if (startDateObj >= endDateObj) {
-      setVoucherError('Ngày kết thúc phải sau ngày bắt đầu!');
-      return;
-    }
 
     if (discountType === 'PERCENT') {
       if (discountValue <= 0 || discountValue > 100) {
@@ -527,7 +515,12 @@ export const PortalPromotionsView: React.FC = () => {
           </div>
 
           <button
-            onClick={() => setShowAddVoucherModal(true)}
+            onClick={() => {
+              setVoucherError(null);
+              setVoucherStartAt(toLocalDateTimeInputValue());
+              setVoucherExpiredAt(toLocalDateTimeInputValue(30));
+              setShowAddVoucherModal(true);
+            }}
             className="btn-marketing px-3.5 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-1.5 shadow-xs self-start sm:self-auto"
           >
             <Plus size={13} />
@@ -772,6 +765,7 @@ export const PortalPromotionsView: React.FC = () => {
                   <input
                     type="datetime-local"
                     required
+                    min={toLocalDateTimeInputValue()}
                     value={voucherStartAt}
                     onChange={(e) => setVoucherStartAt(e.target.value)}
                     className="w-full h-10 bg-canvas border border-hairline rounded-lg px-2.5 text-ink font-mono text-xs focus:border-2 focus:border-fb-blue focus:outline-none"
@@ -785,6 +779,7 @@ export const PortalPromotionsView: React.FC = () => {
                   <input
                     type="datetime-local"
                     required
+                    min={voucherStartAt || toLocalDateTimeInputValue()}
                     value={voucherExpiredAt}
                     onChange={(e) => setVoucherExpiredAt(e.target.value)}
                     className="w-full h-10 bg-canvas border border-hairline rounded-lg px-2.5 text-ink font-mono text-xs focus:border-2 focus:border-fb-blue focus:outline-none"

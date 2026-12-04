@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { AdminPromotionItem, promotionService } from '../../services/promotionService';
+import {
+  AdminPromotionItem,
+  promotionService,
+  toLocalDateTimeInputValue,
+  validateScheduleWindow,
+} from '../../services/promotionService';
 import { productService } from '../../services/productService';
 import { Product } from '../../types/product';
 import { PromotionStatus } from '../../types/portal';
@@ -31,17 +36,8 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
 }) => {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [startAt, setStartAt] = useState(() => {
-    const d = new Date();
-    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-    return d.toISOString().slice(0, 16);
-  });
-  const [endAt, setEndAt] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 14); // 2 tuần
-    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-    return d.toISOString().slice(0, 16);
-  });
+  const [startAt, setStartAt] = useState(() => toLocalDateTimeInputValue());
+  const [endAt, setEndAt] = useState(() => toLocalDateTimeInputValue(14));
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [brandFilter, setBrandFilter] = useState('ALL');
@@ -53,6 +49,9 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    setErrorMsg(null);
+    setStartAt(toLocalDateTimeInputValue());
+    setEndAt(toLocalDateTimeInputValue(14));
     productService.getProducts().then(prods => {
       if (prods && prods.length > 0) {
         setProductsList(prods);
@@ -206,8 +205,9 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
       return;
     }
 
-    if (new Date(startAt) >= new Date(endAt)) {
-      setErrorMsg('Thời gian kết thúc phải diễn ra sau thời gian bắt đầu.');
+    const scheduleError = validateScheduleWindow(startAt, endAt);
+    if (scheduleError) {
+      setErrorMsg(scheduleError);
       return;
     }
 
@@ -327,6 +327,7 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
               <input
                 type="datetime-local"
                 required
+                min={toLocalDateTimeInputValue()}
                 value={startAt}
                 onChange={(e) => setStartAt(e.target.value)}
                 className="w-full h-10 px-3 bg-canvas border border-hairline rounded-lg text-ink font-mono text-xs focus:border-2 focus:border-fb-blue focus:outline-none"
@@ -341,6 +342,7 @@ export const PromotionCampaignModal: React.FC<PromotionCampaignModalProps> = ({
               <input
                 type="datetime-local"
                 required
+                min={startAt || toLocalDateTimeInputValue()}
                 value={endAt}
                 onChange={(e) => setEndAt(e.target.value)}
                 className="w-full h-10 px-3 bg-canvas border border-hairline rounded-lg text-ink font-mono text-xs focus:border-2 focus:border-fb-blue focus:outline-none"

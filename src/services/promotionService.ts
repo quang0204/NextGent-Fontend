@@ -602,6 +602,41 @@ export const selectTopBestVouchers = <T extends ValidVoucherItem>(
     .slice(0, Math.max(0, limit));
 };
 
+export const toLocalDateTimeInputValue = (daysOffset = 0, baseNowMs = Date.now()): string => {
+  const d = new Date(baseNowMs);
+  if (daysOffset !== 0) {
+    d.setDate(d.getDate() + daysOffset);
+  }
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+};
+
+export const validateScheduleWindow = (
+  startAtRaw?: string,
+  endAtRaw?: string,
+  nowMs = Date.now()
+): string | null => {
+  if (!startAtRaw || !endAtRaw) {
+    return 'Vui lòng chọn đầy đủ thời gian bắt đầu và thời gian kết thúc.';
+  }
+  const startMs = new Date(startAtRaw).getTime();
+  const endMs = new Date(endAtRaw).getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+    return 'Định dạng thời gian bắt đầu hoặc kết thúc không hợp lệ.';
+  }
+  // Cho phép lệch tối đa 2 phút do độ phân giải phút của datetime-local và thời gian thao tác form
+  if (startMs < nowMs - 2 * 60 * 1000) {
+    return 'Thời gian bắt đầu không được ở trong quá khứ!';
+  }
+  if (endMs <= nowMs) {
+    return 'Thời gian kết thúc phải ở trong tương lai!';
+  }
+  if (startMs >= endMs) {
+    return 'Thời gian kết thúc phải diễn ra sau thời gian bắt đầu!';
+  }
+  return null;
+};
+
 /** Tính giờ:phút:giây còn lại tới endAt (mặc định cuối ngày nếu chưa có endAt hợp lệ). */
 export const getCountdownParts = (endAt?: string | null, nowMs = Date.now()) => {
   let targetMs = endAt ? new Date(endAt).getTime() : NaN;

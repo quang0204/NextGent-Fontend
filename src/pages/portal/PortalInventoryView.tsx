@@ -192,6 +192,11 @@ export const PortalInventoryView: React.FC = () => {
       return;
     }
 
+    if (!Number.isFinite(actualCount) || actualCount < 0) {
+      useToastStore.getState().showToast('Số lượng kiểm kê thực tế không được âm!', 'warning');
+      return;
+    }
+
     if (actualCount < currentInventoryItem.reservedQty) {
       useToastStore.getState().showToast(`Số lượng tồn thực tế (${actualCount}) không được nhỏ hơn số lượng đang giữ chỗ cho khách (${currentInventoryItem.reservedQty})!`, 'warning');
       return;
@@ -590,7 +595,7 @@ export const PortalInventoryView: React.FC = () => {
                   required
                   min={0}
                   value={actualCount}
-                  onChange={(e) => setActualCount(parseInt(e.target.value, 10) || 0)}
+                  onChange={(e) => setActualCount(Math.max(0, parseInt(e.target.value, 10) || 0))}
                   className="w-full bg-slate-50 border border-slate-300 rounded p-2 text-slate-900 font-bold text-sm focus:bg-white focus:outline-none focus:border-blue-500 font-mono"
                 />
               </div>

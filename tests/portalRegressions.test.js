@@ -54,6 +54,7 @@ const {
 } = await import('../src/services/shipmentService.ts');
 const { reviewService } = await import('../src/services/feedbackService.ts');
 const { paymentService, getLedgerStatusBadge } = await import('../src/services/paymentService.ts');
+const { validateScheduleWindow, toLocalDateTimeInputValue } = await import('../src/services/promotionService.ts');
 
 test('shipmentService: reverse-maps FE status filters to BE DB statuses and maps BE->FE consistently', async () => {
   assert.equal(toBackendShipmentStatus('PREPARING'), 'READY_TO_PICK');
@@ -183,4 +184,16 @@ test('paymentService: PARTIALLY_REFUNDED badge renders distinct label and getPay
   } finally {
     apiClient.get = originalGet;
   }
+});
+
+test('promotionService.validateScheduleWindow: blocks past start/end times and accepts valid windows', () => {
+  const fixedNow = new Date('2026-12-04T09:00:00.000Z').getTime();
+
+  assert.ok(validateScheduleWindow('2026-12-04T08:50:00.000Z', '2026-12-05T09:00:00.000Z', fixedNow));
+  assert.ok(validateScheduleWindow('2026-12-04T09:00:00.000Z', '2026-12-04T08:59:00.000Z', fixedNow));
+  assert.ok(validateScheduleWindow('2026-12-05T10:00:00.000Z', '2026-12-05T09:00:00.000Z', fixedNow));
+
+  assert.equal(validateScheduleWindow('2026-12-04T08:59:00.000Z', '2026-12-05T09:00:00.000Z', fixedNow), null);
+  assert.equal(validateScheduleWindow('2026-12-04T10:00:00.000Z', '2026-12-05T09:00:00.000Z', fixedNow), null);
+  assert.match(toLocalDateTimeInputValue(0, fixedNow), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 });
